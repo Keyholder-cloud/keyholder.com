@@ -108,12 +108,12 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
     await step(tag, 'A5 Home row for the new tenant says "Prepare lease"', async () => {
       await go(pg, 'today'); const t = await row('Rita').locator('.row-act .btn').first().textContent(); if (t !== 'Prepare lease') throw new Error('button: ' + t); return t;
     });
-    await step(tag, 'A6 Prepare lease → the same row now says "Inspection"', async () => {
+    await step(tag, 'A6 Prepare lease → the same row now says "Inspect property"', async () => {
       await row('Rita').locator('text=Prepare lease').click(); await pg.waitForTimeout(200); await approve(pg);
-      const t = await row('Rita').locator('.row-act .btn').first().textContent(); if (t !== 'Inspection') throw new Error('button: ' + t); return t;
+      const t = await row('Rita').locator('.row-act .btn').first().textContent(); if (t !== 'Inspect property') throw new Error('button: ' + t); return t;
     });
     await step(tag, 'A7 Inspection → row moves on to rent', async () => {
-      await row('Rita').locator('.row-act button.btn', { hasText: /^Inspection$/ }).click(); await pg.waitForTimeout(200); await approve(pg);
+      await row('Rita').locator('.row-act button.btn', { hasText: /^Inspect property$/ }).click(); await pg.waitForTimeout(200); await approve(pg);
       const t = await row('Rita').locator('.row-act').textContent(); if (/Inspection/.test(t)) throw new Error('still inspection'); return 'now: ' + t.replace('⋯', '').trim();
     });
     await step(tag, 'A8 Rent paid → row says "Send receipt" → send → caught up: green "Rent paid · date" (with its ? help), no button', async () => {
@@ -979,6 +979,21 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       await pg.waitForSelector('#back-crumb >> text=Back to Home'); await pg.click('#back-crumb'); await pg.waitForFunction(() => location.hash === '#/today');
       await go(pg, 'tenants'); await pg.locator('a[href*="/rent/tenant/"]').first().click();
       await pg.waitForSelector('#back-crumb >> text=Back to Tenants'); await pg.click('#back-crumb'); await pg.waitForFunction(() => location.hash === '#/tenants');
+    });
+    await step(tag, 'H35 Home: one main button (Prepare lease / Inspect property) with ⋯ Skip lease and Skip inspection for that property only; a unit can be set Occupied, then asks for the tenant', async () => {
+      await pg.evaluate(() => { const k = 'keyholder:v1'; const s = JSON.parse(localStorage.getItem(k)); const l = s.leases.find((x) => x.tenantId === 't-maya'); l.start = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10); s.notices = s.notices.filter((n) => n.leaseId !== l.id); s.messages = s.messages.filter((m) => !(m.leaseId === l.id && m.status === 'draft')); s.txns = s.txns.filter((t) => t.status !== 'new'); delete l.skipLease; delete l.skipInspection; localStorage.setItem(k, JSON.stringify(s)); });
+      await pg.reload(); await go(pg, 'today'); await pg.waitForSelector('.rent-row');
+      const row = pg.locator('.rent-row', { hasText: 'Maya' }).first();
+      await row.locator('.row-act button.btn', { hasText: /^Prepare lease$/ }).waitFor();
+      await row.locator('button.dots').click(); await pg.locator('text=Skip lease').first().click(); await pg.waitForTimeout(200);
+      await row.locator('.row-act button.btn', { hasText: /^Inspect property$/ }).waitFor();
+      await row.locator('button.dots').click(); await pg.locator('text=Skip inspection').first().click(); await pg.waitForTimeout(200);
+      const st = await state(pg); const l = st.leases.find((x) => x.tenantId === 't-maya'); if (!l.skipLease || !l.skipInspection) throw new Error('skips not saved');
+      if (st.leases.filter((x) => x.skipLease).length !== 1) throw new Error('skip applied to other properties');
+      // Occupied status asks for the tenant who lives there
+      const pid = st.properties[0].id; await go(pg, `rent/property/${pid}`); await pg.click("#add-unit");
+      await pg.fill('#uf-l', 'Z9'); await pg.fill('#uf-r', '1500'); await pg.locator('.drawer .seg >> text=Occupied').click(); await pg.click('#uf-save');
+      await pg.waitForSelector('.drawer >> text=Add a tenant');
     });
     await step(tag, 'H27 Resend a rent receipt from Income and from a tenant\'s messages; long lists show 8 lines, then Show more', async () => {
       await go(pg, 'income'); await pg.waitForSelector('.resend-receipt');

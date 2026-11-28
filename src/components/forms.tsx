@@ -572,16 +572,19 @@ export function UnitForm({ propertyId, unit, onClose }: { propertyId: string; un
   const leases = unit ? activeLeases(state, unit.id, today) : [];
   const occupied = leases.length > 0;
   const rooms = u.rentedBy === 'room';
+  // Occupied: someone lives there now; their details come next (the Add a tenant form for this unit).
+  const [askTenant, setAskTenant] = useState(false);
   // Rooms already rented can't be taken away; a unit with several room leases can't become one lease.
   const minRooms = Math.max(1, ...leases.map((l) => Number(l.room?.replace(/\D/g, '') || 1)));
   const tooFew = rooms && (u.rooms ?? 0) < minRooms;
   const splitLeases = !rooms && leases.length > 1;
+  if (askTenant) return <TenancyForm unitId={u.id} propertyId={propertyId} onClose={onClose} />;
   return (
     <Drawer title={unit ? `Unit ${unit.label}` : 'Add a unit'} onClose={onClose}
       footer={<>
         {unit && !state.leases.some((l) => l.unitId === unit.id) && <button className="btn ghost danger" id="uf-delete" onClick={() => { act.deleteUnit(unit.id); onClose(); }}>Delete unit</button>}
         <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn primary" disabled={!u.label.trim() || tooFew || splitLeases} onClick={() => { act.saveUnit(u); onClose(); }}>Save unit</button>
+        <button className="btn primary" id="uf-save" disabled={!u.label.trim() || tooFew || splitLeases} onClick={() => { act.saveUnit(u); if (u.status === 'occupied' && !occupied) setAskTenant(true); else onClose(); }}>{u.status === 'occupied' && !occupied ? 'Save and add the tenant' : 'Save unit'}</button>
       </>}>
       {unit && state.leases.some((l) => l.unitId === unit.id) && !occupied && <p className="tiny soft" style={{ marginTop: 0 }}>This unit has had tenants, so it can't be deleted: its rent history stays for your taxes. If the property was sold, archive the property.</p>}
       <div className="grid2">
@@ -601,7 +604,7 @@ export function UnitForm({ propertyId, unit, onClose }: { propertyId: string; un
       <div className="field"><span className="label">Included in rent</span>
         <div className="btn-row">{UTILS.map((x) => <label key={x} className="check" style={{ paddingRight: 12 }}><input type="checkbox" checked={u.utilitiesIncluded.includes(x)} onChange={(e) => set({ utilitiesIncluded: e.target.checked ? [...u.utilitiesIncluded, x] : u.utilitiesIncluded.filter((y) => y !== x) })} />{x}</label>)}</div>
       </div>
-      {!occupied && <Field label="Status"><Seg label="Status" value={u.status} onChange={(status) => set({ status })} options={[{ id: 'vacant', label: 'Vacant' }, { id: 'notice', label: 'Notice given' }]} /></Field>}
+      {!occupied && <Field label="Status" hint={u.status === 'occupied' ? 'Next, add the tenant who lives there now.' : undefined}><Seg label="Status" value={u.status} onChange={(status) => set({ status })} options={[{ id: 'vacant', label: 'Vacant' }, { id: 'occupied', label: 'Occupied' }, { id: 'notice', label: 'Notice given' }]} /></Field>}
     </Drawer>
   );
 }

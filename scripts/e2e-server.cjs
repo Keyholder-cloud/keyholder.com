@@ -220,7 +220,7 @@ function watch(pg, errors, label) {
         // The lease (Ontario's Standard Form of Lease) needs the landlord's address for notices.
         if (await pg.locator('#fw-mail').count() && !(await pg.inputValue('#fw-mail'))) await pg.fill('#fw-mail', '12 King St E, Belleville, ON K8N 1A1');
         await approve(pg);
-        await row().locator('.row-act button.btn', { hasText: /^Inspection$/ }).click(); await pg.waitForTimeout(200); await approve(pg);
+        await row().locator('.row-act button.btn', { hasText: /^Inspect property$/ }).click(); await pg.waitForTimeout(200); await approve(pg);
         await go(pg, 'rent/tenant/' + st.tenants[0].id); await pg.click('.page-head >> text=Confirm rent'); await pg.locator('.drawer-foot >> text=Mark paid').click(); await pg.waitForTimeout(300);
         await go(pg, 'today'); await pg.locator('.rent-row', { hasText: 'Rita' }).locator('text=Send receipt').click();
         const mail = await until(async () => (await outbox(`rita.${tag}@tenant-e2e.ca`)).find((m) => m.kind === 'receipt'), 8000, 'receipt email');

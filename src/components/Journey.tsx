@@ -42,7 +42,7 @@ const shortLabel = (c: JourneyCard): string => {
     case 'confirm-payment': return 'Confirm';
     case 'send-receipt': return 'Send receipt';
     case 'reminder': return 'Send reminder';
-    case 'form': return /inspection/i.test(s.text) ? 'Inspection' : /lease/i.test(s.text) ? 'Prepare lease' : c.stage === 'renewal' ? 'Raise rent' : s.text;
+    case 'form': return /inspection/i.test(s.text) ? 'Inspect property' : /lease/i.test(s.text) ? 'Prepare lease' : c.stage === 'renewal' ? 'Raise rent' : s.text;
     case 'deposit': return 'Settle deposit';
     case 'list-unit': return 'List unit';
     case 'send-form': return 'Send form';
@@ -172,6 +172,12 @@ function RentLine({ unit, lease, card, free, room }: { unit: Unit; lease?: Lease
   const done = line?.state === 'paid' && !visible && !receiptToSend(state, line);
   const doneReceipt = line?.state === 'paid' ? line.payments.map((p) => state.receipts.find((r) => r.paymentId === p.id && r.status !== 'superseded')).find(Boolean) : undefined;
   const visitItem: MenuItem = { label: 'Notify of a visit', icon: 'calendar', onClick: () => nav(`/paperwork/notices?visit=${unit.id}`) };
+  // A new tenancy's lease and move-in inspection can be skipped for this property only.
+  const newSteps = visible && lease && (visible.stepKey === 'lease' || visible.stepKey === 'move-in-inspection');
+  const skipItems: MenuItem[] = newSteps && lease ? [
+    ...(!lease.skipInspection ? [{ label: 'Skip inspection', icon: 'next', onClick: () => act.saveLease({ ...lease, skipInspection: true }) }] : []),
+    ...(!lease.skipLease && visible!.stepKey === 'lease' ? [{ label: 'Skip lease', icon: 'next', onClick: () => act.saveLease({ ...lease, skipLease: true }) }] : []),
+  ] : [];
   const meaning = done ? (line.payments.length ? 'Rent for this month is in, and the receipt was sent. Nothing left to do.' : 'Rent for this month counts as paid. Nothing left to do.') : undefined;
   return (
     <li className={`rent-row${room ? ' room-row' : ''}${st.tone === 'late' ? ' late' : ''}`}>
@@ -190,7 +196,7 @@ function RentLine({ unit, lease, card, free, room }: { unit: Unit; lease?: Lease
       <span className="row-act">
         {visible ? <StepButton c={visible} noAdd={room} /> : fallback}
         {/* ⋯ on every rented unit: notify everyone of a visit; plus hide this step, or resend the receipt. */}
-        {visible ? <RowMenu k={prefKey(visible)} extra={lease ? [visitItem] : []} />
+        {visible ? <RowMenu k={prefKey(visible)} extra={lease ? [...skipItems, visitItem] : []} />
           : lease && <FloatMenu label="More for this unit" items={[...(doneReceipt ? [{ label: 'Resend receipt', icon: 'send' as const, onClick: () => act.resendReceipt(doneReceipt.id) }] : []), visitItem]} />}
       </span>
       {pay && lease && <MarkRentPaid leaseId={lease.id} onClose={() => setPay(false)} />}
