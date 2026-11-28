@@ -313,9 +313,9 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
     if (want('C')) ok(tag, 'C Every internal link lands on a real page', bad.length === 0, bad.slice(0, 6).join(' | ') || `${pages.length} pages swept`);
     // Navigation bars
     await step(tag, 'C2 Menu: Home, Portfolio, Rentals, Income, Expenses, Paperwork, Help at the bottom; Settings at the top right, a small Sign out icon there on Settings only; Settings in tabs (Profile first; Preferences: Appearance, Two-step sign-in, Rent tracking) (phones: Home, Income, Rentals raised in the middle, Expenses, More)', async () => {
-      const labels = tag === 'phone' ? ['Home', 'Income', 'Rentals', 'Expenses', 'More'] : ['Home', 'Portfolio', 'Rentals', 'Income', 'Expenses', 'Paperwork'];
+      const labels = tag === 'phone' ? ['Home', 'Income', 'Rentals', 'Expenses', 'More'] : ['Home', 'Portfolio', 'Rentals', 'Income', 'Expenses', 'Paperwork', 'Taxes'];
       const order = (await pg.locator(tag === 'phone' ? '.bottombar a' : '.rail .nav-link').allTextContents()).join(' ').replace(/\d+/g, '');
-      if (!(tag === 'phone' ? /Home.*Income.*Rentals.*Expenses.*More/ : /Home.*Portfolio.*Rentals.*Income.*Expenses.*Paperwork/).test(order)) throw new Error('order: ' + order);
+      if (!(tag === 'phone' ? /Home.*Income.*Rentals.*Expenses.*More/ : /Home.*Portfolio.*Rentals.*Income.*Expenses.*Paperwork.*Taxes/).test(order)) throw new Error('order: ' + order);
       if (tag !== 'phone' && /Settings/.test(order)) throw new Error('Settings still in the side menu');
       if (tag !== 'phone' && !(await pg.locator('.rail-foot .help-btn').count())) throw new Error('no Help at the bottom of the side menu');
       const top = tag === 'phone' ? '.mobile-top' : '.top-tools.desk';
@@ -329,10 +329,12 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       await pg.waitForSelector('#profile #profile-form');
       await pg.click('#st-tab-preferences'); await pg.waitForSelector('#preferences .pref-t'); const prefs = (await pg.locator('#preferences .pref-t').allTextContents()).join(' | ');
       if (prefs !== 'Appearance | Two-step sign-in | Rent tracking') throw new Error('Preferences: ' + prefs);
-      if (tag === 'phone') { const hub = pg.locator('.bottombar a').nth(2); if (!(await hub.evaluate((a) => a.classList.contains('hub') && a.textContent.includes('Rentals')))) throw new Error('Rentals is not the raised middle button'); }
+      // Every tab the same size (Rentals is not bigger than the rest).
+      if (tag === 'phone') { const w = await pg.locator('.bottombar a').evaluateAll((as) => as.map((a) => Math.round(a.getBoundingClientRect().width))); if (Math.max(...w) - Math.min(...w) > 2) throw new Error('tabs differ: ' + w.join(',')); }
       if (await pg.locator('.bottombar .capture, .rail >> text=Add a receipt').count()) throw new Error('receipt still in the menu');
       for (const l of labels) { await pg.locator(tag === 'phone' ? `.bottombar >> text=${l}` : `.rail >> text=${l}`).first().click(); await pg.waitForSelector(`h1:has-text("${l === 'Home' ? 'Home' : l === 'Settings' ? 'Your Keyholder' : l}")`, { state: 'attached' }); }
-      if (tag === 'phone') for (const l of ['Portfolio', 'Paperwork', 'Settings']) { await go(pg, 'more'); await pg.locator(`.more-item:has-text("${l}")`).click(); await pg.waitForSelector(`h1:has-text("${l === 'Settings' ? 'Your Keyholder' : l}")`); }
+      if (tag === 'phone' && (await pg.locator('.more-item:has-text("Settings")').count())) throw new Error('Settings still in the menu');
+      if (tag === 'phone') for (const l of ['Portfolio', 'Paperwork', 'Taxes']) { await go(pg, 'more'); await pg.locator(`.more-item:has-text("${l}")`).click(); await pg.waitForSelector(`h1:has-text("${l === 'Settings' ? 'Your Keyholder' : l}")`); }
       for (const [from, to] of [['taxes', '#/paperwork/taxes'], ['paperwork/expenses', '#/expenses'], ['paperwork/income', '#/income']]) { await go(pg, from); const h = await pg.evaluate(() => location.hash); if (h !== to) throw new Error(`${from} → ${h}`); }
     });
     ok(tag, 'B/C errors', errsB.length === 0, errsB.slice(0, 3).join(' | '));
@@ -971,6 +973,12 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       if (st.payments.length !== st0.payments.length) throw new Error('logged as a rent payment');
       await pg.locator('.drawer-foot >> text=Done').click();
       await go(pg, 'rent/tenant/t-maya'); await pg.waitForSelector('.kv >> text=/received/');
+    });
+    await step(tag, 'H34 Back goes to the page you came from: Home → tenant → Back to Home; Tenants → tenant → Back to Tenants', async () => {
+      await go(pg, 'today'); await pg.locator('.rent-row .who-link[href*="/rent/tenant/"]').first().click();
+      await pg.waitForSelector('#back-crumb >> text=Back to Home'); await pg.click('#back-crumb'); await pg.waitForFunction(() => location.hash === '#/today');
+      await go(pg, 'tenants'); await pg.locator('a[href*="/rent/tenant/"]').first().click();
+      await pg.waitForSelector('#back-crumb >> text=Back to Tenants'); await pg.click('#back-crumb'); await pg.waitForFunction(() => location.hash === '#/tenants');
     });
     await step(tag, 'H27 Resend a rent receipt from Income and from a tenant\'s messages; long lists show 8 lines, then Show more', async () => {
       await go(pg, 'income'); await pg.waitForSelector('.resend-receipt');

@@ -24,14 +24,21 @@ import { SceneTap, SceneWelcome } from '../components/Art';
 export function Paperwork() {
   const { tab = 'leases' } = useParams();
   const loc = useLocation();
-  const tabs = [{ id: 'leases', label: 'Leases' }, { id: 'notices', label: 'Notices and letters' }, { id: 'forms', label: 'Forms' }, { id: 'taxes', label: 'Taxes' }];
+  // Taxes has its own place in the menu (same address, its own page title).
+  const tabs = [{ id: 'leases', label: 'Leases' }, { id: 'notices', label: 'Notices and letters' }, { id: 'forms', label: 'Forms' }];
   // Income and expenses have their own pages now; old links still land there.
   if (tab === 'expenses') return <Navigate to="/expenses" replace />;
   if (tab === 'income' || tab === 'receipts') return <Navigate to="/income" replace />;
-  const cur = tab === 'letters' || tab === 'log' ? 'notices' : tabs.some((t) => t.id === tab) ? tab : 'leases';
+  const cur = tab === 'letters' || tab === 'log' ? 'notices' : tab === 'taxes' ? 'taxes' : tabs.some((t) => t.id === tab) ? tab : 'leases';
+  if (cur === 'taxes') return (
+    <div className="page">
+      <BackToMore /><div className="page-head"><div><h1 className="title-ic"><span className="tile-ic peach" aria-hidden><Icon name="percent" size={22} /></span>Taxes</h1><PageSub>Your year's rent and costs, ready for your tax return (T776)</PageSub></div></div>
+      <TaxPackPage />
+    </div>
+  );
   return (
     <div className="page">
-      <BackToMore /><div className="page-head"><div><h1 className="title-ic"><span className="tile-ic peach" aria-hidden><Icon name="paper" size={22} /></span>Paperwork</h1><PageSub>Leases, notices, forms and taxes</PageSub></div></div>
+      <BackToMore /><div className="page-head"><div><h1 className="title-ic"><span className="tile-ic peach" aria-hidden><Icon name="paper" size={22} /></span>Paperwork</h1><PageSub>Leases, notices and forms</PageSub></div></div>
       <nav className="tabs" aria-label="Paperwork sections">{tabs.map((t) => <NavLink key={t.id} to={`/paperwork/${t.id}`} className={cur === t.id ? 'active' : ''}>{t.label}</NavLink>)}</nav>
       {cur === 'leases' && <Leases />}
       {cur === 'forms' && <FormsLibrary />}

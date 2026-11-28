@@ -1,3 +1,4 @@
+import { BackCrumb } from '../components/BackCrumb';
 import { useState } from 'react';
 import { StandingCheck } from '../components/Standing';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -50,7 +51,7 @@ export function TenantDetail() {
 
   return (
     <div className="page">
-      <Link to={prop ? `/rent/property/${prop.id}` : "/rentals"} className="crumb"><Icon name="back" size={16} />Back to {prop?.nickname ?? "Rentals"}</Link>
+      <BackCrumb fallback={prop ? `/rent/property/${prop.id}` : '/rentals'} label={prop?.nickname ?? 'Rentals'} />
       <div className="page-head">
         <div>
           <div className="eyebrow">{prop?.nickname} · {leasePlace(unit, lease)}</div>

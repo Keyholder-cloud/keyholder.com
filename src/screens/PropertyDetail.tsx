@@ -1,3 +1,4 @@
+import { BackCrumb } from '../components/BackCrumb';
 import { useMemo, useState } from 'react';
 import { Link, NavLink, useNavigate, useParams, useLocation } from 'react-router-dom';
 import { useStore } from '../data/store';
@@ -32,7 +33,7 @@ export function PropertyDetail() {
 
   return (
     <div className="page">
-      <Link to="/rentals" className="crumb"><Icon name="back" size={16} />Back to Rentals</Link>
+      <BackCrumb fallback="/rentals" label="Rentals" />
       <h1 className="sr-only">{p.nickname}</h1>
       {p.archived && (
         <div className="callout warn archived-note" id="archived-note">
