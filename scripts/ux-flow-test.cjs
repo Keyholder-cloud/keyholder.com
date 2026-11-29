@@ -1038,6 +1038,15 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       await pg.keyboard.press('Escape');
       await find('inspect'); await pg.locator('#action-results .more-item >> text=/^Inspection · /').first().click(); await pg.waitForSelector('#in-rooms');
       await pg.keyboard.press('Escape');
+      // Computers: the same search sits at the top of the side menu on every page; Enter opens the first result.
+      if (pg.viewportSize().width > 860) {
+        await go(pg, 'income'); await pg.keyboard.press('/');
+        if (!(await pg.evaluate(() => document.activeElement?.id === 'rail-search'))) throw new Error('/ did not focus the search');
+        await pg.keyboard.type('add unit'); await pg.waitForSelector('#rail-results .more-item');
+        await pg.keyboard.press('Enter'); await pg.waitForSelector('#uf-save');
+        if (await pg.locator('#rail-results').count()) throw new Error('results stayed open');
+        await pg.keyboard.press('Escape');
+      }
       await find('zzqx'); await pg.waitForSelector('#action-none');
     });
     await step(tag, 'H38 Inspection: who is here, Fair or Damaged needs a note and a photo, the deadline is shown, then it is saved with the tenant', async () => {

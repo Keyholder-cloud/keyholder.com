@@ -30,6 +30,7 @@ import { BioOffer } from './components/TwoStep';
 import { SampleBanner, Tour, HelpButton, HelpPage } from './components/Guide';
 import { SetupCircle } from './components/Setup';
 import { allActions, searchActions } from './lib/actions';
+import { RailSearch } from './components/ActionSearch';
 
 export function App() {
   // The public application form (keyholder.cloud/apply/<listing>): no account, no app around it.
@@ -132,6 +133,7 @@ function Shell() {
     <div className="shell">
       <aside className="rail" aria-label="Main">
         <Link to="/welcome" className="brand" title="About Keyholder"><Brand size={28} /></Link>
+        <RailSearch />
         {nav.map((n) => <NavLink key={n.to} to={n.to} data-tour={n.to.slice(1)} className={() => `nav-link${isOn(n.to) ? ' active' : ''}`}><Icon name={n.icon} />{n.label}{n.badge && count > 0 && <span className="badge" aria-label={`${count} things need you`}>{count}</span>}</NavLink>)}
         <div className="rail-foot">
           <HelpButton />
