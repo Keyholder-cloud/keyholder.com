@@ -213,7 +213,7 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       if (!top) throw new Error('the menu is hidden under something else');
       await pg.locator('[role=menuitem]:has-text("Raise rent")').click(); await pg.waitForTimeout(200);
       if (!(await pg.locator('.drawer h2:has-text("N1")').count())) throw new Error('⋯ did not open N1'); await pg.keyboard.press('Escape');
-      await go(pg, 'rent/tenant/t-sam'); await pg.locator('.page-head >> text=Raise rent').click(); await pg.waitForTimeout(200);
+      await go(pg, 'rent/tenant/t-sam'); await pg.click('#td-menu'); await pg.locator('[role=menuitem]:has-text("Raise rent")').click(); await pg.waitForTimeout(200);
       if (!(await pg.locator('.drawer h2:has-text("N1")').count())) throw new Error('tenant page did not open N1'); await pg.keyboard.press('Escape');
       await go(pg, 'today');
     });
@@ -514,7 +514,7 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       await go(p, 'today'); await p.waitForSelector('.rent-row');
       if (await p.locator('.rent-row:has-text("Nora") >> text=/late|owe/i').count()) throw new Error('shown as late');
       if (await p.locator('.standing-q').count()) throw new Error('asked again on Home');
-      await go(p, 'rent/tenant/' + l.tenantId); await p.waitForSelector('text=Marked paid up');
+      await go(p, 'rent/tenant/' + l.tenantId + '?ledger=1'); await p.waitForSelector('text=Marked paid up');
       // A tenancy made before this question existed: asked once on Home; "No" with a month keeps later months owing.
       await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('keyholder:v1')); const x = s.leases[0]; delete x.paidThrough; delete x.standingChecked; s.profile.account.created = new Date().toISOString().slice(0, 10); localStorage.setItem('keyholder:v1', JSON.stringify(s)); });
       await p.reload(); await go(p, 'today'); await p.waitForSelector('.standing-q >> text=Is Nora in good standing?');
@@ -532,7 +532,7 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       if ((await s.innerText()).trim() !== 'Settings') throw new Error('Settings has no word');
       const box = await s.boundingBox(); if (!box || box.height < 44) throw new Error('Settings too small: ' + JSON.stringify(box));
       await s.click(); await p.waitForSelector(`${top} [aria-label="Sign out"] >> text=Sign out`);
-      for (const page of ['income', 'expenses']) { await go(p, page); await p.waitForSelector('.page-head .link-bank'); }
+      for (const page of ['income', 'expenses']) { await go(p, page); await p.click(page === 'income' ? '#income-more' : '#exp-more'); await p.waitForSelector('.page-head .link-bank'); }
       await ctx.close();
     });
     ok(tag, 'E errors', errsE.length === 0, errsE.slice(0, 3).join(' | '));
@@ -759,7 +759,7 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       return 'Sam\'s lease ends ' + l.end;
     });
     await step(tag, 'H9 Tenant page: Delete tenant removes the tenant, their lease and payments, and goes back to the property', async () => {
-      await go(pg, 'rent/tenant/t-grace'); await pg.click('#td-delete'); await pg.waitForSelector('.drawer h2:has-text("Delete Grace Liu?")'); await approve(pg);
+      await go(pg, 'rent/tenant/t-grace'); await pg.click('#td-menu'); await pg.locator('[role=menuitem]:has-text("Delete tenant")').click(); await pg.waitForSelector('.drawer h2:has-text("Delete Grace Liu?")'); await approve(pg);
       await pg.waitForSelector('.page-head, .prop-hero, h1'); const h = await pg.evaluate(() => location.hash);
       if (!h.includes('/rent/property/p-birch')) throw new Error('went to ' + h);
       const st = await state(pg);
@@ -863,7 +863,7 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       require('fs').writeFileSync(csv, 'Date,Description,Amount\n2026-10-01,E-TRANSFER MAYA CHEN,1650.00\n2026-10-03,ENBRIDGE GAS,-212.40\n2026-10-20,UNIQUE VENDOR 77,-86.45\n');
       const before = (await state(pg)).txns.length;
       for (const round of [1, 2]) {
-        await pg.click('#upload-statement'); await pg.locator('#statement-file').setInputFiles(csv); await pg.waitForSelector('.statement-lines tbody tr');
+        await pg.click('#exp-more'); await pg.click('#upload-statement'); await pg.locator('#statement-file').setInputFiles(csv); await pg.waitForSelector('.statement-lines tbody tr');
         if ((await pg.locator('.statement-lines tbody tr').count()) !== 3) throw new Error('lines read');
         await pg.fill('#st-bank-0', 'RBC Royal Bank'); await pg.click('#statement-import'); await pg.waitForSelector('#statement-done');
         const st = await state(pg); const added = st.txns.length - before;
@@ -905,7 +905,7 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       await pg.keyboard.press('Escape');
     });
     await step(tag, 'H28 Income → Add other income: a bill share for a tenant, its receipt sent from the done step, tagged in the list and counted', async () => {
-      await go(pg, 'income'); await pg.click('#income-other'); await pg.waitForSelector('.oi-kind.on >> text=Bill share');
+      await go(pg, 'income'); await pg.click('#income-more'); await pg.click('#income-other'); await pg.waitForSelector('.oi-kind.on >> text=Bill share');
       await pg.selectOption('#oi-who', { index: 1 }); if ((await pg.locator('#oi-bill option').count()) > 1) await pg.selectOption('#oi-bill', { index: 1 });
       await pg.fill('#oi-amt', '75'); await pg.click('#oi-save'); await pg.waitForSelector('#oi-done >> text=ready to send');
       await pg.locator('#oi-done .resend-receipt').click(); await pg.waitForTimeout(250); await pg.locator('.drawer-foot >> text=Done').click();
@@ -994,6 +994,17 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       const pid = st.properties[0].id; await go(pg, `rent/property/${pid}`); await pg.click("#add-unit");
       await pg.fill('#uf-l', 'Z9'); await pg.fill('#uf-r', '1500'); await pg.locator('.drawer .seg >> text=Occupied').click(); await pg.click('#uf-save');
       await pg.waitForSelector('.drawer >> text=Add a tenant');
+    });
+    await step(tag, 'H36 Fixes: long tenant names wrap on Leases; setup points are whole numbers; Earned last 12 months says what it counts', async () => {
+      await pg.evaluate(() => { const k = 'keyholder:v1'; const s = JSON.parse(localStorage.getItem(k)); const t = s.tenants.find((x) => x.id === 't-maya'); t.names = ['Maximiliana Alexandrovna Konstantinopoulou-Featherstonehaugh']; if (t.people) t.people[0].name = t.names[0]; localStorage.setItem(k, JSON.stringify(s)); });
+      await pg.reload(); await go(pg, 'paperwork/leases'); await pg.waitForSelector('.leases-table');
+      const over = await pg.evaluate(() => { const c = document.querySelector('.leases-table td.st-title'); return getComputedStyle(c).whiteSpace; });
+      if (over !== 'normal') throw new Error('names do not wrap: ' + over);
+      if ((await pg.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1))) throw new Error('page scrolls sideways');
+      await go(pg, 'today'); await pg.locator('.setup-circle:visible').first().click(); await pg.waitForSelector('#score');
+      const pts = await pg.locator('#score .pts').allTextContents(); if (pts.some((x) => /\./.test(x))) throw new Error('decimals: ' + pts.join(','));
+      await pg.keyboard.press('Escape');
+      await go(pg, 'portfolio'); await pg.waitForSelector('#earned-label >> text=/Rent.*–/');
     });
     await step(tag, 'H27 Resend a rent receipt from Income and from a tenant\'s messages; long lists show 8 lines, then Show more', async () => {
       await go(pg, 'income'); await pg.waitForSelector('.resend-receipt');

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Lease, Notice } from '../data/types';
 import { useStore } from '../data/store';
 import { addDays, addMonths, fmtDate, fmtPeriod } from '../lib/dates';
@@ -71,7 +71,13 @@ export function FormWizard({ lease, formId, onClose }: { lease: Lease; formId: s
     }
     return c;
   }, [state, lease, form, method, today, d, official, live, fid, prop.postalCode]);
-  const ok = checks.every((c) => c.ok) && (form.kind !== 'notice' || !!servedBy.trim());
+  // A lease on the official form is previewed (or emailed to yourself as a test) before it can be sent to sign.
+  const [previewed, setPreviewed] = useState(false);
+  const mustPreview = isLease && !!official && live;
+  // A change after the preview needs a new look.
+  const dKey = JSON.stringify(d);
+  useEffect(() => { setPreviewed(false); }, [dKey]);
+  const ok = checks.every((c) => c.ok) && (form.kind !== 'notice' || !!servedBy.trim()) && (!mustPreview || previewed);
   const ends = form.kind === 'notice' && !form.noEnd && (form.situation === 'late-rent' || form.situation === 'damage' || form.situation === 'own-use');
   const mail = method === 'mail' ? MAIL_EXTRA_DAYS : 0;
   // N5: 20 days for a first notice, 14 for a second within 6 months. N12: at least 60 days, ending on the last day of a
@@ -91,7 +97,7 @@ export function FormWizard({ lease, formId, onClose }: { lease: Lease; formId: s
   const openForm = async () => {
     if (!values) return;
     setBusy(true);
-    try { await openOfficialPdf(fid, values, pdfName({ kind: form.code, servedOn, createdAt: today }, who)); }
+    try { await openOfficialPdf(fid, values, pdfName({ kind: form.code, servedOn, createdAt: today }, who)); setPreviewed(true); }
     catch (e) { act.say((e as Error).message); } finally { setBusy(false); }
   };
   const approve = async () => {
@@ -272,7 +278,7 @@ export function FormWizard({ lease, formId, onClose }: { lease: Lease; formId: s
                   <button className="btn" id="fw-open-form" onClick={openForm} disabled={busy}><Icon name="paper" size={16} />{busy ? 'Opening…' : isLease ? 'Preview the lease (PDF)' : 'Open the filled form (PDF)'}</button>
                   <button className="btn ghost" id="fw-test-email" disabled={busy || !values} title="Emails this PDF to you only. Nothing is saved or sent to the tenant." onClick={async () => {
                     setBusy(true);
-                    try { const r = await testEmailForm(fid, values!, pdfName({ kind: form.code, servedOn, createdAt: today }, who)); act.say(`Test copy sent to ${r.to} only. Nothing went to the tenant.`); }
+                    try { const r = await testEmailForm(fid, values!, pdfName({ kind: form.code, servedOn, createdAt: today }, who)); act.say(`Test copy sent to ${r.to} only. Nothing went to the tenant.`); setPreviewed(true); }
                     catch (e) { act.say((e as Error).message); } finally { setBusy(false); }
                   }}><Icon name="mail" size={16} />Email me a test copy</button>
                 </div>
@@ -318,6 +324,7 @@ export function FormWizard({ lease, formId, onClose }: { lease: Lease; formId: s
 
       <p className="small soft" style={{ marginTop: 16 }}><Icon name="info" size={14} /> A legal document: read it{official && live ? ' (open the form above)' : ''} before you approve{official ? `. Approving signs it as ${state.profile.name || 'you'}` : ''}.</p>
       {ok ? <SlideToConfirm label={form.kind === 'application' ? 'Slide to prepare the application' : form.kind === 'notice' ? 'Slide to approve and record' : isLease && official && live ? (method === 'email' ? 'Slide to approve and email it' : 'Slide to approve and save') : 'Slide to approve'} onConfirm={() => void approve()} />
+        : mustPreview && checks.every((c) => c.ok) && !previewed ? <p className="small callout" id="fw-preview-first"><Icon name="paper" size={14} /> Preview the lease (or email yourself a test copy) before you send it to sign.</p>
         : <p className="urgent small">Fix the items above before approving.</p>}
     </Drawer>
   );

@@ -1,7 +1,9 @@
 import { BackCrumb } from '../components/BackCrumb';
 import { useState } from 'react';
 import { StandingCheck } from '../components/Standing';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { FloatMenu } from '../components/FloatMenu';
+import { openOfficialPdf, pdfName } from '../data/officialForms';
 import { DeleteTenantDrawer, EndLeaseDrawer } from '../components/TenantActions';
 import type { Payment, Person, Receipt } from '../data/types';
 import { useStore } from '../data/store';
@@ -33,8 +35,13 @@ export function TenantDetail() {
   const [late, setLate] = useState(false);
   const [forms, setForms] = useState(false);
   const [raise, setRaise] = useState(false);
+  const loc = useLocation();
+  const [showLedger, setShowLedger] = useState(new URLSearchParams(loc.search).has('ledger'));
+  const [leaseForm, setLeaseForm] = useState(false);
   const t = state.tenants.find((x) => x.id === id);
   const lease = state.leases.filter((l) => l.tenantId === t?.id).sort((a, b) => b.start.localeCompare(a.start))[0];
+  // The lease on the official form, newest first (View lease opens it).
+  const leaseNotice = lease ? [...state.notices].filter((n) => n.leaseId === lease.id && n.formId.endsWith('lease') && n.official).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] : undefined;
   const unit = state.units.find((u) => u.id === lease?.unitId);
   const prop = state.properties.find((p) => p.id === unit?.propertyId);
   // The ledger runs to this month, or further when rent was paid ahead (a lease starting Dec 1, paid in November).
@@ -55,17 +62,24 @@ export function TenantDetail() {
       <div className="page-head">
         <div>
           <div className="eyebrow">{prop?.nickname} · {leasePlace(unit, lease)}</div>
-          <h1 className="title-ic"><Avatar name={t.names.join(' & ')} size={52} />{t.names.join(' & ')}</h1>
+          <h1 className="title-ic td-title"><Avatar name={t.names.join(' & ')} size={52} /><span className="td-name">{t.names.join(' & ')}</span>
+            <FloatMenu id="td-menu" label={`More for ${t.names[0]}`} items={[
+              ...(lease ? [{ label: leaseNotice?.official ? 'View lease' : 'Prepare lease', icon: 'paper', onClick: () => (leaseNotice?.official ? void openOfficialPdf(leaseNotice.formId, leaseNotice.official.values, pdfName(leaseNotice, t.names.join(' & '))).catch((e) => act.say((e as Error).message)) : setLeaseForm(true)) }] : []),
+              ...(lease ? [{ label: 'Notify tenant of a visit', icon: 'calendar', onClick: () => nav(`/paperwork/notices?visit=${lease.unitId}`) }] : []),
+              { label: 'Ledger', icon: 'chart', onClick: () => { setShowLedger(true); setTimeout(() => document.getElementById('ledger')?.scrollIntoView({ behavior: 'smooth' }), 50); } },
+              { label: 'Statement', icon: 'print', onClick: () => setStatement(true) },
+              ...(lease && !lease.end ? [{ label: 'Raise rent', icon: 'trend', onClick: () => setRaise(true) }] : []),
+              ...(lease ? [{ label: 'Forms and notices', icon: 'paper', onClick: () => setForms(true) }] : []),
+              ...(bal > 0 && lease && !lease.end ? [{ label: 'Late rent options', icon: 'alert', onClick: () => setLate(true) }] : []),
+              ...(lease && !lease.end ? [{ label: 'End lease', icon: 'door', onClick: () => setEnd(true) }] : []),
+              { label: 'Delete tenant', icon: 'trash', danger: true, onClick: () => setDeleting(true) },
+            ]} />
+          </h1>
           <div className="soft small">{people.length > 1 ? `Shared lease: ${people.length} people, one rent. Receipts and reminders go to everyone.` : `${t.email || 'No email'} · ${t.phone || 'No phone'}`}</div>
         </div>
+        {/* Confirm rent is the one button; everything else is in ⋯ beside the name. */}
         <div className="btn-row">
-          <button className="btn" onClick={() => setStatement(true)}><Icon name="print" size={16} />Statement</button>
-          {lease && !lease.end && <button className="btn" onClick={() => setRaise(true)}>Raise rent</button>}
-          {lease && <button className="btn" onClick={() => setForms(true)}>Forms and notices</button>}
-          {bal > 0 && lease && !lease.end && <button className="btn danger" onClick={() => setLate(true)}>Late rent options</button>}
           {lease && !lease.end && <button className="btn primary" onClick={() => setPay(true)}><Icon name="check" size={16} />Confirm rent</button>}
-          {lease && !lease.end && <button className="btn ghost" id="td-end" onClick={() => setEnd(true)}>End lease</button>}
-          <button className="btn ghost danger" id="td-delete" onClick={() => setDeleting(true)}>Delete tenant</button>
         </div>
       </div>
 
@@ -78,8 +92,8 @@ export function TenantDetail() {
             <div><div className="label">On time, 12 mo</div><span className="figure sm">{(() => { const l12 = lines.slice(0, 12).filter((l) => l.due < today); const ok = l12.filter((l) => l.payments.length && l.payments[0].date <= l.due).length; return l12.length ? `${ok}/${l12.length}` : '—'; })()}</span></div>
           </div>
 
-          <section className="section">
-            <h2 className="section-title">Ledger</h2>
+          {showLedger && <section className="section" id="ledger">
+            <h2 className="section-title spread">Ledger <button className="btn small ghost" onClick={() => setShowLedger(false)}>Hide</button></h2>
             {lines.length === 0 ? <div className="sheet"><Empty title="The lease hasn't started yet." /></div> : (
               <div className="rcpt ledger-doc print-me" id="tenant-ledger">
                 <div className="rcpt-head">
@@ -131,7 +145,7 @@ export function TenantDetail() {
               </div>
             )}
             {voided.length > 0 && <p className="tiny soft" style={{ marginTop: 8 }}>{voided.length} voided entr{voided.length === 1 ? 'y' : 'ies'} kept in the audit trail.</p>}
-          </section>
+          </section>}
 
           <section className="section">
             <h2 className="section-title">Messages sent</h2>
@@ -221,6 +235,7 @@ export function TenantDetail() {
       {editContact && <ContactDrawer onClose={() => setEditContact(false)} />}
       {late && lease && <LateRentDrawer lease={lease} onClose={() => setLate(false)} />}
       {forms && lease && <SituationPicker lease={lease} onClose={() => setForms(false)} />}
+      {leaseForm && lease && <SituationPicker lease={lease} only="lease" onClose={() => setLeaseForm(false)} />}
       {raise && lease && <RaiseRent lease={lease} onClose={() => setRaise(false)} />}
     </div>
   );

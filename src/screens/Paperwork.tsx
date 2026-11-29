@@ -3,6 +3,7 @@ import { OfficialPdfButton } from '../components/OfficialForm';
 import { useState } from 'react';
 import { Link, Navigate, NavLink, useLocation, useParams } from 'react-router-dom';
 import { VisitNotices } from '../components/VisitNotice';
+import { MoreActions } from '../components/MoreActions';
 import type { IncomeKind, Lease, Message, Province, Receipt } from '../data/types';
 import { AUTHORITY_URL, SITUATIONS, formsFor } from '../lib/forms';
 import { FormWizard, SituationPicker } from '../components/FormWizard';
@@ -53,13 +54,31 @@ export function IncomePage() {
   const { state } = useStore();
   const [pay, setPay] = useState(false);
   const [other, setOther] = useState(false);
+  const [choose, setChoose] = useState(false);
+  const [lmr, setLmr] = useState(false);
   const live = state.leases.some((l) => !l.end || l.end >= new Date().toISOString().slice(0, 10));
   return (
     <div className="page">
       <div className="page-head"><div><h1 className="title-ic"><span className="tile-ic mint" aria-hidden><Icon name="cash" size={22} /></span>Income</h1><PageSub>Rent and other money in, with a receipt for each payment</PageSub></div>
-        <div className="btn-row income-actions"><LinkBankButton /><button className="btn" id="income-other" onClick={() => setOther(true)}><Icon name="plus" size={18} />Add other income</button>{live && <button className="btn primary" id="income-mark-paid" onClick={() => setPay(true)}><Icon name="cash" size={18} />Mark rent paid</button>}</div></div>
+        <div className="btn-row income-actions"><button className="btn primary" id="income-add" onClick={() => setChoose(true)}><Icon name="plus" size={18} />Add income</button>
+          <MoreActions id="income-more" label="More for income">
+            {live && <button className="btn" id="income-mark-paid" onClick={() => setPay(true)}><Icon name="cash" size={18} />Mark rent paid</button>}
+            {live && <button className="btn" id="income-lmr" onClick={() => setLmr(true)}><Icon name="key" size={18} />Log last month's rent</button>}
+            <button className="btn" id="income-other" onClick={() => setOther(true)}><Icon name="plus" size={18} />Add other income</button>
+            <LinkBankButton />
+          </MoreActions></div></div>
       <Income />
+      {choose && (
+        <Drawer title="Add income" onClose={() => setChoose(false)}>
+          <div className="choices" role="radiogroup" aria-label="What came in">
+            {live && <button className="choice" id="ai-rent" onClick={() => { setChoose(false); setPay(true); }}><span className="t">Rent</span><span className="s">A month's rent from a tenant, with a receipt</span></button>}
+            {live && <button className="choice" id="ai-lmr" onClick={() => { setChoose(false); setLmr(true); }}><span className="t">Last month's rent</span><span className="s">Paid in advance, kept as a deposit</span></button>}
+            <button className="choice" id="ai-other" onClick={() => { setChoose(false); setOther(true); }}><span className="t">Other income</span><span className="s">A bill share, parking, laundry, storage, a late fee…</span></button>
+          </div>
+        </Drawer>
+      )}
       {pay && <MarkRentPaid onClose={() => setPay(false)} />}
+      {lmr && <MarkRentPaid lmr onClose={() => setLmr(false)} />}
       {other && <OtherIncomeForm onClose={() => setOther(false)} />}
     </div>
   );
@@ -129,7 +148,7 @@ function NoticesLog() {
         {ns.length === 0 ? <p className="soft" style={{ margin: 0 }}>No notices yet. Prepare one from a tenant's page.</p> : (
           <><ul className="rows">{nsShown.map((n) => {
             const t = state.tenants.find((x) => x.id === n.tenantId);
-            return <li key={n.id} className="row"><span className="margin">{n.servedOn ? fmtDate(n.servedOn) : '—'}</span><span><span className="title">{n.kind} · {t?.names.join(' & ')}</span><span className="sub" style={{ display: 'block' }}>{n.arrears ? `${fmt(n.arrears)} · ` : ''}{n.status === 'sent' ? `prepared by ${n.servedBy}${n.emailedAt ? ', emailed to the tenant' : ''} · waiting for signatures` : n.status === 'signed' && n.official ? `signed${n.tenantSignedOn ? ` ${fmtDate(n.tenantSignedOn)}` : ''} · keep the signed copy` : n.status === 'signed' ? `details recorded by ${n.servedBy} · not sent to the tenant, not signed` : `delivered ${n.serveMethod} by ${n.servedBy}`}{n.emailedAt && n.status !== 'sent' && !(n.status === 'signed' && n.official) ? ' · emailed' : ''}{n.terminationDate ? ` · ${n.arrears ? 'pay by' : 'ends'} ${fmtDate(n.terminationDate)}` : ''}</span></span><span className="row-act">{n.status === 'sent' && <button className="btn small primary" id={`lease-signed-${n.id}`} onClick={() => act.markLeaseSigned(n.id, today)}><Icon name="check" size={14} />Mark signed by tenant</button>}<OfficialPdfButton notice={n} /><Stamp kind={n.status === 'voided-by-payment' ? 'superseded' : (n.status === 'signed' && !n.official) || n.status === 'sent' ? 'draft' : 'served'}>{({ served: 'Served', 'voided-by-payment': 'Paid', filed: 'Ready', signed: n.official ? 'Signed' : 'Recorded', sent: 'To sign' } as Record<string, string>)[n.status]}</Stamp></span></li>;
+            return <li key={n.id} className="row"><span className="margin">{n.servedOn ? fmtDate(n.servedOn) : '—'}</span><span><span className="title">{n.kind} · {t?.names.join(' & ')}</span><span className="sub" style={{ display: 'block' }}>{n.arrears ? `${fmt(n.arrears)} · ` : ''}{n.status === 'sent' ? `prepared by ${n.servedBy}${n.emailedAt ? ', emailed to the tenant' : ''} · waiting for signatures` : n.status === 'signed' && n.official ? `signed${n.tenantSignedOn ? ` ${fmtDate(n.tenantSignedOn)}` : ''} · keep the signed copy` : n.status === 'signed' ? `${n.formId.endsWith('lease') ? 'not prepared on the official form' : `details recorded by ${n.servedBy}`} · not sent to the tenant, not signed` : `delivered ${n.serveMethod} by ${n.servedBy}`}{n.emailedAt && n.status !== 'sent' && !(n.status === 'signed' && n.official) ? ' · emailed' : ''}{n.terminationDate ? ` · ${n.arrears ? 'pay by' : 'ends'} ${fmtDate(n.terminationDate)}` : ''}</span></span><span className="row-act">{n.status === 'sent' && <button className="btn small primary" id={`lease-signed-${n.id}`} onClick={() => act.markLeaseSigned(n.id, today)}><Icon name="check" size={14} />Mark signed by tenant</button>}<OfficialPdfButton notice={n} /><Stamp kind={n.status === 'voided-by-payment' ? 'superseded' : (n.status === 'signed' && !n.official) || n.status === 'sent' ? 'draft' : 'served'}>{({ served: 'Served', 'voided-by-payment': 'Paid', filed: 'Ready', signed: n.official ? 'Signed' : n.formId.endsWith('lease') ? 'Not prepared' : 'Recorded', sent: 'To sign' } as Record<string, string>)[n.status]}</Stamp></span></li>;
           })}</ul>{nsMore}</>
         )}
       </div>

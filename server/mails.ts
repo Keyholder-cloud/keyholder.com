@@ -15,6 +15,12 @@ export const welcomeMail = (to: string, name: string, verifyUrl: string): Mail =
   text: `Hi ${first(name)},\n\nYour Keyholder account is ready. Please confirm this is your email address:\n\n${verifyUrl}\n\nThe link works for 7 days. If you did not sign up, you can ignore this email.${sign}`,
 });
 
+/** The account moved to the Landlord plan. */
+export const planUpgradeMail = (to: string, name: string, price: string | null, appUrl: string): Mail => ({
+  kind: 'plan-upgrade', to, toName: name, subject: "You're on the Landlord plan",
+  text: `Hi ${first(name)},\n\nYour Keyholder account is now on the Landlord plan${price ? ` (${price} per unit a month, locked in for you)` : ''}. Everything in it is ready to use: bank connections, unlimited properties, official forms and more.\n\nOpen Keyholder: ${appUrl}/#/settings/billing\n\nQuestions about your plan? Reply to this email.${sign}`,
+});
+
 export const resetMail = (to: string, name: string, url: string): Mail => ({
   kind: 'reset', to, toName: name, subject: 'Reset your Keyholder password',
   text: `Hi ${first(name)},\n\nSomeone (hopefully you) asked to reset your Keyholder password. Choose a new one here:\n\n${url}\n\nThe link works for 1 hour and only once. If you did not ask, ignore this email: your password stays the same.${sign}`,

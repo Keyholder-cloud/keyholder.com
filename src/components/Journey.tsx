@@ -271,7 +271,7 @@ export function ScoreList() {
           const pr = i.propertyId ? state.properties.find((x) => x.id === i.propertyId) : undefined;
           return (
             <li key={i.id} className="row" style={{ gridTemplateColumns: '48px 1fr auto' }}>
-              <span className="pts">+{i.points - i.earned}</span>
+              <span className="pts">+{Math.max(1, Math.round(i.points - i.earned))}</span>
               <span className="title">{i.text}</span>
               <span className="row-act">
                 <button className="btn small" onClick={() => {

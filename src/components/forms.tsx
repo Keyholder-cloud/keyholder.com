@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AddressField, addressLookupOn, type PickedAddress } from './AddressField';
 import type {
   CCAClass, Expense, ExpenseCategory, IncomeKind, Lease, Mortgage, MortgageFrequency, PayMethod, Payment, Person, Property, PropertyType, Tenant, Unit, Valuation,
@@ -90,7 +90,8 @@ export function PaymentForm({ leaseId, onClose, correct }: { leaseId?: string; o
  * amount and date, then done, with the receipt right there to send (or already sent, with Resend).
  */
 /** With `leaseId` (Home, Rentals, a tenant's page) it opens on that tenant's month to confirm; Back shows the other months. */
-export function MarkRentPaid({ onClose, leaseId }: { onClose: () => void; leaseId?: string }) {
+/** `lmr`: straight to last month's rent (a deposit) once the tenant is picked. */
+export function MarkRentPaid({ onClose, leaseId, lmr }: { onClose: () => void; leaseId?: string; lmr?: boolean }) {
   const { state, act, today } = useStore();
   const leases = state.leases.filter((l) => !l.end || l.end >= addMonths(today, -3));
   const [lid, setLid] = useState(leaseId ?? (leases.length === 1 ? leases[0].id : ''));
@@ -104,7 +105,9 @@ export function MarkRentPaid({ onClose, leaseId }: { onClose: () => void; leaseI
   const [amount, setAmount] = useState<number | undefined>(firstLine ? Math.max(0, firstLine.charge - firstLine.paid) || firstLine.charge : lease && leaseId ? lease.rent : undefined);
   const [date, setDate] = useState(today);
   const [method, setMethod] = useState<PayMethod>(lease?.paymentMethod ?? 'etransfer');
-  const [step, setStep] = useState<'who' | 'month' | 'confirm' | 'done'>(leaseId ? 'confirm' : leases.length === 1 ? 'month' : 'who');
+  const [step, setStep] = useState<'who' | 'month' | 'confirm' | 'done'>(leaseId || (lmr && leases.length === 1) ? 'confirm' : leases.length === 1 ? 'month' : 'who');
+  // Log last month's rent with one tenant: straight to it.
+  useEffect(() => { if (lmr && lease && (leaseId || leases.length === 1)) { setPeriod('LMR'); setAmount(lease.lmrDeposit || lease.rent); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [before, setBefore] = useState<Set<string> | null>(null);
   const tenant = lease ? state.tenants.find((t) => t.id === lease.tenantId) : undefined;
   const unit = lease ? state.units.find((u) => u.id === lease.unitId) : undefined;
@@ -141,7 +144,7 @@ export function MarkRentPaid({ onClose, leaseId }: { onClose: () => void; leaseI
         <div className="choices" role="radiogroup" aria-label="Who paid?">
           {leases.map((l) => {
             const t = state.tenants.find((x) => x.id === l.tenantId); const u = state.units.find((x) => x.id === l.unitId);
-            return <button key={l.id} role="radio" aria-checked={lid === l.id} className="choice" onClick={() => { setLid(l.id); setStep('month'); }}><span className="t">{t?.names.join(' & ')}</span><span className="s">{l.room ?? `Unit ${u?.label}`} · {fmt(l.rent)} a month</span></button>;
+            return <button key={l.id} role="radio" aria-checked={lid === l.id} className="choice" onClick={() => { setLid(l.id); if (lmr) { setPeriod('LMR'); setAmount(l.lmrDeposit || l.rent); setMethod(l.paymentMethod ?? 'etransfer'); setStep('confirm'); } else setStep('month'); }}><span className="t">{t?.names.join(' & ')}</span><span className="s">{l.room ?? `Unit ${u?.label}`} · {fmt(l.rent)} a month</span></button>;
           })}
         </div>
       )}

@@ -219,6 +219,8 @@ function watch(pg, errors, label) {
         await go(pg, 'today'); await row().locator('text=Prepare lease').click(); await pg.waitForTimeout(200);
         // The lease (Ontario's Standard Form of Lease) needs the landlord's address for notices.
         if (await pg.locator('#fw-mail').count() && !(await pg.inputValue('#fw-mail'))) await pg.fill('#fw-mail', '12 King St E, Belleville, ON K8N 1A1');
+        // The lease is previewed before it can be sent.
+        if (await pg.locator('#fw-open-form').count()) { const [t2] = await Promise.all([pg.waitForEvent('popup'), pg.click('#fw-open-form')]); await t2.close().catch(() => {}); await pg.waitForTimeout(300); }
         await approve(pg);
         await row().locator('.row-act button.btn', { hasText: /^Inspect property$/ }).click(); await pg.waitForTimeout(200); await approve(pg);
         await go(pg, 'rent/tenant/' + st.tenants[0].id); await pg.click('.page-head >> text=Confirm rent'); await pg.locator('.drawer-foot >> text=Mark paid').click(); await pg.waitForTimeout(300);
@@ -763,7 +765,7 @@ function watch(pg, errors, label) {
       await step(tag, 'E37 Lease: Ontario\'s Standard Form of Lease (2229E) filled in, fixed term or month-to-month, previewed, emailed to every tenant with the landlord copied, marked signed, and a copy emailed to the landlord', async () => {
         const d = (await api(pg, '/api/state')).body.data;
         const lease = d.leases.find((l) => d.tenants.find((t) => t.id === l.tenantId)?.names[0] === 'Rita Gomez');
-        await go(pg, `rent/tenant/${lease.tenantId}`); await pg.locator('button:has-text("Forms and notices")').click();
+        await go(pg, `rent/tenant/${lease.tenantId}`); await pg.click('#td-menu'); await pg.locator('[role=menuitem]:has-text("Forms and notices")').click();
         await pg.locator('.choice:has-text("New lease")').click(); await pg.locator('.choice:has-text("2229E")').first().click().catch(() => {});
         await pg.waitForSelector('#lease-details');
         await pg.locator('#lease-details .seg >> text=Fixed term').click(); await pg.fill('#fw-term-end', '2027-11-30');
