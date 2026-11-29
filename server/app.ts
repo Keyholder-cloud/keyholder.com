@@ -29,7 +29,8 @@ import { applyChange, benchmarksNow, customerState, deleteAccount, snapshot, sta
 import { fieldOf, Keys, type ServiceId } from './keys';
 import { applyBankUpdate, dropBankFromState, itemByPlaidId, itemsFor, Plaid, PlaidError, syncItem } from './plaid';
 import { fillOfficial, formFilename, OfficialFormError } from './officialForms';
-import { hasOfficialForm, OFFICIAL } from '../src/lib/ltbForms';
+import { hasLeasePdf, hasOfficialForm, OFFICIAL } from '../src/lib/ltbForms';
+import { leasePdf } from './leasePdf';
 import { formById } from '../src/lib/forms';
 import { registerDocs } from './docs';
 
@@ -84,7 +85,7 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
         defaultSrc: ["'self'"],
         // 'wasm-unsafe-eval' lets the on-device receipt reader (WebAssembly) start; it does not allow eval of text.
         scriptSrc: ["'self'", "'wasm-unsafe-eval'", 'https://cdn.plaid.com'],
-        frameSrc: ['https://cdn.plaid.com'],
+        frameSrc: ["'self'", 'blob:', 'https://cdn.plaid.com'],
         styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
         fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
         imgSrc: ["'self'", 'data:', 'blob:'],
@@ -809,10 +810,10 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
   app.post('/api/forms/:formId/pdf', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
     await ownerAccount(req);
     const { formId } = z.object({ formId: z.string().max(40) }).parse(req.params);
-    if (!hasOfficialForm(formId)) fail(404, 'There is no official form for this notice.');
+    if (!hasOfficialForm(formId) && !hasLeasePdf(formId)) fail(404, 'There is no official form for this notice.');
     const b = z.object({ values: formValues, filename: z.string().max(120).optional() }).parse(req.body);
     try {
-      const pdf = await fillOfficial(formId, b.values);
+      const pdf = hasLeasePdf(formId) ? await leasePdf(formId, b.values) : await fillOfficial(formId, b.values);
       reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `inline; filename="${(b.filename ?? `${formId}.pdf`).replace(/[^\w .-]/g, '')}"`).header('Cache-Control', 'no-store');
       return reply.send(Buffer.from(pdf));
     } catch (e) {
@@ -863,9 +864,9 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
   app.post('/api/forms/:formId/test-email', { config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (req) => {
     const { u, accountId } = await ownerAccount(req);
     const { formId } = z.object({ formId: z.string().max(40) }).parse(req.params);
-    if (!hasOfficialForm(formId)) fail(404, 'There is no official form for this.');
+    if (!hasOfficialForm(formId) && !hasLeasePdf(formId)) fail(404, 'There is no official form for this.');
     const b = z.object({ values: formValues, filename: z.string().max(120).optional() }).parse(req.body);
-    try { await fillOfficial(formId, b.values); } catch (e) { if (e instanceof OfficialFormError) fail(422, e.message); throw e; }
+    try { if (hasLeasePdf(formId)) await leasePdf(formId, b.values); else await fillOfficial(formId, b.values); } catch (e) { if (e instanceof OfficialFormError) fail(422, e.message); throw e; }
     const f = formById(formId)!;
     await queueMail(db, { to: u.email, toName: u.name, kind: 'notice-test', accountId, subject: `Test copy (not sent to anyone else): ${f.code}`,
       text: [`This is a test copy of ${f.code}, ${f.title}, filled in as it is now. It went only to you: nothing was saved or sent to the tenant.`, '', 'Open Keyholder: ' + `${cfg.appUrl}/#/paperwork/notices`].join('\n'),

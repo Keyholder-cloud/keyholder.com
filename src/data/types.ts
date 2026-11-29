@@ -531,6 +531,8 @@ export interface Signature {
   at: string;
   /** The signature picture (drawn or uploaded). */
   fileId?: string;
+  /** Where a tenant signed from (their own link): kept for the signing record. */
+  ip?: string;
 }
 export interface Signing {
   landlord?: Signature;

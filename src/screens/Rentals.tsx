@@ -11,6 +11,7 @@ import { serverMode } from '../data/api';
 import { canAddProperty, FREE_PROPERTIES, useUpgrade } from '../components/Billing';
 import { activeLeases, byRoom, currentLeases, hasSpace, leaseLedger, openRooms, paidOn, roomsLine, roomsPaid, roomsPill } from '../lib/finance';
 import { applicantPeople } from '../lib/people';
+import { LeaseView } from '../components/Lease';
 import { useDo } from '../lib/actions';
 import { addDays, daysBetween, fmtDate, fmtDay, fmtPeriod } from '../lib/dates';
 import { arrears, nextNotice, propertyOf } from '../lib/notices';
@@ -218,6 +219,7 @@ function LeaseRow({ unit, lease, tenant, room, place }: { unit: Unit; lease: Lea
   const nav = useNavigate();
   const [pay, setPay] = useState(false);
   const [late, setLate] = useState<Lease | null>(null);
+  const [viewLease, setViewLease] = useState(false);
   const [raise, setRaise] = useState(false);
   const [ending, setEnding] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -245,6 +247,7 @@ function LeaseRow({ unit, lease, tenant, room, place }: { unit: Unit; lease: Lea
         {toSend ? <button className="btn primary" onClick={() => act.resendReceipt(toSend.id)}>Send receipt</button> : found && line.state !== 'paid' ? <button className="btn primary" onClick={() => nav('/today')}>Confirm</button> : isLate ? <button className="btn primary" onClick={() => setLate(lease)}>Late rent options</button>
           : line.state !== 'paid' ? <button className="btn" onClick={() => setPay(true)}>Mark paid</button> : null}
         <UnitMenu items={[
+          { label: 'View lease', onClick: () => setViewLease(true) },
           { label: 'Raise rent', onClick: () => setRaise(true) },
           ...(lease.end ? [] : [{ label: 'End lease', onClick: () => setEnding(true) }]),
           { label: 'Delete tenant', danger: true, onClick: () => setDeleting(true) },
@@ -255,6 +258,7 @@ function LeaseRow({ unit, lease, tenant, room, place }: { unit: Unit; lease: Lea
       {editUnit && <UnitForm propertyId={unit.propertyId} unit={unit} onClose={() => setEditUnit(false)} />}
       {deleting && <DeleteTenantDrawer tenant={tenant} onClose={() => setDeleting(false)} onEndInstead={() => { setDeleting(false); setEnding(true); }} />}
       {raise && <RaiseRent lease={lease} onClose={() => setRaise(false)} />}
+      {viewLease && <LeaseView lease={lease} onClose={() => setViewLease(false)} />}
       {pay && <MarkRentPaid leaseId={lease.id} onClose={() => setPay(false)} />}
       {late && <LateRentDrawer lease={late} onClose={() => setLate(null)} />}
     </li>

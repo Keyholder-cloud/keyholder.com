@@ -48,6 +48,18 @@ const state = (pg) => pg.evaluate(() => JSON.parse(localStorage.getItem('keyhold
 // Home folds rooms under their unit (closed at first): open them so each room's row can be checked.
 const openRooms = async (pg) => { for (const t of await pg.locator('.rooms-toggle[aria-expanded="false"]').all()) await t.click().catch(() => {}); };
 const go = async (pg, r) => { await pg.goto(BASE + '#/' + r); await pg.waitForTimeout(250); if (r === 'today') await openRooms(pg); };
+/** The lease, step by step: Next through each step (adding the address for notices if asked), then sign (typed) and slide. */
+async function signLease(pg, slide = true) {
+  for (let i = 0; i < 5; i++) {
+    await pg.waitForSelector('#lease-next');
+    const mail = pg.locator('#fw-mail');
+    if ((await mail.count()) && !(await mail.inputValue())) await mail.fill('12 King St E, Belleville, ON K8N 1A1');
+    await pg.waitForFunction(() => !document.querySelector('#lease-next')?.hasAttribute('disabled'), null, { timeout: 15000 });
+    await pg.click('#lease-next'); await pg.waitForTimeout(80);
+  }
+  await pg.waitForSelector('.drawer .slide-confirm', { timeout: 15000 });
+  if (slide) await pg.locator('.slide-confirm .knob').focus().then(() => pg.keyboard.press('Enter')).then(() => pg.waitForTimeout(400));
+}
 const approve = async (pg) => { await pg.locator('.slide-confirm .knob').focus(); await pg.keyboard.press('Enter'); await pg.waitForTimeout(350); };
 // A receipt photo for the reader test: a till slip on a counter, dated 2 days ago.
 const RECEIPT_DATE = (() => { const d = new Date(); d.setDate(d.getDate() - 2); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
@@ -109,7 +121,7 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       await go(pg, 'today'); const t = await row('Rita').locator('.row-act .btn').first().textContent(); if (t !== 'Prepare lease') throw new Error('button: ' + t); return t;
     });
     await step(tag, 'A6 Prepare lease → the same row now says "Inspect property"', async () => {
-      await row('Rita').locator('text=Prepare lease').click(); await pg.waitForTimeout(200); await approve(pg);
+      await row('Rita').locator('text=Prepare lease').click(); await pg.waitForTimeout(200); await signLease(pg);
       const t = await row('Rita').locator('.row-act .btn').first().textContent(); if (t !== 'Inspect property') throw new Error('button: ' + t); return t;
     });
     await step(tag, 'A7 Inspection → row moves on to rent', async () => {
@@ -1046,6 +1058,22 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       if (!n || n.inspection.rooms.find((r) => r.name === 'Kitchen').condition !== 'Damaged' || !/^data:image\/jpeg/.test(n.inspection.rooms.find((r) => r.name === 'Kitchen').photos[0])) throw new Error('not saved: ' + JSON.stringify(n && n.inspection).slice(0, 300));
       if (n.inspection.rooms.some((r) => r.name === 'Appliances')) throw new Error('removed room kept');
       await pg.waitForSelector('#inspections >> text=Kitchen: Damaged');
+    });
+    await step(tag, 'H39 Leases: View lease opens the unit\'s lease; prepare it step by step and sign (typed); the tenant signs in person; it shows Signed', async () => {
+      await pg.evaluate(() => { const k = 'keyholder:v1'; const s = JSON.parse(localStorage.getItem(k)); const l = s.leases.find((x) => x.tenantId === 't-maya'); s.notices = s.notices.filter((n) => n.leaseId !== l.id); localStorage.setItem(k, JSON.stringify(s)); });
+      await pg.reload(); await go(pg, 'paperwork/leases'); await pg.waitForSelector('.leases-table');
+      const id = await pg.evaluate(() => JSON.parse(localStorage.getItem('keyholder:v1')).leases.find((x) => x.tenantId === 't-maya').id);
+      await pg.click(`#view-lease-${id}`); await pg.waitForSelector('#lease-status >> text=Not prepared');
+      await pg.click('#lease-prepare'); await pg.waitForSelector('#lease-details');
+      await signLease(pg, false);
+      await pg.locator('.drawer .seg >> text=On this device').click(); await pg.waitForTimeout(100); await approve(pg);
+      const n = (await state(pg)).notices.filter((x) => x.leaseId === id && x.signing).pop();
+      if (!n || !n.signing.landlord || n.signing.landlord.how !== 'type' || !/^data:image\/png/.test(n.signing.landlord.fileId)) throw new Error('landlord not signed: ' + JSON.stringify(n && n.signing).slice(0, 200));
+      await pg.click(`#view-lease-${id}`); await pg.waitForSelector('#lease-signers');
+      const people = n.signing.tenants.length;
+      for (let i = 0; i < people; i++) { await pg.click(`#lease-sign-${i}`); await pg.waitForSelector('#in-person-sign'); await pg.waitForFunction(() => !document.querySelector('#in-person-done')?.hasAttribute('disabled')); await pg.click('#in-person-done'); await pg.waitForTimeout(250); }
+      await pg.waitForSelector('#lease-status >> text=Signed');
+      if ((await state(pg)).notices.find((x) => x.id === n.id).status !== 'signed') throw new Error('not signed');
     });
     await step(tag, 'H27 Resend a rent receipt from Income and from a tenant\'s messages; long lists show 8 lines, then Show more', async () => {
       await go(pg, 'income'); await pg.waitForSelector('.resend-receipt');

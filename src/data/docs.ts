@@ -38,3 +38,10 @@ export const inspectionPdfUrl = (noticeId: string, download = false) => `/api/no
 
 /** Emails the report to the tenants (a copy to the landlord), with the link to disagree. */
 export const sendInspection = (noticeId: string) => api<{ queued: number; to: string[] }>('POST', `/api/notices/${encodeURIComponent(noticeId)}/inspection/send`);
+
+/** The lease with every signature so far (and its signing record), as a PDF. */
+export const leasePdfUrl = (noticeId: string, download = false) => `/api/notices/${encodeURIComponent(noticeId)}/lease.pdf${download ? '?download=1' : ''}`;
+/** Each tenant who has not signed gets their own secure link to sign (a copy to the landlord). */
+export const sendLease = (noticeId: string) => api<{ queued: number; to: string[] }>('POST', `/api/notices/${encodeURIComponent(noticeId)}/lease/send`);
+/** Everyone signed on this device: the signed lease goes to everyone. */
+export const completeLease = (noticeId: string) => api<{ to: string[] }>('POST', `/api/notices/${encodeURIComponent(noticeId)}/lease/complete`);

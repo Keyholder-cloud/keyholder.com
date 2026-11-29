@@ -7,6 +7,8 @@ import { fillOfficial } from './officialForms';
 import { receiptPdf, type ReceiptPdfData } from './receiptPdf';
 import { applicationPdf, type ApplicationPdfData } from './applicationPdf';
 import { inspectionPdf, type InspectionPdfData, type InspectionPhoto } from './inspectionPdf';
+import { leasePdf, type Signer } from './leasePdf';
+import { hasLeasePdf } from '../src/lib/ltbForms';
 import { emailHtml } from './emailHtml';
 
 // Email goes through an outbox table: whatever creates an email only writes a row (inside its own
@@ -21,7 +23,11 @@ export interface ReceiptAttachment { kind: 'receipt'; receipt: ReceiptPdfData; f
 export interface ApplicationAttachment { kind: 'application'; data: ApplicationPdfData; fileIds: string[]; filename: string }
 /** An inspection report PDF; `photos`: the pictures of anything Fair or Damaged (doc_files), in order. */
 export interface InspectionAttachment { kind: 'inspection'; data: InspectionPdfData; photos: { id: string; room: string; note?: string }[]; filename: string }
-type Attachment = FormAttachment | ReceiptAttachment | ApplicationAttachment | InspectionAttachment;
+/** A lease with its signatures so far (pictures from doc_files), made when the email is sent. */
+export interface LeaseSigner { role: 'Landlord' | 'Tenant'; index: number; name: string; email?: string; signed?: { how: 'type' | 'draw' | 'upload'; at: string; fileId?: string; ip?: string } }
+export interface LeaseAttachment { kind: 'lease'; formId: string; values: Record<string, PdfValue>; signers: LeaseSigner[]; filename: string }
+type Attachment = FormAttachment | ReceiptAttachment | ApplicationAttachment | InspectionAttachment | LeaseAttachment;
+const isLease = (a: Attachment): a is LeaseAttachment => (a as LeaseAttachment).kind === 'lease';
 const isInspection = (a: Attachment): a is InspectionAttachment => (a as InspectionAttachment).kind === 'inspection';
 const isReceipt = (a: Attachment): a is ReceiptAttachment => (a as ReceiptAttachment).kind === 'receipt';
 const isApplication = (a: Attachment): a is ApplicationAttachment => (a as ApplicationAttachment).kind === 'application';
@@ -35,7 +41,21 @@ async function makePdf(a: Attachment, db: Q): Promise<Uint8Array> {
     return applicationPdf(a.data, ordered.map((f) => ({ label: f.label, mime: f.mime, data: new Uint8Array(f.data) })));
   }
   if (isInspection(a)) return inspectionPdf(a.data, await inspectionPhotos(db, a.photos));
-  return fillOfficial(a.formId, a.values);
+  if (isLease(a)) return leasePdf(a.formId, a.values, await signerImages(db, a.signers));
+  return hasLeasePdf(a.formId) ? leasePdf(a.formId, a.values) : fillOfficial(a.formId, a.values);
+}
+/** Each signature's picture, from doc_files (or a picture kept with the record, data:…). */
+export async function signerImages(db: Q, list: LeaseSigner[]): Promise<Signer[]> {
+  const ids = list.map((s) => s.signed?.fileId).filter((x): x is string => !!x && /^[0-9a-f-]{36}$/.test(x));
+  const rows = ids.length ? await db.query<{ id: string; mime: string; data: Buffer }>('select id, mime, data from doc_files where id = any($1::uuid[])', [ids]) : [];
+  return list.map((s) => {
+    if (!s.signed) return { role: s.role, index: s.index, name: s.name, email: s.email };
+    const f = s.signed.fileId;
+    const row = f ? rows.find((r) => r.id === f) : undefined;
+    const data = row ? { mime: row.mime, data: new Uint8Array(row.data) }
+      : f?.startsWith('data:image/') ? { mime: f.slice(5, f.indexOf(';')), data: new Uint8Array(Buffer.from(f.split(',')[1] ?? '', 'base64')) } : undefined;
+    return { role: s.role, index: s.index, name: s.name, email: s.email, signed: { how: s.signed.how, at: s.signed.at, ip: s.signed.ip, image: data } };
+  });
 }
 /** The photos of an inspection, from doc_files, in the report's order. */
 export async function inspectionPhotos(db: Q, list: { id: string; room: string; note?: string }[]): Promise<InspectionPhoto[]> {

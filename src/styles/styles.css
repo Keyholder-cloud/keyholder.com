@@ -1044,3 +1044,30 @@ html body .score-ring[style*="--ring"] { background: conic-gradient(from 0deg, #
 .action-search .input::placeholder { color: var(--ink-soft); font-weight: 500; }
 .action-search .input:focus { outline: none; box-shadow: 0 0 0 4px var(--accent-tint, rgba(79, 70, 229, 0.18)), 0 6px 18px -8px rgba(79, 70, 229, 0.45); }
 .action-search > svg { left: 16px; color: var(--primary); width: 22px; height: 22px; }
+
+/* Lease, step by step */
+.lease-steps { list-style: none; margin: 4px 0 16px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.lease-steps li button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--rule); background: var(--paper-raised); color: var(--ink-soft); border-radius: 999px; padding: 6px 12px 6px 6px; font: inherit; font-size: 13px; cursor: pointer; }
+.lease-steps li button:disabled { opacity: .55; cursor: default; }
+.lease-steps li .n { width: 22px; height: 22px; border-radius: 999px; display: grid; place-items: center; background: var(--paper-sunk); font-weight: 700; font-size: 12px; }
+.lease-steps li.on button { border-color: var(--primary); color: var(--ink); font-weight: 600; }
+.lease-steps li.on .n { background: var(--primary); color: var(--on-primary); }
+.lease-steps li.done .n { background: var(--pine); color: var(--on-pine); }
+.lease-nav { margin-top: 16px; align-items: center; }
+/* A PDF inside the app */
+.pdf-frame { width: 100%; height: min(70vh, 720px); border: 1px solid var(--rule); border-radius: 12px; background: #fff; display: block; }
+.pdf-frame.loading { display: grid; place-items: center; height: 200px; }
+/* Signatures: type, draw or upload */
+.sig-pad { display: grid; gap: 8px; }
+.sig-how { justify-self: start; }
+.sig-preview { min-height: 72px; border: 1px dashed var(--rule-strong); border-radius: 12px; display: flex; align-items: center; padding: 8px 16px; background: #fff; color: #111827; overflow: hidden; }
+.sig-preview span { font-size: 40px; font-weight: 600; white-space: nowrap; }
+.sig-preview img { max-height: 90px; max-width: 100%; }
+.sig-canvas { width: 100%; aspect-ratio: 7 / 2; border: 1px dashed var(--rule-strong); border-radius: 12px; background: #fff; touch-action: none; cursor: crosshair; }
+.lease-signers .row { align-items: center; }
+/* Lists of letters and notices on a phone: the buttons and stamp go under the text, so nothing runs off the screen */
+@media (max-width: 600px) {
+  .rows > .row { grid-template-columns: 64px minmax(0, 1fr); }
+  .rows > .row > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
+  .rows > .row > .row-act { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+}

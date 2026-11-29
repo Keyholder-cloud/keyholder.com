@@ -5,7 +5,10 @@ import type { AppState, Notice } from '../src/data/types';
 import { tenantPeople } from '../src/lib/people';
 import type { Config } from './config';
 import type { Db, Q } from './db';
-import { inspectionPhotos, queueMail } from './email';
+import { inspectionPhotos, queueMail, signerImages, type LeaseSigner } from './email';
+import { leasePdf } from './leasePdf';
+import { formById } from '../src/lib/forms';
+import { fmt as fmtMoney } from '../src/lib/money';
 import { inspectionPdf, type InspectionPdfData } from './inspectionPdf';
 import { newToken, sha256 } from './security';
 import { audit, readState, writeState, type User } from './services';
@@ -21,6 +24,7 @@ type Deps = {
 };
 
 const today = () => new Date().toISOString().slice(0, 10);
+const OFFICIAL_NAME: Record<string, string> = { 'on-lease': "Ontario's Standard Form of Lease", 'bc-1': "BC's Residential Tenancy Agreement" };
 const fileOk = (mime: string, b: Buffer) => (mime === 'image/png' ? b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 : b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff);
 const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(s);
 
@@ -44,6 +48,18 @@ export function inspectionReport(d: AppState, n: Notice) {
   const filename = `${i.moveType} inspection - ${data.tenants} - ${i.date}`.replace(/[^\w &.-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) + '.pdf';
   return { data, photos, filename };
 }
+
+/** Who signs a lease, in the form's order (landlord, then each tenant), with what they signed. */
+export function leaseSigners(d: AppState, n: Notice): LeaseSigner[] {
+  const sg = n.signing;
+  if (!sg) return [];
+  const ll = sg.landlord;
+  return [
+    { role: 'Landlord', index: 0, name: ll?.name || d.profile.name || 'Landlord', email: d.profile.email, ...(ll ? { signed: { how: ll.how, at: ll.at, fileId: ll.fileId } } : {}) },
+    ...sg.tenants.map((t, i): LeaseSigner => ({ role: 'Tenant', index: i, name: t.name, email: t.email, ...(t.signed ? { signed: { how: t.signed.how, at: t.signed.at, fileId: t.signed.fileId, ip: t.signed.ip } } : {}) })),
+  ];
+}
+const leaseFile = (n: Notice, who: string) => `${n.kind} - ${who} - ${n.servedOn ?? n.createdAt.slice(0, 10)}${n.status === 'signed' ? ' - signed' : ''}`.replace(/[^\w &.-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) + '.pdf';
 
 export function registerDocs(app: FastifyInstance, { db, cfg, fail, ownerAccount, ip }: Deps) {
   const sendPdf = (reply: FastifyReply, pdf: Uint8Array, filename: string, download = false) =>
@@ -144,6 +160,17 @@ export function registerDocs(app: FastifyInstance, { db, cfg, fail, ownerAccount
     const { l, n, d } = await linkOf(token);
     await db.query('update share_links set last_opened_at = now() where token_hash = $1', [sha256(token)]);
     const base = { kind: l.kind, person: l.person, landlord: d.profile.name || 'Your landlord', place: placeOf(d, n) };
+    if (l.kind === 'lease') {
+      const sg = n.signing;
+      const me = sg ? sg.tenants.findIndex((t) => (l.email && t.email?.toLowerCase() === l.email.toLowerCase()) || t.name === l.person) : -1;
+      const lease = d.leases.find((x) => x.id === n.leaseId);
+      return { ...base, lease: {
+        code: n.kind, title: formById(n.formId)?.title ?? 'Residential lease', start: lease?.start ?? '', end: n.details?.termType === 'fixed' ? n.details?.termEnd ?? '' : '',
+        rent: lease ? `${fmtMoney(lease.rent)} a month` : '', complete: n.status === 'signed',
+        landlordSigned: !!sg?.landlord, signers: (sg?.tenants ?? []).map((t) => ({ name: t.name, signed: !!t.signed, at: t.signed?.at ?? '' })),
+        me, mine: me >= 0 ? { signed: !!sg!.tenants[me].signed, at: sg!.tenants[me].signed?.at ?? '' } : null,
+      } };
+    }
     if (l.kind === 'inspection') {
       const i = n.inspection!;
       return { ...base, inspection: {
@@ -165,9 +192,46 @@ export function registerDocs(app: FastifyInstance, { db, cfg, fail, ownerAccount
   app.get('/api/t/:token/pdf', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
     const { token } = Token.parse(req.params);
     const { l, n, d } = await linkOf(token);
+    if (l.kind === 'lease' && leaseOf(n)) {
+      const t = d.tenants.find((x) => x.id === n.tenantId);
+      return sendPdf(reply, await leaseBytes(d, n), leaseFile(n, t?.names.join(' & ') ?? 'Tenant'));
+    }
     if (l.kind !== 'inspection' || !n.inspection) fail(404, 'Not found.');
     const r = inspectionReport(d, n);
     return sendPdf(reply, await inspectionPdf(r.data, await inspectionPhotos(db, r.photos)), r.filename);
+  });
+  // A tenant signs their lease: their signature is kept, the landlord is told, and once everyone has signed,
+  // everyone gets the signed lease.
+  const Sign = z.object({ how: z.enum(['type', 'draw', 'upload']), mime: z.enum(['image/png', 'image/jpeg']), data: z.string().min(100).max(3_000_000), agree: z.literal(true) });
+  app.post('/api/t/:token/sign', { bodyLimit: 4 * 1024 * 1024, config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } }, async (req, reply) => {
+    const { token } = Token.parse(req.params);
+    const b = Sign.parse(req.body);
+    const { l, s, n, d } = await linkOf(token);
+    if (l.kind !== 'lease' || !leaseOf(n) || !n.signing) fail(404, 'Not found.');
+    if (n.status === 'signed') fail(409, 'Everyone has signed this lease already. Your signed copy was emailed to you.');
+    const me = n.signing!.tenants.findIndex((t) => (l.email && t.email?.toLowerCase() === l.email.toLowerCase()) || t.name === l.person);
+    if (me < 0) fail(404, 'This link is not for anyone on this lease. Ask your landlord to send it again.');
+    if (n.signing!.tenants[me].signed) fail(409, 'You have signed this lease already.');
+    const bytes = Buffer.from(b.data, 'base64');
+    if (!fileOk(b.mime, bytes) || bytes.length > 2 * 1024 * 1024) fail(400, 'That signature picture could not be read. Try again.');
+    const fileId = randomUUID();
+    await db.query('insert into doc_files (id, account_id, kind, label, mime, data) values ($1, $2, $3, $4, $5, $6)', [fileId, l.account_id, 'signature', `Signature - ${l.person}`.slice(0, 160), b.mime, bytes]);
+    const at = new Date().toISOString();
+    const next = structuredClone(d);
+    const nn = next.notices.find((x) => x.id === n.id)!;
+    nn.signing!.tenants[me].signed = { name: nn.signing!.tenants[me].name, how: b.how, at, fileId, ip: ip(req) };
+    const done = !!nn.signing!.landlord && nn.signing!.tenants.every((t) => t.signed);
+    if (done) { nn.status = 'signed'; nn.tenantSignedOn = at.slice(0, 10); nn.signing!.completedAt = at; }
+    next.audit.unshift({ id: randomUUID(), at, action: `${nn.signing!.tenants[me].name} signed the lease`, detail: done ? 'Everyone has signed' : `${nn.signing!.tenants.filter((t) => !t.signed).length} still to sign` });
+    const w = await writeState(db, l.account_id, s.revision, next, 'Tenant');
+    const saved = w.data.notices.find((x) => x.id === n.id) ?? nn;
+    if (done) await sendSigned(l.account_id, w.data, saved);
+    else if (d.profile.email) {
+      await queueMail(db, { accountId: l.account_id, kind: 'lease-signed-one', to: d.profile.email, dedupeKey: `lease-signed-one:${n.id}:${me}`,
+        subject: `${nn.signing!.tenants[me].name} signed the lease`,
+        text: [`${nn.signing!.tenants[me].name} signed the lease for ${placeOf(d, n)}. Still to sign: ${nn.signing!.tenants.filter((t) => !t.signed).map((t) => t.name).join(', ')}.`, '', `See it in Keyholder: ${cfg.appUrl}/#/paperwork/leases`].join('\n') }).catch(() => null);
+    }
+    return reply.code(201).send({ ok: true, complete: done });
   });
   // The tenant disagrees: added to the report, and the landlord gets an email.
   const Dispute = z.object({ items: z.array(z.object({ room: z.string().trim().min(1).max(80), text: z.string().trim().min(3).max(1500) })).min(1).max(30) });
@@ -195,4 +259,78 @@ export function registerDocs(app: FastifyInstance, { db, cfg, fail, ownerAccount
     }
     return reply.code(201).send({ ok: true });
   });
+
+  // ---------------- Leases signed in Keyholder ----------------
+  const leaseOf = (n: Notice | undefined) => !!n && formById(n.formId)?.situation === 'lease' && !!n.official;
+  const leaseBytes = async (d: AppState, n: Notice) => leasePdf(n.formId, n.official!.values, await signerImages(db, leaseSigners(d, n)));
+  app.get('/api/notices/:id/lease.pdf', async (req, reply) => {
+    const { accountId } = await ownerAccount(req);
+    const { s, n } = await noticeOf(accountId, z.object({ id: z.string().max(80) }).parse(req.params).id);
+    if (!leaseOf(n)) fail(404, 'That lease is not saved yet. Try again in a moment.');
+    const t = s.data!.tenants.find((x) => x.id === n!.tenantId);
+    return sendPdf(reply, await leaseBytes(s.data!, n!), leaseFile(n!, t?.names.join(' & ') ?? 'Tenant'), (req.query as { download?: string }).download === '1');
+  });
+  /** Everyone has signed: the signed lease to each tenant and to the landlord. */
+  const sendSigned = async (accountId: string, d: AppState, n: Notice) => {
+    const t = d.tenants.find((x) => x.id === n.tenantId);
+    const who = t?.names.join(' & ') ?? 'Tenant';
+    const place = placeOf(d, n);
+    const landlord = d.profile.name || 'Your landlord';
+    const att = { kind: 'lease' as const, formId: n.formId, values: n.official!.values, signers: leaseSigners(d, n), filename: leaseFile({ ...n, status: 'signed' }, who) };
+    const to: string[] = [];
+    for (const p of n.signing!.tenants.filter((x) => x.email)) {
+      const id = await queueMail(db, { accountId, kind: 'lease-signed', to: p.email!, toName: p.name, ...(d.profile.email ? { replyTo: d.profile.email } : {}), dedupeKey: `lease-signed:${n.id}:${p.email!.toLowerCase()}`,
+        subject: `Your signed lease: ${place}`,
+        text: [`Hello ${p.name},`, '', `Everyone has signed the lease for ${place}. Your signed copy is attached as a PDF, with a last page that records who signed and when. Keep it somewhere safe.`, '', `Reply to this email to reach ${landlord}.`].join('\n'),
+        attachment: att });
+      if (id) to.push(p.email!);
+    }
+    if (d.profile.email) {
+      await queueMail(db, { accountId, kind: 'lease-signed', to: d.profile.email, toName: d.profile.name, dedupeKey: `lease-signed:${n.id}:landlord`,
+        subject: `Signed by everyone: ${n.kind} for ${who}`,
+        text: [`${who} signed the lease for ${place}. The signed lease is attached, and it is in Keyholder under Paperwork → Leases.`, '', `Open Keyholder: ${cfg.appUrl}/#/paperwork/leases`].join('\n'),
+        attachment: att });
+      to.push(d.profile.email);
+    }
+    return to;
+  };
+  // Sent when the landlord slides to sign and send: each tenant who has not signed gets their own link; the landlord a copy.
+  app.post('/api/notices/:id/lease/send', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    const { u, accountId } = await ownerAccount(req);
+    const { s, n } = await noticeOf(accountId, z.object({ id: z.string().max(80) }).parse(req.params).id);
+    if (!leaseOf(n) || !n!.signing) fail(404, 'That lease is not saved yet. Try again in a moment.');
+    if (!n!.signing!.landlord) fail(400, 'Sign the lease first.');
+    if (n!.status === 'signed') fail(409, 'Everyone has signed this lease already.');
+    const d = s.data!;
+    const people = n!.signing!.tenants.filter((t) => !t.signed && t.email);
+    if (!people.length) fail(400, "Add the tenant's email address first, or have them sign on your device.");
+    const landlord = d.profile.name || u.name;
+    const place = placeOf(d, n!);
+    const t = d.tenants.find((x) => x.id === n!.tenantId);
+    const att = { kind: 'lease' as const, formId: n!.formId, values: n!.official!.values, signers: leaseSigners(d, n!), filename: leaseFile(n!, t?.names.join(' & ') ?? 'Tenant') };
+    const expires = new Date(Date.now() + 60 * 86400_000);
+    const round = new Date().toISOString().slice(0, 16);
+    for (const [k, p] of people.entries()) {
+      const link = await newLink(db, accountId, 'lease', n!.id, p.name, p.email!, expires);
+      await queueMail(db, {
+        to: p.email!, toName: p.name, replyTo: u.email, ...(k === 0 ? { cc: u.email } : {}), kind: 'lease-sign', accountId, dedupeKey: `lease-sign:${n!.id}:${p.email!.toLowerCase()}:${round}`,
+        subject: `Your lease to sign: ${place}`,
+        text: [`Hello ${p.name},`, '', `${landlord} has prepared and signed your lease for ${place}${OFFICIAL_NAME[n!.formId] ? ` (${OFFICIAL_NAME[n!.formId]})` : ''}. It is attached as a PDF so you can read it.`, '',
+          'To sign it, open your own secure link. You can type your name, draw your signature, or upload a picture of it:', link, '',
+          `When everyone has signed, you will get the signed lease by email. Reply to this email to reach ${landlord}.`].join('\n'),
+        attachment: att,
+      });
+    }
+    await audit(db, { actor: u.email, actorId: u.id, accountId, scope: 'app', action: 'Lease sent to sign', detail: `${n!.kind} to ${people.map((p) => p.email).join(', ')}`, ip: ip(req) });
+    return { queued: people.length, to: people.map((p) => p.email!) };
+  });
+  // Signed in person on the landlord's device: once everyone has, the signed copies go out.
+  app.post('/api/notices/:id/lease/complete', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    const { accountId } = await ownerAccount(req);
+    const { s, n } = await noticeOf(accountId, z.object({ id: z.string().max(80) }).parse(req.params).id);
+    if (!leaseOf(n) || !n!.signing) fail(404, 'That lease is not saved yet. Try again in a moment.');
+    if (!n!.signing!.landlord || n!.signing!.tenants.some((t) => !t.signed)) fail(409, 'Not everyone has signed yet.');
+    return { to: await sendSigned(accountId, s.data!, n!) };
+  });
+
 }

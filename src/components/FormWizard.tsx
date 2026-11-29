@@ -7,20 +7,24 @@ import { AUTHORITY_URL, SITUATIONS, formById, formsFor, type FormDef, type Situa
 import { province } from '../lib/jurisdiction';
 import { fmt } from '../lib/money';
 import { MAIL_EXTRA_DAYS, arrears, earliestIncrease, formChecks, n4NoticeDays, propertyOf, terminationDate } from '../lib/notices';
-import { OFFICIAL, REL, REL_LABEL, endOfRentalPeriod, hasOfficialForm, ltbValues } from '../lib/ltbForms';
+import { OFFICIAL, REL, REL_LABEL, endOfRentalPeriod, hasLeasePdf, hasOfficialForm, ltbValues } from '../lib/ltbForms';
 import { ApiError, serverMode } from '../data/api';
 import { emailNotice, openOfficialPdf, pdfName, testEmailForm } from '../data/officialForms';
 import * as sync from '../data/sync';
 import { Drawer, Field, Seg, SlideToConfirm, Stamp } from './ui';
 import { Icon } from './Icon';
 import { InspectionWizard } from './Inspection';
+import { LeaseWizard } from './Lease';
 
 // One screen for every form in every province: pre-filled from Keyholder's records, checked, approved
 // with a deliberate slide, and recorded with how and when it was delivered (proof of service).
 
 /** Inspections have their own screen (who was there, photos, the tenant's link to disagree). */
 export function FormWizard(props: { lease: Lease; formId: string; onClose: () => void }) {
-  return formById(props.formId)?.situation === 'inspection' ? <InspectionWizard {...props} /> : <FormWizardMain {...props} />;
+  const f = formById(props.formId);
+  if (f?.situation === 'inspection') return <InspectionWizard {...props} />;
+  if (f?.situation === 'lease' && hasLeasePdf(props.formId)) return <LeaseWizard {...props} />;
+  return <FormWizardMain {...props} />;
 }
 
 function FormWizardMain({ lease, formId, onClose }: { lease: Lease; formId: string; onClose: () => void }) {

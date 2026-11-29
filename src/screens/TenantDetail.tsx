@@ -1,10 +1,9 @@
 import { BackCrumb } from '../components/BackCrumb';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useDo } from '../lib/actions';
 import { StandingCheck } from '../components/Standing';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { FloatMenu } from '../components/FloatMenu';
-import { openOfficialPdf, pdfName } from '../data/officialForms';
 import { DeleteTenantDrawer, EndLeaseDrawer } from '../components/TenantActions';
 import type { Payment, Person, Receipt } from '../data/types';
 import { useStore } from '../data/store';
@@ -17,6 +16,8 @@ import { MarkRentPaid, NameFields, PaymentForm } from '../components/forms';
 import { LateRentDrawer, RaiseRent } from './Rentals';
 import { SituationPicker } from '../components/FormWizard';
 import { InspectionReports } from '../components/Inspection';
+import { LeaseView } from '../components/Lease';
+import { hasLeasePdf, leaseFormFor } from '../lib/ltbForms';
 import { Drawer, Empty, Field, Stamp, embedded } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { ResendReceipt, useMore } from '../components/More';
@@ -42,12 +43,12 @@ export function TenantDetail() {
   const [showLedger, setShowLedger] = useState(new URLSearchParams(loc.search).has('ledger'));
   const [leaseForm, setLeaseForm] = useState(false);
   const [inspect, setInspect] = useState(d === 'inspect');
+  const [viewLease, setViewLease] = useState(d === 'lease');
   const t = state.tenants.find((x) => x.id === id);
   const lease = state.leases.filter((l) => l.tenantId === t?.id).sort((a, b) => b.start.localeCompare(a.start))[0];
   // The lease on the official form, newest first (View lease opens it).
   const leaseNotice = lease ? [...state.notices].filter((n) => n.leaseId === lease.id && n.formId.endsWith('lease') && n.official).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] : undefined;
   // Search "Lease · name": prepare it here; a lease already on the official form opens from View lease in ⋯.
-  useEffect(() => { if (d === 'lease' && lease && !leaseNotice) setLeaseForm(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const unit = state.units.find((u) => u.id === lease?.unitId);
   const prop = state.properties.find((p) => p.id === unit?.propertyId);
   // The ledger runs to this month, or further when rent was paid ahead (a lease starting Dec 1, paid in November).
@@ -70,7 +71,7 @@ export function TenantDetail() {
           <div className="eyebrow">{prop?.nickname} · {leasePlace(unit, lease)}</div>
           <h1 className="title-ic td-title"><Avatar name={t.names.join(' & ')} size={52} /><span className="td-name">{t.names.join(' & ')}</span>
             <FloatMenu id="td-menu" label={`More for ${t.names[0]}`} items={[
-              ...(lease ? [{ label: leaseNotice?.official ? 'View lease' : 'Prepare lease', icon: 'paper', onClick: () => (leaseNotice?.official ? void openOfficialPdf(leaseNotice.formId, leaseNotice.official.values, pdfName(leaseNotice, t.names.join(' & '))).catch((e) => act.say((e as Error).message)) : setLeaseForm(true)) }] : []),
+              ...(lease ? [{ label: leaseNotice?.official ? 'View lease' : 'Prepare lease', icon: 'paper', onClick: () => (leaseNotice?.official || hasLeasePdf(leaseFormFor(prop?.province ?? 'ON')) ? setViewLease(true) : setLeaseForm(true)) }] : []),
               ...(lease ? [{ label: 'Inspection', icon: 'check', onClick: () => setInspect(true) }] : []),
               ...(lease ? [{ label: 'Notify tenant of a visit', icon: 'calendar', onClick: () => nav(`/paperwork/notices?visit=${lease.unitId}`) }] : []),
               { label: 'Ledger', icon: 'chart', onClick: () => { setShowLedger(true); setTimeout(() => document.getElementById('ledger')?.scrollIntoView({ behavior: 'smooth' }), 50); } },
@@ -245,6 +246,7 @@ export function TenantDetail() {
       {forms && lease && <SituationPicker lease={lease} onClose={() => setForms(false)} />}
       {leaseForm && lease && <SituationPicker lease={lease} only="lease" onClose={() => setLeaseForm(false)} />}
       {inspect && lease && <SituationPicker lease={lease} only="inspection" onClose={() => setInspect(false)} />}
+      {viewLease && lease && <LeaseView lease={lease} onClose={() => setViewLease(false)} />}
       {raise && lease && <RaiseRent lease={lease} onClose={() => setRaise(false)} />}
     </div>
   );
