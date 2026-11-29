@@ -60,6 +60,7 @@ export function allActions(state: AppState, today: string): Action[] {
       { label: `Confirm rent · ${who}`, to: go('pay'), icon: 'check', words: 'log rent paid mark payment' },
       { label: `Lease · ${who}`, sub: 'Prepare or view', to: go('lease'), icon: 'paper', words: 'prepare lease view sign' },
       { label: `Raise rent · ${who}`, to: go('raise'), icon: 'trend', words: 'increase n1 rent' },
+      { label: `Inspection · ${who}`, sub: 'Move-in or move-out', to: go('inspect'), icon: 'check', words: 'inspect property move in move out condition report photos' },
       { label: `Notify of a visit · ${who}`, to: `/paperwork/notices?visit=${lease.unitId}`, icon: 'calendar', words: 'inspection maintenance' },
       { label: `Forms and notices · ${who}`, to: go('forms'), icon: 'paper', words: 'n4 late notice form' },
       { label: `End lease · ${who}`, to: go('end'), icon: 'door', words: 'move out terminate' },

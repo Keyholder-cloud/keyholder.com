@@ -4,10 +4,11 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { Lease, Unit } from '../data/types';
 import { currentLine, receiptToSend, useStore } from '../data/store';
-import { addDays, addMonths, daysBetween, fmtDay, fmtPeriod, periodOf } from '../lib/dates';
+import { addDays, addMonths, fmtDay, fmtPeriod, periodOf } from '../lib/dates';
 import { activeLease, byRoom, leasePlace, openRooms, paidOn, roomsLine, roomsPaid, roomsPill } from '../lib/finance';
 import { allJourneyCards, hasMoveInInspection, isHidden, journeyLeases, leaseStep, openStep, prefKey, propertySteps, unitStep, type JourneyCard } from '../lib/journey';
 import { keyholderScore, scoreKey } from '../lib/score';
+import { inspectionWindowOpen } from '../lib/inspection';
 import { banksOn, twoStepFlag } from '../data/api';
 import { hasSilver, type Level } from '../lib/levels';
 import { fmt } from '../lib/money';
@@ -179,8 +180,9 @@ function RentLine({ unit, lease, card, free, room }: { unit: Unit; lease?: Lease
     ...(!lease.skipInspection ? [{ label: 'Skip inspection', icon: 'next', onClick: () => act.saveLease({ ...lease, skipInspection: true }) }] : []),
     ...(!lease.skipLease && visible!.stepKey === 'lease' ? [{ label: 'Skip lease', icon: 'next', onClick: () => act.saveLease({ ...lease, skipLease: true }) }] : []),
   ] : [];
-  // A new tenancy's move-in inspection: beside Prepare lease (both are next), and in ⋯ once skipped, so it can still be done.
-  const inspectionOpen = !!lease && daysBetween(lease.start, today) <= 45 && !hasMoveInInspection(state, lease.id);
+  // A new tenancy's move-in inspection: beside Prepare lease (both are next), and in ⋯ once skipped, so it can still be done
+  // (for a month after the tenancy starts, or until it is done).
+  const inspectionOpen = !!lease && inspectionWindowOpen(lease, today) && !hasMoveInInspection(state, lease.id);
   const inspectBeside = inspectionOpen && visible?.stepKey === 'lease' && !lease!.skipInspection;
   const inspectItems: MenuItem[] = inspectionOpen && !inspectBeside && visible?.stepKey !== 'move-in-inspection' ? [{ label: 'Inspect property', icon: 'check', onClick: () => setInspect(true) }] : [];
   const meaning = done ? (line.payments.length ? 'Rent for this month is in, and the receipt was sent. Nothing left to do.' : 'Rent for this month counts as paid. Nothing left to do.') : undefined;

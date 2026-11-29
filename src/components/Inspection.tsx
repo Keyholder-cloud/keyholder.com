@@ -14,7 +14,7 @@ import { Icon } from './Icon';
 
 // The move-in or move-out inspection: who was there, each room's condition (with a note and photos for anything
 // Fair or Damaged), then the report goes to the tenants and to the landlord. Tenants can say what they disagree
-// with, through their own link, until the date shown (two weeks after the lease starts).
+// with, through their own link, until the date shown (two weeks after the inspection).
 
 const CONDITIONS: Condition[] = ['Good', 'Fair', 'Damaged'];
 export function InspectionWizard({ lease, formId, onClose }: { lease: Lease; formId: string; onClose: () => void }) {
@@ -130,7 +130,7 @@ export function InspectionWizard({ lease, formId, onClose }: { lease: Lease; for
       <h3 className="in-h">3. Send the report</h3>
       <div className="letter in-summary" id="in-summary">
         <p style={{ margin: 0 }}>{rooms.filter((r) => r.condition !== 'Good').length ? `${rooms.filter((r) => r.condition !== 'Good').map((r) => `${r.name}: ${r.condition}`).join(' · ')}. Everything else is in good condition.` : `All ${rooms.length} rooms and items are in good condition.`}</p>
-        <p className="small" style={{ margin: '8px 0 0' }} id="in-deadline"><Icon name="calendar" size={14} /> {tenant.names[0]} can say what they disagree with until <strong>{fmtDate(disputeBy)}</strong>{moveType === 'Move-in' ? ', two weeks after the lease starts' : ', two weeks after this inspection'}.</p>
+        <p className="small" style={{ margin: '8px 0 0' }} id="in-deadline"><Icon name="calendar" size={14} /> {tenant.names[0]} can say what they disagree with until <strong>{fmtDate(disputeBy)}</strong>{', two weeks after this inspection'}.</p>
         <p className="small soft" style={{ margin: '6px 0 0' }}>{emails.length ? `The report (PDF, with photos) goes to ${emails.join(', ')}, with a copy to you, and a link to disagree.` : `${tenant.names[0]} has no email: the report is saved here. Add their email to send it.`}</p>
       </div>
       {problems.length

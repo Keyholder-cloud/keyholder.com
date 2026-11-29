@@ -61,7 +61,7 @@ export function IncomePage() {
   const live = state.leases.some((l) => !l.end || l.end >= new Date().toISOString().slice(0, 10));
   return (
     <div className="page">
-      <div className="page-head"><div><h1 className="title-ic"><span className="tile-ic mint" aria-hidden><Icon name="cash" size={22} /></span>Income</h1><PageSub>Rent and other money in, with a receipt for each payment</PageSub></div>
+      <div className="page-head"><div><h1 className="title-ic"><span className="tile-ic mint" aria-hidden><Icon name="cash" size={22} /></span>Income</h1><PageSub>Rent and other money in</PageSub></div>
         <div className="btn-row income-actions"><button className="btn primary" id="income-add" onClick={() => setChoose(true)}><Icon name="plus" size={18} />Add income</button>
           <MoreActions id="income-more" label="More for income">
             {live && <button className="btn" id="income-mark-paid" onClick={() => setPay(true)}><Icon name="cash" size={18} />Mark rent paid</button>}

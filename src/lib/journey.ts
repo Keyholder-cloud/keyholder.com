@@ -1,4 +1,5 @@
 import type { AppState, BankTxn, ISODate, Lease, Message, Mortgage, Tone, Unit } from '../data/types';
+import { inspectionWindowOpen } from './inspection';
 import { addDays, daysBetween, fmtDate, periodOf } from './dates';
 import { activeLease, activeLeases, byRoom, currentLeases, leaseLedger, leasePlace, openRooms, roomLabels, roomsLine } from './finance';
 import { markedCandidates } from './matching';
@@ -95,7 +96,7 @@ function tenantCard(state: AppState, lease: Lease, today: ISODate): JourneyCard 
       return { ...base, stepKey: 'lease', stage: 'lease', text: `Prepare ${who}'s lease`, detail: `${f.code} · starts ${fmtDate(lease.start)}`, priority: 3.5, step: { kind: 'form', lease, formId: f.id, text: 'Prepare lease' }, progress: 'Step 1 of 2' };
     }
     const inDone = lease.skipInspection || hasMoveInInspection(state, lease.id);
-    if (!inDone) {
+    if (!inDone && inspectionWindowOpen(lease, today)) {
       const f = formsFor(prop.province, 'inspection')[0];
       return { ...base, stepKey: 'move-in-inspection', stage: 'moved-in', text: `Do the move-in inspection with ${who}`, detail: 'Record each room, both of you sign', priority: 3.5, step: { kind: 'form', lease, formId: f.id, text: 'Start inspection' }, progress: 'Step 2 of 2' };
     }
