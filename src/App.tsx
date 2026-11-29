@@ -231,7 +231,7 @@ function More() {
   return (
     <div className="page">
       <h1 className="sr-only">More</h1>
-      <label className="action-search more-top"><Icon name="search" size={18} /><input id="action-search" type="search" className="input" placeholder="Search: add unit, send receipt, prepare lease…" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" aria-label="Search for something to do" />{q && <button type="button" className="as-clear" aria-label="Clear" onClick={() => setQ('')}><Icon name="close" size={16} /></button>}</label>
+      <label className="action-search more-top"><Icon name="search" size={22} /><input id="action-search" type="search" className="input" placeholder="What do you want to do?" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" aria-label="Search for something to do" />{q && <button type="button" className="as-clear" aria-label="Clear" onClick={() => setQ('')}><Icon name="close" size={16} /></button>}</label>
       {q.trim() ? (
         <div className="more-list" id="action-results" role="list">{found.length ? found.map((x) => (
           <Link key={x.to + x.label} to={x.to} className="more-item" role="listitem"><Icon name={x.icon} size={22} /><span><strong>{x.label}</strong>{x.sub && <span>{x.sub}</span>}</span><Icon name="next" /></Link>
