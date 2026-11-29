@@ -12,6 +12,10 @@ Tribunals Ontario's own forms, from https://tribunalsontario.ca/ltb/forms/ (down
 | N11.pdf | Agreement to End the Tenancy | v. 01/04/2022 |
 | 2229E.pdf | Residential Tenancy Agreement (Standard Form of Lease) | 2229E (2020/12) |
 
+RTB-1.pdf is British Columbia's Residential Tenancy Agreement, RTB-1 (2023/06), from the Residential Tenancy Branch
+(https://www2.gov.bc.ca, downloaded 2026-11-29), unchanged: it is a fillable form and Keyholder only fills its fields
+(`bc-1` in `src/lib/ltbForms.ts`) and places signatures in its signature boxes.
+
 2229E.pdf is the Ontario government's own lease, from the Central Forms Repository
 (https://forms.mgcs.gov.on.ca, the "static" version, downloaded 2026-11-27). Only its on-screen buttons (Add a tenant,
 Print, Save, Clear), which work only in Adobe Reader and would print on the page, were removed; every page and field is
