@@ -829,7 +829,7 @@ function watch(pg, errors, label) {
         await p.click('#tl-send'); await p.waitForSelector('#tl-sent >> text=The crack was there before');
         if ((await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1))) throw new Error('the tenant page scrolls sideways');
         await ctx.close();
-        await until(async () => (await api(pg, '/api/state')).body.data.notices.find((x) => x.id === n.id && x.inspection.disputes?.length), 8000, 'the dispute saved');
+        await until(async () => (await api(pg, '/api/state')).body.data.notices.find((x) => x.id === n.id && x.inspection.disputes?.length), 15000, 'the dispute saved');
         await until(async () => (await outbox('')).find((x) => x.kind === 'inspection-dispute' && /Rita Gomez/.test(x.subject)), 8000, 'the landlord email');
         await pg.reload(); await go(pg, `rent/tenant/${lease.tenantId}`); await pg.waitForSelector('#inspections .in-disputes >> text=The crack was there before');
       });

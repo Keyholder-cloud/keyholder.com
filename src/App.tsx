@@ -230,6 +230,7 @@ function More() {
   const found = useMemo(() => searchActions(actions, q), [actions, q]);
   return (
     <div className="page">
+      <h1 className="sr-only">More</h1>
       <label className="action-search more-top"><Icon name="search" size={18} /><input id="action-search" type="search" className="input" placeholder="Search: add unit, send receipt, prepare lease…" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" aria-label="Search for something to do" />{q && <button type="button" className="as-clear" aria-label="Clear" onClick={() => setQ('')}><Icon name="close" size={16} /></button>}</label>
       {q.trim() ? (
         <div className="more-list" id="action-results" role="list">{found.length ? found.map((x) => (
