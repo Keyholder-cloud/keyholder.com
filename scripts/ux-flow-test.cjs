@@ -1006,6 +1006,21 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       await pg.keyboard.press('Escape');
       await go(pg, 'portfolio'); await pg.waitForSelector('#earned-label >> text=/Rent.*–/');
     });
+    await step(tag, 'H37 Search on More finds actions as you type and opens the right form', async () => {
+      const find = async (q) => { await go(pg, 'more'); await pg.fill('#action-search', q); await pg.waitForSelector('#action-results'); };
+      await find('add unit'); const first = await pg.locator('#action-results .more-item strong').first().textContent();
+      if (!/^Add a unit to/.test(first)) throw new Error('first result: ' + first);
+      await pg.locator('#action-results .more-item').first().click(); await pg.waitForSelector('#uf-save');
+      if (/do=/.test(pg.url())) throw new Error('do= left on the address');
+      await pg.keyboard.press('Escape');
+      await find('add expense'); await pg.locator('#action-results .more-item').first().click(); await pg.waitForSelector('.drawer');
+      await pg.keyboard.press('Escape');
+      await find('send rec'); if (!(await pg.locator('#action-results >> text=Send a receipt').count())) throw new Error('no Send a receipt');
+      await find('prepare lease'); if (!(await pg.locator('#action-results >> text=/^Lease · /').count())) throw new Error('no lease per tenant');
+      await find('raise'); await pg.locator('#action-results .more-item >> text=/^Raise rent · /').first().click(); await pg.waitForSelector('.drawer');
+      await pg.keyboard.press('Escape');
+      await find('zzqx'); await pg.waitForSelector('#action-none');
+    });
     await step(tag, 'H27 Resend a rent receipt from Income and from a tenant\'s messages; long lists show 8 lines, then Show more', async () => {
       await go(pg, 'income'); await pg.waitForSelector('.resend-receipt');
       const before = (await state(pg)).messages.length; await pg.locator('.resend-receipt').first().click(); await pg.waitForTimeout(250);

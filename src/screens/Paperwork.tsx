@@ -1,6 +1,7 @@
 import { BackToMore, PageSub } from '../components/Guide';
 import { OfficialPdfButton } from '../components/OfficialForm';
 import { useState } from 'react';
+import { useDo } from '../lib/actions';
 import { Link, Navigate, NavLink, useLocation, useParams } from 'react-router-dom';
 import { VisitNotices } from '../components/VisitNotice';
 import { MoreActions } from '../components/MoreActions';
@@ -52,10 +53,11 @@ export function Paperwork() {
 /** Income (its own page in the menu): every rent payment received, with its receipt. */
 export function IncomePage() {
   const { state } = useStore();
-  const [pay, setPay] = useState(false);
-  const [other, setOther] = useState(false);
-  const [choose, setChoose] = useState(false);
-  const [lmr, setLmr] = useState(false);
+  const d = useDo();
+  const [pay, setPay] = useState(d === 'log-rent');
+  const [other, setOther] = useState(d === 'other-income');
+  const [choose, setChoose] = useState(d === 'add-income');
+  const [lmr, setLmr] = useState(d === 'lmr');
   const live = state.leases.some((l) => !l.end || l.end >= new Date().toISOString().slice(0, 10));
   return (
     <div className="page">

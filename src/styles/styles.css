@@ -993,3 +993,10 @@ html body .score-ring[style*="--ring"] { background: conic-gradient(from 0deg, #
 .leases-table { table-layout: auto; width: 100%; }
 .leases-table td.st-title, .leases-table td.st-title a { white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
 .leases-table td.st-title { max-width: 260px; }
+
+/* More: search for an action, results as you type */
+.action-search { position: relative; display: flex; align-items: center; margin: 0 0 16px; }
+.action-search > .icon, .action-search > svg { position: absolute; left: 14px; color: var(--ink-soft, #667); pointer-events: none; }
+.action-search .input { width: 100%; padding-left: 42px; padding-right: 40px; min-height: 48px; border-radius: 14px; font-size: 16px; }
+.action-search .as-clear { position: absolute; right: 8px; border: 0; background: none; padding: 6px; cursor: pointer; color: inherit; }
+#action-results .more-item { min-height: 0; }

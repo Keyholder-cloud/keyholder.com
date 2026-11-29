@@ -11,6 +11,7 @@ import { serverMode } from '../data/api';
 import { canAddProperty, FREE_PROPERTIES, useUpgrade } from '../components/Billing';
 import { activeLeases, byRoom, currentLeases, hasSpace, leaseLedger, openRooms, paidOn, roomsLine, roomsPaid, roomsPill } from '../lib/finance';
 import { applicantPeople } from '../lib/people';
+import { useDo } from '../lib/actions';
 import { addDays, daysBetween, fmtDate, fmtDay, fmtPeriod } from '../lib/dates';
 import { arrears, nextNotice, propertyOf } from '../lib/notices';
 import { AUTHORITY_URL, formsFor } from '../lib/forms';
@@ -64,7 +65,8 @@ function BankDeposits() {
 
 export function Rentals() {
   const { state, today } = useStore();
-  const [addProp, setAddProp] = useState(false);
+  const d = useDo();
+  const [addProp, setAddProp] = useState(() => d === 'add-property' && canAddProperty(state));
   const props = byValue(state, today);
   // Free plan: up to 2 properties; the button stays, greyed, and explains the upgrade.
   const [upgrade, upgradeScreen] = useUpgrade();
@@ -264,7 +266,8 @@ function LeaseRow({ unit, lease, tenant, room, place }: { unit: Unit; lease: Lea
 // =====================================================================================
 export function UnitsTab({ propertyId }: { propertyId: string }) {
   const { state } = useStore();
-  const [adding, setAdding] = useState(false);
+  const d = useDo();
+  const [adding, setAdding] = useState(d === 'add-unit');
   const units = state.units.filter((u) => u.propertyId === propertyId);
   return (
     <>
@@ -416,7 +419,7 @@ function FindTenantUnit({ unit }: { unit: Unit }) {
           <div className="btn-row" style={{ marginTop: 12 }}>
             <button className="btn primary" onClick={() => setSend(true)}><Icon name="mail" size={16} />Send by email or text</button>
             <button className="btn" onClick={() => { navigator.clipboard?.writeText(link).catch(() => undefined); }}>Copy link</button>
-            <button className="btn ghost" onClick={() => setPreview(true)}>See the form</button>
+            <button className="btn ghost" id="preview-form" onClick={() => (serverMode() ? window.open(`${link}?preview=1`, '_blank', 'noopener') : setPreview(true))}><Icon name="next" size={16} />Preview the form</button>
           </div>
           <QR text={link} />
         </div>

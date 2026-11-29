@@ -1,5 +1,6 @@
 import { BackCrumb } from '../components/BackCrumb';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useDo } from '../lib/actions';
 import { StandingCheck } from '../components/Standing';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { FloatMenu } from '../components/FloatMenu';
@@ -23,18 +24,19 @@ import { Avatar } from '../components/Art';
 export function TenantDetail() {
   const { id } = useParams();
   const { state, act, today } = useStore();
-  const [pay, setPay] = useState(false);
+  const d = useDo();
+  const [pay, setPay] = useState(d === 'pay');
   const [correct, setCorrect] = useState<Payment | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
-  const [statement, setStatement] = useState(false);
+  const [statement, setStatement] = useState(d === 'statement');
   const [pause, setPause] = useState(false);
-  const [end, setEnd] = useState(false);
+  const [end, setEnd] = useState(d === 'end');
   const [deleting, setDeleting] = useState(false);
   const nav = useNavigate();
   const [editContact, setEditContact] = useState(false);
   const [late, setLate] = useState(false);
-  const [forms, setForms] = useState(false);
-  const [raise, setRaise] = useState(false);
+  const [forms, setForms] = useState(d === 'forms');
+  const [raise, setRaise] = useState(d === 'raise');
   const loc = useLocation();
   const [showLedger, setShowLedger] = useState(new URLSearchParams(loc.search).has('ledger'));
   const [leaseForm, setLeaseForm] = useState(false);
@@ -42,6 +44,8 @@ export function TenantDetail() {
   const lease = state.leases.filter((l) => l.tenantId === t?.id).sort((a, b) => b.start.localeCompare(a.start))[0];
   // The lease on the official form, newest first (View lease opens it).
   const leaseNotice = lease ? [...state.notices].filter((n) => n.leaseId === lease.id && n.formId.endsWith('lease') && n.official).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] : undefined;
+  // Search "Lease · name": prepare it here; a lease already on the official form opens from View lease in ⋯.
+  useEffect(() => { if (d === 'lease' && lease && !leaseNotice) setLeaseForm(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const unit = state.units.find((u) => u.id === lease?.unitId);
   const prop = state.properties.find((p) => p.id === unit?.propertyId);
   // The ledger runs to this month, or further when rent was paid ahead (a lease starting Dec 1, paid in November).

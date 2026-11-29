@@ -28,6 +28,7 @@ import { UpdateBar } from './components/UpdateBar';
 import { BioOffer } from './components/TwoStep';
 import { SampleBanner, Tour, PageSub, HelpButton, HelpPage } from './components/Guide';
 import { SetupCircle } from './components/Setup';
+import { allActions, searchActions } from './lib/actions';
 
 export function App() {
   // The public application form (keyholder.cloud/apply/<listing>): no account, no app around it.
@@ -219,12 +220,23 @@ function More() {
     { to: '/paperwork', icon: 'paper', label: 'Paperwork', sub: 'Leases, notices and forms' },
     { to: '/paperwork/taxes', icon: 'percent', label: 'Taxes', sub: 'Your rental tax return, year by year' },
   ];
+  const { state, today } = useStore();
+  const [q, setQ] = useState('');
+  const actions = useMemo(() => allActions(state, today), [state, today]);
+  const found = useMemo(() => searchActions(actions, q), [actions, q]);
   return (
     <div className="page">
       <div className="page-head"><div><h1>More</h1><PageSub>Tenants, portfolio, paperwork, taxes and help.</PageSub></div></div>
+      <label className="action-search"><Icon name="search" size={18} /><input id="action-search" type="search" className="input" placeholder="Search: add unit, send receipt, prepare lease…" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" aria-label="Search for something to do" />{q && <button type="button" className="as-clear" aria-label="Clear" onClick={() => setQ('')}><Icon name="close" size={16} /></button>}</label>
+      {q.trim() ? (
+        <div className="more-list" id="action-results" role="list">{found.length ? found.map((x) => (
+          <Link key={x.to + x.label} to={x.to} className="more-item" role="listitem"><Icon name={x.icon} size={22} /><span><strong>{x.label}</strong>{x.sub && <span>{x.sub}</span>}</span><Icon name="next" /></Link>
+        )) : <p className="soft" id="action-none">Nothing matches "{q.trim()}". Try a word like rent, lease, unit or receipt.</p>}</div>
+      ) : (
       <div className="more-list">{items.map((i) => (
         <Link key={i.to} to={i.to} className="more-item"><Icon name={i.icon} size={26} /><span><strong>{i.label}</strong><span>{i.sub}</span></span><Icon name="next" /></Link>
       ))}<HelpButton variant="more" /></div>
+      )}
     </div>
   );
 }

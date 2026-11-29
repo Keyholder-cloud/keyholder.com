@@ -699,6 +699,12 @@ function watch(pg, errors, label) {
         if (put !== 200) throw new Error('save ' + put);
         // The link on Find a tenant is this site's own address.
         await pg.reload(); await go(pg, `rent/property/${d.properties[0].id}/find`); await pg.waitForSelector(`text=${BASE}apply/${slug}`);
+        // Preview the form: the real form opens in a new tab, marked as a preview, and sends nothing.
+        const [tab] = await Promise.all([pg.context().waitForEvent('page'), pg.locator('section', { hasText: 'Unit Z ·' }).locator('#preview-form').click()]);
+        await tab.waitForSelector('#apply-preview'); await tab.waitForSelector('text=Apply for Unit Z');
+        if (!/apply\/.+\?preview=1/.test(tab.url())) throw new Error('preview url ' + tab.url());
+        await tab.click('#ap-send'); await tab.waitForSelector('text=This is a preview: nothing is sent');
+        await tab.close();
         // Its link preview (WhatsApp, texts) shows the rental, never the landlord website.
         const html = await (await fetch(`${BASE}apply/${slug}`)).text();
         if (!/<meta property="og:title" content="Apply for Unit Z · /.test(html) || !/og:image" content="[^"]*\/apply-og\.jpg"/.test(html) || /Manage your rental/i.test(html)) throw new Error('preview: ' + (html.match(/<meta property="og:[^>]*>/g) || []).join(' ').slice(0, 300));
