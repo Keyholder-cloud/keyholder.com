@@ -250,6 +250,7 @@ function FormWizardMain({ lease, formId, onClose }: { lease: Lease; formId: stri
 
       {/* The prepared document */}
       <div className="letter fw-summary">
+        {!(isLease && official) && (<>
         <div className="spread"><strong>What goes on the {form.code}</strong><Stamp kind={official && live ? 'sent' : 'draft'}>{official ? 'Official form' : form.official ? 'Summary' : 'Template'}</Stamp></div>
         <table><tbody>
           <tr><td>{fr ? 'Locataire / Tenant' : 'Tenant'}</td><td>{who}</td></tr>
@@ -264,11 +265,12 @@ function FormWizardMain({ lease, formId, onClose }: { lease: Lease; formId: stri
           {form.situation === 'lease' && <><tr><td>Start</td><td>{fmtDate(lease.start)}</td></tr><tr><td>Rent</td><td>{fmt(lease.rent)} due on day {lease.dueDay}</td></tr><tr><td>Deposit</td><td>{fmt(lease.lmrDeposit)}</td></tr><tr><td>Notices by email</td><td>{lease.emailNoticeConsent ? 'Agreed' : 'Not agreed'}</td></tr></>}
           {end && <tr><td>{form.situation === 'late-rent' ? 'Pay by / termination date' : 'Termination date'}</td><td>{fmtDate(end)}</td></tr>}
         </tbody></table>
+        </>)}
         {official ? (
           <div className="official-note">
             {live ? (
               <>
-                <p className="small" style={{ margin: '8px 0' }}>The Landlord and Tenant Board's own form ({official.version}), filled in with these details and signed with your name. {official.tenantPages}</p>
+                <p className="small" style={{ margin: '8px 0' }}>{isLease ? `Ontario's Standard Form of Lease (${official.version}), filled in from your records. ${official.tenantPages}` : `The Landlord and Tenant Board's own form (${official.version}), filled in with these details and signed with your name. ${official.tenantPages}`}</p>
                 <div className="btn-row">
                   <button className="btn" id="fw-open-form" onClick={openForm} disabled={busy}><Icon name="paper" size={16} />{busy ? 'Opening…' : isLease ? 'Preview the lease (PDF)' : 'Open the filled form (PDF)'}</button>
                   <button className="btn ghost" id="fw-test-email" disabled={busy || !values} title="Emails this PDF to you only. Nothing is saved or sent to the tenant." onClick={async () => {
