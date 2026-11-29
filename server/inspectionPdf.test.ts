@@ -19,9 +19,9 @@ describe('inspection report PDF', () => {
 
 describe('when a tenant can disagree', () => {
   const lease = { start: '2026-12-01' } as never;
-  it('two weeks after the lease starts, and at least a week after a late inspection; two weeks after a move-out', () => {
-    expect(disputeDeadline(lease, 'Move-in', '2026-11-28')).toBe('2026-12-15');
-    expect(disputeDeadline(lease, 'Move-in', '2026-12-12')).toBe('2026-12-19');
+  it('two weeks after the inspection, move-in or move-out', () => {
+    expect(disputeDeadline(lease, 'Move-in', '2026-11-28')).toBe('2026-12-12');
+    expect(disputeDeadline(lease, 'Move-in', '2026-12-12')).toBe('2026-12-26');
     expect(disputeDeadline(lease, 'Move-out', '2027-06-30')).toBe('2027-07-14');
   });
 });

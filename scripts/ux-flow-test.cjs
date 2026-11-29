@@ -1024,6 +1024,8 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       await find('prepare lease'); if (!(await pg.locator('#action-results >> text=/^Lease · /').count())) throw new Error('no lease per tenant');
       await find('raise'); await pg.locator('#action-results .more-item >> text=/^Raise rent · /').first().click(); await pg.waitForSelector('.drawer');
       await pg.keyboard.press('Escape');
+      await find('inspect'); await pg.locator('#action-results .more-item >> text=/^Inspection · /').first().click(); await pg.waitForSelector('#in-rooms');
+      await pg.keyboard.press('Escape');
       await find('zzqx'); await pg.waitForSelector('#action-none');
     });
     await step(tag, 'H38 Inspection: who is here, Fair or Damaged needs a note and a photo, the deadline is shown, then it is saved with the tenant', async () => {

@@ -1,5 +1,5 @@
 import type { Inspection, Lease } from '../data/types';
-import { addDays } from './dates';
+import { addDays, addMonths } from './dates';
 
 /** The rooms and items an inspection walks through, for a unit with this many bedrooms. */
 export const roomsFor = (bedrooms = 1) => [
@@ -7,9 +7,10 @@ export const roomsFor = (bedrooms = 1) => [
   'Windows and blinds', 'Floors and walls', 'Appliances', 'Smoke and CO alarms',
 ];
 
-/** The last day a tenant can disagree: two weeks after the lease starts (and at least a week after a late inspection); two weeks after a move-out inspection. */
-export function disputeDeadline(lease: Pick<Lease, 'start'>, moveType: Inspection['moveType'], date: string) {
-  if (moveType === 'Move-out') return addDays(date, 14);
-  const a = addDays(lease.start, 14), b = addDays(date, 7);
-  return a > b ? a : b;
+/** The last day a tenant can disagree: two weeks after the inspection (move-in or move-out). */
+export function disputeDeadline(_lease: Pick<Lease, 'start'>, _moveType: Inspection['moveType'], date: string) {
+  return addDays(date, 14);
 }
+
+/** The move-in inspection is offered for a month after the tenancy starts (or until it is done). */
+export const inspectionWindowOpen = (lease: Pick<Lease, 'start'>, today: string) => today <= addMonths(lease.start, 1);
