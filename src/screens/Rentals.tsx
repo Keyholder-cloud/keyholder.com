@@ -11,6 +11,7 @@ import { serverMode } from '../data/api';
 import { canAddProperty, FREE_PROPERTIES, useUpgrade } from '../components/Billing';
 import { activeLeases, byRoom, currentLeases, hasSpace, leaseLedger, openRooms, paidOn, roomsLine, roomsPaid, roomsPill } from '../lib/finance';
 import { applicantPeople } from '../lib/people';
+import { useDo } from '../lib/actions';
 import { addDays, daysBetween, fmtDate, fmtDay, fmtPeriod } from '../lib/dates';
 import { arrears, nextNotice, propertyOf } from '../lib/notices';
 import { AUTHORITY_URL, formsFor } from '../lib/forms';
@@ -64,7 +65,8 @@ function BankDeposits() {
 
 export function Rentals() {
   const { state, today } = useStore();
-  const [addProp, setAddProp] = useState(false);
+  const d = useDo();
+  const [addProp, setAddProp] = useState(() => d === 'add-property' && canAddProperty(state));
   const props = byValue(state, today);
   // Free plan: up to 2 properties; the button stays, greyed, and explains the upgrade.
   const [upgrade, upgradeScreen] = useUpgrade();
@@ -264,7 +266,8 @@ function LeaseRow({ unit, lease, tenant, room, place }: { unit: Unit; lease: Lea
 // =====================================================================================
 export function UnitsTab({ propertyId }: { propertyId: string }) {
   const { state } = useStore();
-  const [adding, setAdding] = useState(false);
+  const d = useDo();
+  const [adding, setAdding] = useState(d === 'add-unit');
   const units = state.units.filter((u) => u.propertyId === propertyId);
   return (
     <>
@@ -416,7 +419,7 @@ function FindTenantUnit({ unit }: { unit: Unit }) {
           <div className="btn-row" style={{ marginTop: 12 }}>
             <button className="btn primary" onClick={() => setSend(true)}><Icon name="mail" size={16} />Send by email or text</button>
             <button className="btn" onClick={() => { navigator.clipboard?.writeText(link).catch(() => undefined); }}>Copy link</button>
-            <button className="btn ghost" onClick={() => setPreview(true)}>See the form</button>
+            <button className="btn ghost" id="preview-form" onClick={() => (serverMode() ? window.open(`${link}?preview=1`, '_blank', 'noopener') : setPreview(true))}><Icon name="next" size={16} />Preview the form</button>
           </div>
           <QR text={link} />
         </div>
@@ -590,7 +593,7 @@ export function LateRentDrawer({ lease, onClose }: { lease: Lease; onClose: () =
       {done.length > 0 && (
         <>
           <h3 style={{ margin: '16px 0 8px' }}>Notices so far</h3>
-          <ul className="rows">{done.map((n) => <li key={n.id} className="row"><span className="margin">{n.servedOn ? fmtDate(n.servedOn) : '—'}</span><span>{n.kind}{n.arrears ? ` · ${fmt(n.arrears)}` : ''}{n.terminationDate ? ` · by ${fmtDate(n.terminationDate)}` : ''}</span><span className="row-act"><OfficialPdfButton notice={n} /><Stamp kind={n.status === 'voided-by-payment' ? 'superseded' : 'served'}>{statusLabel(n.status)}</Stamp></span></li>)}</ul>
+          <ul className="rows">{done.map((n) => <li key={n.id} className="row"><span className="margin">{n.servedOn ? fmtDate(n.servedOn) : '—'}</span><span>{n.kind}{n.arrears ? ` · ${fmt(n.arrears)}` : ''}{n.terminationDate ? ` · by ${fmtDate(n.terminationDate)}` : ''}</span><span className="row-act"><OfficialPdfButton notice={n} /><Stamp kind={n.status === 'voided-by-payment' ? 'superseded' : 'served'}>{statusLabel(n.status, n)}</Stamp></span></li>)}</ul>
         </>
       )}
       <p className="tiny soft" style={{ marginTop: 16 }}>{province(prop.province).name} · {province(prop.province).tribunal}. Keyholder prepares documents; you decide and sign. <a href={AUTHORITY_URL[prop.province]} target="_blank" rel="noopener noreferrer">Official site</a></p>
@@ -598,7 +601,9 @@ export function LateRentDrawer({ lease, onClose }: { lease: Lease; onClose: () =
   );
 }
 
-export const statusLabel = (s: Notice['status']) => ({ served: 'Served', 'voided-by-payment': 'Paid', filed: 'Ready', signed: 'Signed', sent: 'To sign' })[s];
+/** A lease is Signed only once it was prepared on the official form, previewed, sent and signed; a lease recorded
+ *  without the form is 'Not prepared'. */
+export const statusLabel = (s: Notice['status'], n?: Notice) => (s === 'signed' && n && !n.official && n.formId.endsWith('lease') ? 'Not prepared' : ({ served: 'Served', 'voided-by-payment': 'Paid', filed: 'Ready', signed: 'Signed', sent: 'To sign' })[s]);
 
 // =====================================================================================
 // Notices tab (property page)
@@ -630,7 +635,7 @@ export function NoticesTab({ propertyId }: { propertyId: string }) {
           {notices.length === 0 ? <p className="soft" style={{ margin: 0 }}>No notices yet.</p> : (
             <ul className="rows">{notices.map((n) => {
               const t = state.tenants.find((x) => x.id === n.tenantId);
-              return <li key={n.id} className="row"><span className="margin">{n.servedOn ? fmtDate(n.servedOn) : '—'}</span><span><span className="title">{n.kind} · {t?.names.join(' & ')}</span><span className="sub" style={{ display: 'block' }}>{n.arrears ? `${fmt(n.arrears)} · ` : ''}{n.status === 'sent' ? `prepared by ${n.servedBy}${n.emailedAt ? ', emailed to the tenant' : ''} · waiting for signatures` : n.status === 'signed' && !n.official ? `details recorded by ${n.servedBy} · not sent, not signed` : `${n.serveMethod} by ${n.servedBy}${n.emailedAt ? ' · emailed' : ''}`}{n.terminationDate ? ` · ${n.arrears ? 'pay by' : 'ends'} ${fmtDate(n.terminationDate)}` : ''}</span></span><span className="row-act">{n.status === 'sent' && <button className="btn small primary" onClick={() => act.markLeaseSigned(n.id, today)}><Icon name="check" size={14} />Mark signed by tenant</button>}<OfficialPdfButton notice={n} /><Stamp kind={n.status === 'voided-by-payment' ? 'superseded' : n.status === 'sent' || (n.status === 'signed' && !n.official) ? 'draft' : 'served'}>{statusLabel(n.status)}</Stamp></span></li>;
+              return <li key={n.id} className="row"><span className="margin">{n.servedOn ? fmtDate(n.servedOn) : '—'}</span><span><span className="title">{n.kind} · {t?.names.join(' & ')}</span><span className="sub" style={{ display: 'block' }}>{n.arrears ? `${fmt(n.arrears)} · ` : ''}{n.status === 'sent' ? `prepared by ${n.servedBy}${n.emailedAt ? ', emailed to the tenant' : ''} · waiting for signatures` : n.status === 'signed' && !n.official ? `not prepared on the official form, not sent, not signed` : `${n.serveMethod} by ${n.servedBy}${n.emailedAt ? ' · emailed' : ''}`}{n.terminationDate ? ` · ${n.arrears ? 'pay by' : 'ends'} ${fmtDate(n.terminationDate)}` : ''}</span></span><span className="row-act">{n.status === 'sent' && <button className="btn small primary" onClick={() => act.markLeaseSigned(n.id, today)}><Icon name="check" size={14} />Mark signed by tenant</button>}<OfficialPdfButton notice={n} /><Stamp kind={n.status === 'voided-by-payment' ? 'superseded' : n.status === 'sent' || (n.status === 'signed' && !n.official) ? 'draft' : 'served'}>{statusLabel(n.status, n)}</Stamp></span></li>;
             })}</ul>
           )}
         </div>

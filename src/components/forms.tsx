@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AddressField, addressLookupOn, type PickedAddress } from './AddressField';
 import type {
   CCAClass, Expense, ExpenseCategory, IncomeKind, Lease, Mortgage, MortgageFrequency, PayMethod, Payment, Person, Property, PropertyType, Tenant, Unit, Valuation,
@@ -90,7 +90,8 @@ export function PaymentForm({ leaseId, onClose, correct }: { leaseId?: string; o
  * amount and date, then done, with the receipt right there to send (or already sent, with Resend).
  */
 /** With `leaseId` (Home, Rentals, a tenant's page) it opens on that tenant's month to confirm; Back shows the other months. */
-export function MarkRentPaid({ onClose, leaseId }: { onClose: () => void; leaseId?: string }) {
+/** `lmr`: straight to last month's rent (a deposit) once the tenant is picked. */
+export function MarkRentPaid({ onClose, leaseId, lmr }: { onClose: () => void; leaseId?: string; lmr?: boolean }) {
   const { state, act, today } = useStore();
   const leases = state.leases.filter((l) => !l.end || l.end >= addMonths(today, -3));
   const [lid, setLid] = useState(leaseId ?? (leases.length === 1 ? leases[0].id : ''));
@@ -104,7 +105,9 @@ export function MarkRentPaid({ onClose, leaseId }: { onClose: () => void; leaseI
   const [amount, setAmount] = useState<number | undefined>(firstLine ? Math.max(0, firstLine.charge - firstLine.paid) || firstLine.charge : lease && leaseId ? lease.rent : undefined);
   const [date, setDate] = useState(today);
   const [method, setMethod] = useState<PayMethod>(lease?.paymentMethod ?? 'etransfer');
-  const [step, setStep] = useState<'who' | 'month' | 'confirm' | 'done'>(leaseId ? 'confirm' : leases.length === 1 ? 'month' : 'who');
+  const [step, setStep] = useState<'who' | 'month' | 'confirm' | 'done'>(leaseId || (lmr && leases.length === 1) ? 'confirm' : leases.length === 1 ? 'month' : 'who');
+  // Log last month's rent with one tenant: straight to it.
+  useEffect(() => { if (lmr && lease && (leaseId || leases.length === 1)) { setPeriod('LMR'); setAmount(lease.lmrDeposit || lease.rent); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [before, setBefore] = useState<Set<string> | null>(null);
   const tenant = lease ? state.tenants.find((t) => t.id === lease.tenantId) : undefined;
   const unit = lease ? state.units.find((u) => u.id === lease.unitId) : undefined;
@@ -141,7 +144,7 @@ export function MarkRentPaid({ onClose, leaseId }: { onClose: () => void; leaseI
         <div className="choices" role="radiogroup" aria-label="Who paid?">
           {leases.map((l) => {
             const t = state.tenants.find((x) => x.id === l.tenantId); const u = state.units.find((x) => x.id === l.unitId);
-            return <button key={l.id} role="radio" aria-checked={lid === l.id} className="choice" onClick={() => { setLid(l.id); setStep('month'); }}><span className="t">{t?.names.join(' & ')}</span><span className="s">{l.room ?? `Unit ${u?.label}`} · {fmt(l.rent)} a month</span></button>;
+            return <button key={l.id} role="radio" aria-checked={lid === l.id} className="choice" onClick={() => { setLid(l.id); if (lmr) { setPeriod('LMR'); setAmount(l.lmrDeposit || l.rent); setMethod(l.paymentMethod ?? 'etransfer'); setStep('confirm'); } else setStep('month'); }}><span className="t">{t?.names.join(' & ')}</span><span className="s">{l.room ?? `Unit ${u?.label}`} · {fmt(l.rent)} a month</span></button>;
           })}
         </div>
       )}
@@ -572,16 +575,19 @@ export function UnitForm({ propertyId, unit, onClose }: { propertyId: string; un
   const leases = unit ? activeLeases(state, unit.id, today) : [];
   const occupied = leases.length > 0;
   const rooms = u.rentedBy === 'room';
+  // Occupied: someone lives there now; their details come next (the Add a tenant form for this unit).
+  const [askTenant, setAskTenant] = useState(false);
   // Rooms already rented can't be taken away; a unit with several room leases can't become one lease.
   const minRooms = Math.max(1, ...leases.map((l) => Number(l.room?.replace(/\D/g, '') || 1)));
   const tooFew = rooms && (u.rooms ?? 0) < minRooms;
   const splitLeases = !rooms && leases.length > 1;
+  if (askTenant) return <TenancyForm unitId={u.id} propertyId={propertyId} onClose={onClose} />;
   return (
     <Drawer title={unit ? `Unit ${unit.label}` : 'Add a unit'} onClose={onClose}
       footer={<>
         {unit && !state.leases.some((l) => l.unitId === unit.id) && <button className="btn ghost danger" id="uf-delete" onClick={() => { act.deleteUnit(unit.id); onClose(); }}>Delete unit</button>}
         <button className="btn ghost" onClick={onClose}>Cancel</button>
-        <button className="btn primary" disabled={!u.label.trim() || tooFew || splitLeases} onClick={() => { act.saveUnit(u); onClose(); }}>Save unit</button>
+        <button className="btn primary" id="uf-save" disabled={!u.label.trim() || tooFew || splitLeases} onClick={() => { act.saveUnit(u); if (u.status === 'occupied' && !occupied) setAskTenant(true); else onClose(); }}>{u.status === 'occupied' && !occupied ? 'Save and add the tenant' : 'Save unit'}</button>
       </>}>
       {unit && state.leases.some((l) => l.unitId === unit.id) && !occupied && <p className="tiny soft" style={{ marginTop: 0 }}>This unit has had tenants, so it can't be deleted: its rent history stays for your taxes. If the property was sold, archive the property.</p>}
       <div className="grid2">
@@ -601,7 +607,7 @@ export function UnitForm({ propertyId, unit, onClose }: { propertyId: string; un
       <div className="field"><span className="label">Included in rent</span>
         <div className="btn-row">{UTILS.map((x) => <label key={x} className="check" style={{ paddingRight: 12 }}><input type="checkbox" checked={u.utilitiesIncluded.includes(x)} onChange={(e) => set({ utilitiesIncluded: e.target.checked ? [...u.utilitiesIncluded, x] : u.utilitiesIncluded.filter((y) => y !== x) })} />{x}</label>)}</div>
       </div>
-      {!occupied && <Field label="Status"><Seg label="Status" value={u.status} onChange={(status) => set({ status })} options={[{ id: 'vacant', label: 'Vacant' }, { id: 'notice', label: 'Notice given' }]} /></Field>}
+      {!occupied && <Field label="Status" hint={u.status === 'occupied' ? 'Next, add the tenant who lives there now.' : undefined}><Seg label="Status" value={u.status} onChange={(status) => set({ status })} options={[{ id: 'vacant', label: 'Vacant' }, { id: 'occupied', label: 'Occupied' }, { id: 'notice', label: 'Notice given' }]} /></Field>}
     </Drawer>
   );
 }

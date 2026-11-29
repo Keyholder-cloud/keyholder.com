@@ -108,12 +108,12 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
     await step(tag, 'A5 Home row for the new tenant says "Prepare lease"', async () => {
       await go(pg, 'today'); const t = await row('Rita').locator('.row-act .btn').first().textContent(); if (t !== 'Prepare lease') throw new Error('button: ' + t); return t;
     });
-    await step(tag, 'A6 Prepare lease → the same row now says "Inspection"', async () => {
+    await step(tag, 'A6 Prepare lease → the same row now says "Inspect property"', async () => {
       await row('Rita').locator('text=Prepare lease').click(); await pg.waitForTimeout(200); await approve(pg);
-      const t = await row('Rita').locator('.row-act .btn').first().textContent(); if (t !== 'Inspection') throw new Error('button: ' + t); return t;
+      const t = await row('Rita').locator('.row-act .btn').first().textContent(); if (t !== 'Inspect property') throw new Error('button: ' + t); return t;
     });
     await step(tag, 'A7 Inspection → row moves on to rent', async () => {
-      await row('Rita').locator('.row-act button.btn', { hasText: /^Inspection$/ }).click(); await pg.waitForTimeout(200); await approve(pg);
+      await row('Rita').locator('.row-act button.btn', { hasText: /^Inspect property$/ }).click(); await pg.waitForTimeout(200); await approve(pg);
       const t = await row('Rita').locator('.row-act').textContent(); if (/Inspection/.test(t)) throw new Error('still inspection'); return 'now: ' + t.replace('⋯', '').trim();
     });
     await step(tag, 'A8 Rent paid → row says "Send receipt" → send → caught up: green "Rent paid · date" (with its ? help), no button', async () => {
@@ -213,7 +213,7 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       if (!top) throw new Error('the menu is hidden under something else');
       await pg.locator('[role=menuitem]:has-text("Raise rent")').click(); await pg.waitForTimeout(200);
       if (!(await pg.locator('.drawer h2:has-text("N1")').count())) throw new Error('⋯ did not open N1'); await pg.keyboard.press('Escape');
-      await go(pg, 'rent/tenant/t-sam'); await pg.locator('.page-head >> text=Raise rent').click(); await pg.waitForTimeout(200);
+      await go(pg, 'rent/tenant/t-sam'); await pg.click('#td-menu'); await pg.locator('[role=menuitem]:has-text("Raise rent")').click(); await pg.waitForTimeout(200);
       if (!(await pg.locator('.drawer h2:has-text("N1")').count())) throw new Error('tenant page did not open N1'); await pg.keyboard.press('Escape');
       await go(pg, 'today');
     });
@@ -313,9 +313,9 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
     if (want('C')) ok(tag, 'C Every internal link lands on a real page', bad.length === 0, bad.slice(0, 6).join(' | ') || `${pages.length} pages swept`);
     // Navigation bars
     await step(tag, 'C2 Menu: Home, Portfolio, Rentals, Income, Expenses, Paperwork, Help at the bottom; Settings at the top right, a small Sign out icon there on Settings only; Settings in tabs (Profile first; Preferences: Appearance, Two-step sign-in, Rent tracking) (phones: Home, Income, Rentals raised in the middle, Expenses, More)', async () => {
-      const labels = tag === 'phone' ? ['Home', 'Income', 'Rentals', 'Expenses', 'More'] : ['Home', 'Portfolio', 'Rentals', 'Income', 'Expenses', 'Paperwork'];
+      const labels = tag === 'phone' ? ['Home', 'Income', 'Rentals', 'Expenses', 'More'] : ['Home', 'Portfolio', 'Rentals', 'Income', 'Expenses', 'Paperwork', 'Taxes'];
       const order = (await pg.locator(tag === 'phone' ? '.bottombar a' : '.rail .nav-link').allTextContents()).join(' ').replace(/\d+/g, '');
-      if (!(tag === 'phone' ? /Home.*Income.*Rentals.*Expenses.*More/ : /Home.*Portfolio.*Rentals.*Income.*Expenses.*Paperwork/).test(order)) throw new Error('order: ' + order);
+      if (!(tag === 'phone' ? /Home.*Income.*Rentals.*Expenses.*More/ : /Home.*Portfolio.*Rentals.*Income.*Expenses.*Paperwork.*Taxes/).test(order)) throw new Error('order: ' + order);
       if (tag !== 'phone' && /Settings/.test(order)) throw new Error('Settings still in the side menu');
       if (tag !== 'phone' && !(await pg.locator('.rail-foot .help-btn').count())) throw new Error('no Help at the bottom of the side menu');
       const top = tag === 'phone' ? '.mobile-top' : '.top-tools.desk';
@@ -329,10 +329,12 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       await pg.waitForSelector('#profile #profile-form');
       await pg.click('#st-tab-preferences'); await pg.waitForSelector('#preferences .pref-t'); const prefs = (await pg.locator('#preferences .pref-t').allTextContents()).join(' | ');
       if (prefs !== 'Appearance | Two-step sign-in | Rent tracking') throw new Error('Preferences: ' + prefs);
-      if (tag === 'phone') { const hub = pg.locator('.bottombar a').nth(2); if (!(await hub.evaluate((a) => a.classList.contains('hub') && a.textContent.includes('Rentals')))) throw new Error('Rentals is not the raised middle button'); }
+      // Every tab the same size (Rentals is not bigger than the rest).
+      if (tag === 'phone') { const w = await pg.locator('.bottombar a').evaluateAll((as) => as.map((a) => Math.round(a.getBoundingClientRect().width))); if (Math.max(...w) - Math.min(...w) > 2) throw new Error('tabs differ: ' + w.join(',')); }
       if (await pg.locator('.bottombar .capture, .rail >> text=Add a receipt').count()) throw new Error('receipt still in the menu');
       for (const l of labels) { await pg.locator(tag === 'phone' ? `.bottombar >> text=${l}` : `.rail >> text=${l}`).first().click(); await pg.waitForSelector(`h1:has-text("${l === 'Home' ? 'Home' : l === 'Settings' ? 'Your Keyholder' : l}")`, { state: 'attached' }); }
-      if (tag === 'phone') for (const l of ['Portfolio', 'Paperwork', 'Settings']) { await go(pg, 'more'); await pg.locator(`.more-item:has-text("${l}")`).click(); await pg.waitForSelector(`h1:has-text("${l === 'Settings' ? 'Your Keyholder' : l}")`); }
+      if (tag === 'phone' && (await pg.locator('.more-item:has-text("Settings")').count())) throw new Error('Settings still in the menu');
+      if (tag === 'phone') for (const l of ['Portfolio', 'Paperwork', 'Taxes']) { await go(pg, 'more'); await pg.locator(`.more-item:has-text("${l}")`).click(); await pg.waitForSelector(`h1:has-text("${l === 'Settings' ? 'Your Keyholder' : l}")`); }
       for (const [from, to] of [['taxes', '#/paperwork/taxes'], ['paperwork/expenses', '#/expenses'], ['paperwork/income', '#/income']]) { await go(pg, from); const h = await pg.evaluate(() => location.hash); if (h !== to) throw new Error(`${from} → ${h}`); }
     });
     ok(tag, 'B/C errors', errsB.length === 0, errsB.slice(0, 3).join(' | '));
@@ -512,7 +514,7 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       await go(p, 'today'); await p.waitForSelector('.rent-row');
       if (await p.locator('.rent-row:has-text("Nora") >> text=/late|owe/i').count()) throw new Error('shown as late');
       if (await p.locator('.standing-q').count()) throw new Error('asked again on Home');
-      await go(p, 'rent/tenant/' + l.tenantId); await p.waitForSelector('text=Marked paid up');
+      await go(p, 'rent/tenant/' + l.tenantId + '?ledger=1'); await p.waitForSelector('text=Marked paid up');
       // A tenancy made before this question existed: asked once on Home; "No" with a month keeps later months owing.
       await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('keyholder:v1')); const x = s.leases[0]; delete x.paidThrough; delete x.standingChecked; s.profile.account.created = new Date().toISOString().slice(0, 10); localStorage.setItem('keyholder:v1', JSON.stringify(s)); });
       await p.reload(); await go(p, 'today'); await p.waitForSelector('.standing-q >> text=Is Nora in good standing?');
@@ -530,7 +532,7 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       if ((await s.innerText()).trim() !== 'Settings') throw new Error('Settings has no word');
       const box = await s.boundingBox(); if (!box || box.height < 44) throw new Error('Settings too small: ' + JSON.stringify(box));
       await s.click(); await p.waitForSelector(`${top} [aria-label="Sign out"] >> text=Sign out`);
-      for (const page of ['income', 'expenses']) { await go(p, page); await p.waitForSelector('.page-head .link-bank'); }
+      for (const page of ['income', 'expenses']) { await go(p, page); await p.click(page === 'income' ? '#income-more' : '#exp-more'); await p.waitForSelector('.page-head .link-bank'); }
       await ctx.close();
     });
     ok(tag, 'E errors', errsE.length === 0, errsE.slice(0, 3).join(' | '));
@@ -757,7 +759,7 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       return 'Sam\'s lease ends ' + l.end;
     });
     await step(tag, 'H9 Tenant page: Delete tenant removes the tenant, their lease and payments, and goes back to the property', async () => {
-      await go(pg, 'rent/tenant/t-grace'); await pg.click('#td-delete'); await pg.waitForSelector('.drawer h2:has-text("Delete Grace Liu?")'); await approve(pg);
+      await go(pg, 'rent/tenant/t-grace'); await pg.click('#td-menu'); await pg.locator('[role=menuitem]:has-text("Delete tenant")').click(); await pg.waitForSelector('.drawer h2:has-text("Delete Grace Liu?")'); await approve(pg);
       await pg.waitForSelector('.page-head, .prop-hero, h1'); const h = await pg.evaluate(() => location.hash);
       if (!h.includes('/rent/property/p-birch')) throw new Error('went to ' + h);
       const st = await state(pg);
@@ -861,7 +863,7 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       require('fs').writeFileSync(csv, 'Date,Description,Amount\n2026-10-01,E-TRANSFER MAYA CHEN,1650.00\n2026-10-03,ENBRIDGE GAS,-212.40\n2026-10-20,UNIQUE VENDOR 77,-86.45\n');
       const before = (await state(pg)).txns.length;
       for (const round of [1, 2]) {
-        await pg.click('#upload-statement'); await pg.locator('#statement-file').setInputFiles(csv); await pg.waitForSelector('.statement-lines tbody tr');
+        await pg.click('#exp-more'); await pg.click('#upload-statement'); await pg.locator('#statement-file').setInputFiles(csv); await pg.waitForSelector('.statement-lines tbody tr');
         if ((await pg.locator('.statement-lines tbody tr').count()) !== 3) throw new Error('lines read');
         await pg.fill('#st-bank-0', 'RBC Royal Bank'); await pg.click('#statement-import'); await pg.waitForSelector('#statement-done');
         const st = await state(pg); const added = st.txns.length - before;
@@ -903,7 +905,7 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       await pg.keyboard.press('Escape');
     });
     await step(tag, 'H28 Income → Add other income: a bill share for a tenant, its receipt sent from the done step, tagged in the list and counted', async () => {
-      await go(pg, 'income'); await pg.click('#income-other'); await pg.waitForSelector('.oi-kind.on >> text=Bill share');
+      await go(pg, 'income'); await pg.click('#income-more'); await pg.click('#income-other'); await pg.waitForSelector('.oi-kind.on >> text=Bill share');
       await pg.selectOption('#oi-who', { index: 1 }); if ((await pg.locator('#oi-bill option').count()) > 1) await pg.selectOption('#oi-bill', { index: 1 });
       await pg.fill('#oi-amt', '75'); await pg.click('#oi-save'); await pg.waitForSelector('#oi-done >> text=ready to send');
       await pg.locator('#oi-done .resend-receipt').click(); await pg.waitForTimeout(250); await pg.locator('.drawer-foot >> text=Done').click();
@@ -971,6 +973,53 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       if (st.payments.length !== st0.payments.length) throw new Error('logged as a rent payment');
       await pg.locator('.drawer-foot >> text=Done').click();
       await go(pg, 'rent/tenant/t-maya'); await pg.waitForSelector('.kv >> text=/received/');
+    });
+    await step(tag, 'H34 Back goes to the page you came from: Home → tenant → Back to Home; Tenants → tenant → Back to Tenants', async () => {
+      await go(pg, 'today'); await pg.locator('.rent-row .who-link[href*="/rent/tenant/"]').first().click();
+      await pg.waitForSelector('#back-crumb >> text=Back to Home'); await pg.click('#back-crumb'); await pg.waitForFunction(() => location.hash === '#/today');
+      await go(pg, 'tenants'); await pg.locator('a[href*="/rent/tenant/"]').first().click();
+      await pg.waitForSelector('#back-crumb >> text=Back to Tenants'); await pg.click('#back-crumb'); await pg.waitForFunction(() => location.hash === '#/tenants');
+    });
+    await step(tag, 'H35 Home: one main button (Prepare lease / Inspect property) with ⋯ Skip lease and Skip inspection for that property only; a unit can be set Occupied, then asks for the tenant', async () => {
+      await pg.evaluate(() => { const k = 'keyholder:v1'; const s = JSON.parse(localStorage.getItem(k)); const l = s.leases.find((x) => x.tenantId === 't-maya'); l.start = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10); s.notices = s.notices.filter((n) => n.leaseId !== l.id); s.messages = s.messages.filter((m) => !(m.leaseId === l.id && m.status === 'draft')); s.txns = s.txns.filter((t) => t.status !== 'new'); delete l.skipLease; delete l.skipInspection; localStorage.setItem(k, JSON.stringify(s)); });
+      await pg.reload(); await go(pg, 'today'); await pg.waitForSelector('.rent-row');
+      const row = pg.locator('.rent-row', { hasText: 'Maya' }).first();
+      await row.locator('.row-act button.btn', { hasText: /^Prepare lease$/ }).waitFor();
+      await row.locator('button.dots').click(); await pg.locator('text=Skip lease').first().click(); await pg.waitForTimeout(200);
+      await row.locator('.row-act button.btn', { hasText: /^Inspect property$/ }).waitFor();
+      await row.locator('button.dots').click(); await pg.locator('text=Skip inspection').first().click(); await pg.waitForTimeout(200);
+      const st = await state(pg); const l = st.leases.find((x) => x.tenantId === 't-maya'); if (!l.skipLease || !l.skipInspection) throw new Error('skips not saved');
+      if (st.leases.filter((x) => x.skipLease).length !== 1) throw new Error('skip applied to other properties');
+      // Occupied status asks for the tenant who lives there
+      const pid = st.properties[0].id; await go(pg, `rent/property/${pid}`); await pg.click("#add-unit");
+      await pg.fill('#uf-l', 'Z9'); await pg.fill('#uf-r', '1500'); await pg.locator('.drawer .seg >> text=Occupied').click(); await pg.click('#uf-save');
+      await pg.waitForSelector('.drawer >> text=Add a tenant');
+    });
+    await step(tag, 'H36 Fixes: long tenant names wrap on Leases; setup points are whole numbers; Earned last 12 months says what it counts', async () => {
+      await pg.evaluate(() => { const k = 'keyholder:v1'; const s = JSON.parse(localStorage.getItem(k)); const t = s.tenants.find((x) => x.id === 't-maya'); t.names = ['Maximiliana Alexandrovna Konstantinopoulou-Featherstonehaugh']; if (t.people) t.people[0].name = t.names[0]; localStorage.setItem(k, JSON.stringify(s)); });
+      await pg.reload(); await go(pg, 'paperwork/leases'); await pg.waitForSelector('.leases-table');
+      const over = await pg.evaluate(() => { const c = document.querySelector('.leases-table td.st-title'); return getComputedStyle(c).whiteSpace; });
+      if (over !== 'normal') throw new Error('names do not wrap: ' + over);
+      if ((await pg.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1))) throw new Error('page scrolls sideways');
+      await go(pg, 'today'); await pg.locator('.setup-circle:visible').first().click(); await pg.waitForSelector('#score');
+      const pts = await pg.locator('#score .pts').allTextContents(); if (pts.some((x) => /\./.test(x))) throw new Error('decimals: ' + pts.join(','));
+      await pg.keyboard.press('Escape');
+      await go(pg, 'portfolio'); await pg.waitForSelector('#earned-label >> text=/Rent.*–/');
+    });
+    await step(tag, 'H37 Search on More finds actions as you type and opens the right form', async () => {
+      const find = async (q) => { await go(pg, 'more'); await pg.fill('#action-search', q); await pg.waitForSelector('#action-results'); };
+      await find('add unit'); const first = await pg.locator('#action-results .more-item strong').first().textContent();
+      if (!/^Add a unit to/.test(first)) throw new Error('first result: ' + first);
+      await pg.locator('#action-results .more-item').first().click(); await pg.waitForSelector('#uf-save');
+      if (/do=/.test(pg.url())) throw new Error('do= left on the address');
+      await pg.keyboard.press('Escape');
+      await find('add expense'); await pg.locator('#action-results .more-item').first().click(); await pg.waitForSelector('.drawer');
+      await pg.keyboard.press('Escape');
+      await find('send rec'); if (!(await pg.locator('#action-results >> text=Send a receipt').count())) throw new Error('no Send a receipt');
+      await find('prepare lease'); if (!(await pg.locator('#action-results >> text=/^Lease · /').count())) throw new Error('no lease per tenant');
+      await find('raise'); await pg.locator('#action-results .more-item >> text=/^Raise rent · /').first().click(); await pg.waitForSelector('.drawer');
+      await pg.keyboard.press('Escape');
+      await find('zzqx'); await pg.waitForSelector('#action-none');
     });
     await step(tag, 'H27 Resend a rent receipt from Income and from a tenant\'s messages; long lists show 8 lines, then Show more', async () => {
       await go(pg, 'income'); await pg.waitForSelector('.resend-receipt');

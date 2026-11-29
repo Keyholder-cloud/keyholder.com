@@ -2,6 +2,7 @@ import type { AppState, BankTxn, ISODate, Lease, Message, Mortgage, Tone, Unit }
 import { addDays, daysBetween, fmtDate, periodOf } from './dates';
 import { activeLease, activeLeases, byRoom, currentLeases, leaseLedger, leasePlace, openRooms, roomLabels, roomsLine } from './finance';
 import { markedCandidates } from './matching';
+import { hasOfficialForm } from './ltbForms';
 import { formById, formsFor } from './forms';
 import { arrears, nextNotice, propertyOf } from './notices';
 import { trayItems } from './tray';
@@ -83,12 +84,13 @@ function tenantCard(state: AppState, lease: Lease, today: ISODate): JourneyCard 
 
   // New tenancy: lease, then move-in inspection (only for recent or future starts)
   if (daysBetween(lease.start, today) <= 45) {
-    const leaseDone = state.notices.some((n) => n.leaseId === lease.id && formById(n.formId)?.situation === 'lease');
+    // Done once the lease is on the official form (sent to sign, or signed), or skipped; a lease only recorded is not.
+    const leaseDone = lease.skipLease || state.notices.some((n) => n.leaseId === lease.id && formById(n.formId)?.situation === 'lease' && (!hasOfficialForm(n.formId) || !!n.official));
     if (!leaseDone) {
       const f = formsFor(prop.province, 'lease')[0];
       return { ...base, stepKey: 'lease', stage: 'lease', text: `Prepare ${who}'s lease`, detail: `${f.code} · starts ${fmtDate(lease.start)}`, priority: 3.5, step: { kind: 'form', lease, formId: f.id, text: 'Prepare lease' }, progress: 'Step 1 of 2' };
     }
-    const inDone = state.notices.some((n) => n.leaseId === lease.id && formById(n.formId)?.situation === 'inspection' && n.details?.moveType !== 'Move-out');
+    const inDone = lease.skipInspection || state.notices.some((n) => n.leaseId === lease.id && formById(n.formId)?.situation === 'inspection' && n.details?.moveType !== 'Move-out');
     if (!inDone) {
       const f = formsFor(prop.province, 'inspection')[0];
       return { ...base, stepKey: 'move-in-inspection', stage: 'moved-in', text: `Do the move-in inspection with ${who}`, detail: 'Record each room, both of you sign', priority: 3.5, step: { kind: 'form', lease, formId: f.id, text: 'Start inspection' }, progress: 'Step 2 of 2' };

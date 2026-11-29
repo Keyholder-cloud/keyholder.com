@@ -156,6 +156,9 @@ export interface Tenant {
 export type PayMethod = 'etransfer' | 'cheque' | 'cash' | 'direct-deposit' | 'other';
 
 export interface Lease {
+  /** The landlord chose to skip these steps for this tenancy (Home's ⋯ menu). */
+  skipLease?: boolean;
+  skipInspection?: boolean;
   id: ID;
   unitId: ID;
   tenantId: ID;

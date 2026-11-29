@@ -2,8 +2,8 @@ import { BackToMore, PageSub } from '../components/Guide';
 import { useMemo, useState } from 'react';
 import { Link, NavLink, useParams } from 'react-router-dom';
 import { useStore } from '../data/store';
-import { addDays, fmtDate, yearOf } from '../lib/dates';
-import { netWorthHistory, portfolio, worthIt } from '../lib/finance';
+import { addDays, addMonths, fmtDate, yearOf } from '../lib/dates';
+import { netWorthHistory, picture, portfolio, worthIt } from '../lib/finance';
 import { fmt0, fmtShort } from '../lib/money';
 import { PropertyCard } from '../components/levels';
 import { PropertyForm } from '../components/forms';
@@ -37,6 +37,9 @@ function Overview() {
   const w = useMemo(() => worthIt(state, today), [state, today]);
   const history = useMemo(() => netWorthHistory(state, today), [state, today]);
   const pr = useMemo(() => portfolioReturn(state, today), [state, today]);
+  // Earned: every rent payment and other income logged in the 12 months up to today (deposits are held, not earned).
+  const earned = useMemo(() => { const from = addDays(addMonths(today, -12), 1); const p = picture(state, from, today); return { total: p.rentCollected + p.otherIncome, from, rent: p.rentCollected, other: p.otherIncome }; }, [state, today]);
+  const monthYear = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-CA', { month: 'short', year: 'numeric' });
   const cmpMax = Math.max(pr.pct ?? 0, ...pr.rows.map((r) => r.pct), 1);
 
   if (!pf.rows.length) {
@@ -67,7 +70,9 @@ function Overview() {
         </div>
         <div className="sheet pf-return">
           <div className="small soft">Earned, last 12 months</div>
-          <Figure cents={w.total} className={w.total < 0 ? 'urgent' : 'in'} />
+          <Figure cents={earned.total} className="in" />
+          <p className="small soft" id="earned-label" style={{ margin: '2px 0 6px' }}>Rent{earned.other ? ' + other income' : ''}, {monthYear(earned.from)} – {monthYear(today)}</p>
+          <p className="small" style={{ margin: '0 0 6px' }}>Kept after costs and the mortgage, plus mortgage paid off: <strong className={w.total < 0 ? 'urgent' : ''}>{fmt0(w.total)}</strong></p>
           {pr.pct !== null && <p style={{ margin: '4px 0 0' }}><strong>{pr.pct.toFixed(1)}% a year</strong> <span className="soft">on your money{pr.missing.length ? ` (${pr.included.map((p) => p.nickname).join(', ')})` : ''}</span></p>}
           <div className="split-bar" role="img" aria-label={parts.map((p) => `${p.label} ${fmt0(p.v)}`).join(', ')}>
             {parts.filter((p) => p.v > 0).map((p) => <span key={p.label} className={p.cls} style={{ width: `${(p.v / pos) * 100}%` }} />)}

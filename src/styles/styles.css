@@ -968,3 +968,35 @@ html body .score-ring[style*="--ring"] { background: conic-gradient(from 0deg, #
   html body .unit-row:has(.row-act > .btn + .btn) .row-act > .btn { flex: 1; }
 }
 @media (max-width: 640px) { html body .unit-row:not(.room-row) .unit-state { grid-column: 1 / 3; } }
+
+/* Phone menu: five equal tabs; the selected one is clearly marked (coloured, with a soft pill behind the icon). */
+@media (max-width: 860px) {
+  .bottombar { grid-template-columns: repeat(5, 1fr); }
+  .bottombar a { flex: 1 1 0; min-width: 0; font-weight: 500; }
+  .bottombar a svg { padding: 4px 14px; border-radius: 999px; box-sizing: content-box; transition: background 150ms; }
+  .bottombar a.active { color: var(--primary); font-weight: 700; }
+  .bottombar a.active svg { color: var(--primary); background: var(--accent-tint); }
+}
+.crumb.linkish { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+.td-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.td-title .td-name { min-width: 0; overflow-wrap: anywhere; }
+.td-title .dots { font-size: 16px; }
+/* A page's other actions, behind ⋯ (Expenses, Income) */
+.more-actions { position: relative; display: inline-flex; }
+.more-actions-btn { min-width: 44px; font-size: 18px; letter-spacing: 1px; }
+.more-actions-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 240px; padding: 6px; display: grid; gap: 2px; background: var(--paper-raised); border: 1px solid var(--rule); border-radius: 12px; box-shadow: var(--shadow-card); }
+.more-actions-panel[hidden] { display: none; }
+.more-actions-panel .btn { width: 100%; justify-content: flex-start; border: 0; background: transparent; box-shadow: none; color: var(--ink); min-height: 40px; font-weight: 500; }
+.more-actions-panel .btn:hover { background: var(--paper-sunk); }
+.more-actions-panel .btn.primary { color: var(--ink); }
+/* Leases: long tenant names wrap inside their column instead of running off the page. */
+.leases-table { table-layout: auto; width: 100%; }
+.leases-table td.st-title, .leases-table td.st-title a { white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
+.leases-table td.st-title { max-width: 260px; }
+
+/* More: search for an action, results as you type */
+.action-search { position: relative; display: flex; align-items: center; margin: 0 0 16px; }
+.action-search > .icon, .action-search > svg { position: absolute; left: 14px; color: var(--ink-soft, #667); pointer-events: none; }
+.action-search .input { width: 100%; padding-left: 42px; padding-right: 40px; min-height: 48px; border-radius: 14px; font-size: 16px; }
+.action-search .as-clear { position: absolute; right: 8px; border: 0; background: none; padding: 6px; cursor: pointer; color: inherit; }
+#action-results .more-item { min-height: 0; }

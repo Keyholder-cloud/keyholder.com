@@ -1,9 +1,11 @@
 import { createPortal } from 'react-dom';
 import { PLAID_PRIVACY_URL } from './Security';
+import { MoreActions } from '../components/MoreActions';
 import { UploadStatementButton } from '../components/StatementUpload';
 import { currentTaxYear, gapCount, gapSummary, recordsFromIn, yearCheck, type Gap } from '../lib/taxyear';
 import { PageSub } from '../components/Guide';
 import { useEffect, useMemo, useState } from 'react';
+import { useDo } from '../lib/actions';
 import { Link, NavLink, useLocation, useParams } from 'react-router-dom';
 import type { BankName, BankTxn, Expense, ExpenseCategory, Property } from '../data/types';
 import { bankToSort, readWithdrawal } from '../lib/bankrules';
@@ -68,11 +70,13 @@ export function LinkBankButton() {
 
 /** Expenses (its own page in the menu): every bill and receipt, and "Add an expense" with the camera. */
 export function ExpensesPage() {
-  const [adding, setAdding] = useState(false);
+  const d = useDo();
+  const [adding, setAdding] = useState(d === 'add-expense');
   return (
     <div className="page">
       <div className="page-head"><div><h1 className="title-ic"><span className="tile-ic peach" aria-hidden><Icon name="receipt" size={22} /></span>Expenses</h1><PageSub>Bills and receipts, sorted for tax time</PageSub></div>
-        <div className="btn-row exp-actions"><LinkBankButton /><UploadStatementButton /><button className="btn primary add-expense" data-tour="add-expense" onClick={() => setAdding(true)}><Icon name="plus" size={18} />Add an expense</button></div></div>
+        <div className="btn-row exp-actions"><button className="btn primary add-expense" data-tour="add-expense" onClick={() => setAdding(true)}><Icon name="plus" size={18} />Add an expense</button>
+          <MoreActions id="exp-more" label="More for expenses"><UploadStatementButton /><LinkBankButton /></MoreActions></div></div>
       <Expenses />
       {adding && <ExpenseForm onClose={() => setAdding(false)} />}
     </div>

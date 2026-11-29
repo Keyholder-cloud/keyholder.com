@@ -73,6 +73,8 @@ export function ApplyPage({ slug }: { slug: string }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [sent, setSent] = useState(false);
+  // The landlord's look at the form (?preview=1): everything works, but nothing is sent.
+  const preview = new URLSearchParams(window.location.search).has('preview');
   useEffect(() => { api<Listing>('GET', `/api/apply/${encodeURIComponent(slug)}`).then((x) => { setL(x); setF((v) => ({ ...v, moveIn: x.available })); }, (e) => setMissing((e as Error).message)); }, [slug]);
   // The tab shows the rental, not the landlord website.
   useEffect(() => { document.title = l ? `Apply for Unit ${l.unit} · ${l.address}` : 'Rental application'; }, [l]);
@@ -80,7 +82,8 @@ export function ApplyPage({ slug }: { slug: string }) {
   const setP = (i: number, x: Partial<P>) => { setPeople((ps) => ps.map((p, j) => (j === i ? { ...p, ...x } : p))); setErr(''); };
   const ok = people[0].name.trim().length > 1 && /\S+@\S+\.\S+/.test(people[0].email) && f.currentAddress.trim().length > 2 && !!f.moveIn && f.consentReferences && f.creditConsent && idsOk && creditOk;
   const submit = async (e: FormEvent) => {
-    e.preventDefault(); if (!ok || busy) return;
+    e.preventDefault(); if (preview) { setErr('This is a preview: nothing is sent. Applicants see this same form.'); return; }
+    if (!ok || busy) return;
     setBusy(true); setErr('');
     try {
       await api('POST', `/api/apply/${encodeURIComponent(slug)}`, {
@@ -111,6 +114,7 @@ export function ApplyPage({ slug }: { slug: string }) {
     <div className="acct-page apply-page">
       {top}
       <form className="acct-card apply-card" onSubmit={submit}>
+        {preview && <p className="callout" id="apply-preview" role="status"><Icon name="info" size={16} /> Preview: this is the form applicants see. Nothing you type here is sent.</p>}
         <h1>Apply for Unit {l.unit}</h1>
         <p className="apply-facts"><span><Icon name="pin" size={15} />{l.address}, {l.city}</span><span><Icon name="cash" size={15} />{fmt0(l.rent)} a month{l.rooms ? ' (a room)' : ''}</span><span><Icon name="calendar" size={15} />Available {fmtDate(l.available)}</span>{l.bedrooms ? <span><Icon name="door" size={15} />{l.bedrooms} bed</span> : null}</p>
         {l.notes && <p className="small soft">{l.notes}</p>}
@@ -185,7 +189,7 @@ export function ApplyPage({ slug }: { slug: string }) {
         <label className="check"><input type="checkbox" id="ap-credit" checked={f.creditConsent} onChange={(e) => set({ creditConsent: e.target.checked })} />I agree to a soft credit check. A soft check does not affect my credit score. My SIN is never required.</label>
         <p className="tiny soft">Sent only to {l.landlord}, through Keyholder; you get a copy by email as a PDF (without your ID). Your ID is shown only to {l.landlord}. Declined applications are deleted after 90 days. Keyholder never asks about family status, age, religion, ethnicity, place of origin, disability or public assistance.</p>
         {err && <p className="small acct-error" role="alert">{err}</p>}
-        <button className="btn primary acct-login-btn" id="ap-send" disabled={!ok || busy}>{busy ? 'Sending…' : 'Send application'}</button>
+        <button className="btn primary acct-login-btn" id="ap-send" disabled={preview ? false : !ok || busy}>{preview ? 'Send application (preview)' : busy ? 'Sending…' : 'Send application'}</button>
       </form>
     </div>
   );

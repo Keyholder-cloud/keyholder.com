@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import * as sync from './data/sync';
 import { resumePlaidOAuth } from './data/plaid';
 import { ApplyPage, applySlug } from './screens/Apply';
+import { trackPath } from './components/BackCrumb';
 import { HashRouter, MemoryRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { embedded } from './components/ui';
 import { StoreProvider, useStore } from './data/store';
@@ -27,6 +28,7 @@ import { UpdateBar } from './components/UpdateBar';
 import { BioOffer } from './components/TwoStep';
 import { SampleBanner, Tour, PageSub, HelpButton, HelpPage } from './components/Guide';
 import { SetupCircle } from './components/Setup';
+import { allActions, searchActions } from './lib/actions';
 
 export function App() {
   // The public application form (keyholder.cloud/apply/<listing>): no account, no app around it.
@@ -113,13 +115,20 @@ function Shell() {
     { to: '/income', label: 'Income', icon: 'cash' },
     { to: '/expenses', label: 'Expenses', icon: 'receipt' },
     { to: '/paperwork', label: 'Paperwork', icon: 'paper' },
+    { to: '/paperwork/taxes', label: 'Taxes', icon: 'percent' },
   ];
+  const isOn = (to: string) => to === '/rentals' ? loc.pathname.startsWith('/rentals') || loc.pathname.startsWith('/rent/property')
+    : to === '/tenants' ? loc.pathname.startsWith('/tenants') || loc.pathname.startsWith('/rent/tenant')
+      : to === '/paperwork' ? loc.pathname.startsWith('/paperwork') && !loc.pathname.startsWith('/paperwork/taxes')
+        : loc.pathname.startsWith(to);
+  // Back goes to the page you came from.
+  useEffect(() => { trackPath(loc.pathname + loc.search); }, [loc.pathname, loc.search]);
 
   return (
     <div className="shell">
       <aside className="rail" aria-label="Main">
         <Link to="/welcome" className="brand" title="About Keyholder"><Brand size={28} /></Link>
-        {nav.map((n) => <NavLink key={n.to} to={n.to} data-tour={n.to.slice(1)} className={({ isActive }) => `nav-link${isActive || (n.to === '/rentals' && loc.pathname.startsWith('/rent/')) ? ' active' : ''}`}><Icon name={n.icon} />{n.label}{n.badge && count > 0 && <span className="badge" aria-label={`${count} things need you`}>{count}</span>}</NavLink>)}
+        {nav.map((n) => <NavLink key={n.to} to={n.to} data-tour={n.to.slice(1)} className={() => `nav-link${isOn(n.to) ? ' active' : ''}`}><Icon name={n.icon} />{n.label}{n.badge && count > 0 && <span className="badge" aria-label={`${count} things need you`}>{count}</span>}</NavLink>)}
         <div className="rail-foot">
           <HelpButton />
         </div>
@@ -177,9 +186,9 @@ function Shell() {
       <nav className="bottombar" aria-label="Main">
         <NavLink to="/today"><Icon name="home" />Home{count > 0 && <span className="badge">{count}</span>}</NavLink>
         <NavLink to="/income" data-tour="income"><Icon name="cash" />Income</NavLink>
-        <NavLink to="/rentals" data-tour="rentals" className={({ isActive }) => `hub${isActive || loc.pathname.startsWith('/rent/') ? ' active' : ''}`}><span className="disc"><Icon name="rent" size={24} /></span>Rentals</NavLink>
+        <NavLink to="/rentals" data-tour="rentals" className={({ isActive }) => (isActive || loc.pathname.startsWith('/rent/') ? 'active' : '')}><Icon name="rent" />Rentals</NavLink>
         <NavLink to="/expenses" data-tour="expenses"><Icon name="receipt" />Expenses</NavLink>
-        <NavLink to="/more" data-tour="more" className={['/portfolio', '/paperwork', '/settings', '/more', '/tenants'].some((x) => loc.pathname.startsWith(x)) ? 'active' : ''}><Icon name="menu" />More</NavLink>
+        <NavLink to="/more" data-tour="more" className={['/portfolio', '/paperwork', '/more', '/tenants'].some((x) => loc.pathname.startsWith(x)) ? 'active' : ''}><Icon name="menu" />More</NavLink>
       </nav>
 
       {capture && <ExpenseForm onClose={() => setCapture(false)} />}
@@ -208,15 +217,26 @@ function More() {
   const items = [
     { to: '/tenants', icon: 'users', label: 'Tenants', sub: 'Everyone renting from you, and where' },
     { to: '/portfolio', icon: 'chart', label: 'Portfolio', sub: 'What your properties are worth and earn' },
-    { to: '/paperwork', icon: 'paper', label: 'Paperwork', sub: 'Leases, notices, forms and taxes' },
-    { to: '/settings', icon: 'settings', label: 'Settings', sub: 'Profile, preferences, reminders, data, billing' },
+    { to: '/paperwork', icon: 'paper', label: 'Paperwork', sub: 'Leases, notices and forms' },
+    { to: '/paperwork/taxes', icon: 'percent', label: 'Taxes', sub: 'Your rental tax return, year by year' },
   ];
+  const { state, today } = useStore();
+  const [q, setQ] = useState('');
+  const actions = useMemo(() => allActions(state, today), [state, today]);
+  const found = useMemo(() => searchActions(actions, q), [actions, q]);
   return (
     <div className="page">
-      <div className="page-head"><div><h1>More</h1><PageSub>Portfolio, paperwork, settings and help.</PageSub></div></div>
+      <div className="page-head"><div><h1>More</h1><PageSub>Tenants, portfolio, paperwork, taxes and help.</PageSub></div></div>
+      <label className="action-search"><Icon name="search" size={18} /><input id="action-search" type="search" className="input" placeholder="Search: add unit, send receipt, prepare lease…" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" aria-label="Search for something to do" />{q && <button type="button" className="as-clear" aria-label="Clear" onClick={() => setQ('')}><Icon name="close" size={16} /></button>}</label>
+      {q.trim() ? (
+        <div className="more-list" id="action-results" role="list">{found.length ? found.map((x) => (
+          <Link key={x.to + x.label} to={x.to} className="more-item" role="listitem"><Icon name={x.icon} size={22} /><span><strong>{x.label}</strong>{x.sub && <span>{x.sub}</span>}</span><Icon name="next" /></Link>
+        )) : <p className="soft" id="action-none">Nothing matches "{q.trim()}". Try a word like rent, lease, unit or receipt.</p>}</div>
+      ) : (
       <div className="more-list">{items.map((i) => (
         <Link key={i.to} to={i.to} className="more-item"><Icon name={i.icon} size={26} /><span><strong>{i.label}</strong><span>{i.sub}</span></span><Icon name="next" /></Link>
       ))}<HelpButton variant="more" /></div>
+      )}
     </div>
   );
 }

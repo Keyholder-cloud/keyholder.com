@@ -6,7 +6,7 @@ import { DEFAULT_BENCHMARKS, GIC_SOURCE, type Benchmark, type Benchmarks } from 
 import type { Config } from './config';
 import type { Db, Q } from './db';
 import { queueMail } from './email';
-import { inviteMail, resetMail, ticketReplyMail } from './mails';
+import { inviteMail, planUpgradeMail, resetMail, ticketReplyMail } from './mails';
 import { audit, createLinkToken, createUser, isAdmin, readState, userByEmail, writeState, type Role, type Summary, type User } from './services';
 
 // The support dashboard on real data. The screens were built on sample data with one shape
@@ -141,7 +141,15 @@ export async function applyChange(db: Db, cfg: Config, me: User, next: SupportBa
       if (!was) continue;
       if (c.deleted && !was.deleted) { await deleteAccount(q, c.id, `admin ${me.email}`); done.push(`deleted ${c.id}`); continue; }
       // Moving to the Landlord plan locks in today's price for this subscriber.
-      if (c.plan !== was.plan && (c.plan === 'starter' || c.plan === 'landlord')) { await q.query('update accounts set plan = $2, unit_price_cents = $3 where id = $1', [c.id, c.plan, c.plan === 'landlord' ? await unitPrice(q) : null]); done.push(`plan ${c.id}`); }
+      if (c.plan !== was.plan && (c.plan === 'starter' || c.plan === 'landlord')) {
+        const price = c.plan === 'landlord' ? await unitPrice(q) : null;
+        await q.query('update accounts set plan = $2, unit_price_cents = $3 where id = $1', [c.id, c.plan, price]);
+        // Upgraded: a confirmation email to the account owner.
+        if (c.plan === 'landlord') {
+          const o = await q.one<{ email: string; name: string }>('select u.email, u.name from accounts a join users u on u.id = a.owner_id where a.id = $1', [c.id]);
+          if (o) await queueMail(q, { ...planUpgradeMail(o.email, o.name, price ? '$' + (price / 100).toFixed(2) : null, cfg.appUrl), accountId: c.id, dedupeKey: `plan-upgrade:${c.id}:${new Date().toISOString().slice(0, 10)}` });
+        }
+        done.push(`plan ${c.id}`); }
       if (c.credit !== was.credit && Number.isInteger(c.credit) && c.credit >= 0 && c.credit < 10_000_000) { await q.query('update accounts set credit_cents = $2 where id = $1', [c.id, c.credit]); done.push(`credit ${c.id}`); }
       if (!same(c.notes, was.notes) && Array.isArray(c.notes)) { await q.query('update accounts set notes = $2::jsonb where id = $1', [c.id, JSON.stringify(c.notes.map(String).slice(0, 200))]); done.push(`notes ${c.id}`); }
     }
