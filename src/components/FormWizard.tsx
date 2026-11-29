@@ -13,13 +13,17 @@ import { emailNotice, openOfficialPdf, pdfName, testEmailForm } from '../data/of
 import * as sync from '../data/sync';
 import { Drawer, Field, Seg, SlideToConfirm, Stamp } from './ui';
 import { Icon } from './Icon';
+import { InspectionWizard } from './Inspection';
 
 // One screen for every form in every province: pre-filled from Keyholder's records, checked, approved
 // with a deliberate slide, and recorded with how and when it was delivered (proof of service).
 
-const ROOMS = ['Entrance and hallway', 'Kitchen', 'Living room', 'Bathroom', 'Bedroom 1', 'Bedroom 2', 'Windows and blinds', 'Smoke and CO alarms'];
+/** Inspections have their own screen (who was there, photos, the tenant's link to disagree). */
+export function FormWizard(props: { lease: Lease; formId: string; onClose: () => void }) {
+  return formById(props.formId)?.situation === 'inspection' ? <InspectionWizard {...props} /> : <FormWizardMain {...props} />;
+}
 
-export function FormWizard({ lease, formId, onClose }: { lease: Lease; formId: string; onClose: () => void }) {
+function FormWizardMain({ lease, formId, onClose }: { lease: Lease; formId: string; onClose: () => void }) {
   const { state, act, today } = useStore();
   // Ontario rent increases: N1, or N2 for a unit the guideline does not cap (the wizard switches between them).
   const [fid, setFid] = useState(formId);
@@ -243,14 +247,6 @@ export function FormWizard({ lease, formId, onClose }: { lease: Lease; formId: s
       {ends && !auto && (
         <Field label="Date the tenancy would end" htmlFor="fw-term" hint={`Check ${prov.name}'s minimum notice period before choosing.`}><input id="fw-term" type="date" className="input" value={d.terminationDate} onChange={(e) => set('terminationDate', e.target.value)} /></Field>
       )}
-      {form.situation === 'inspection' && (
-        <>
-          <Field label="Inspection"><Seg label="Inspection" value={d.moveType} onChange={(v) => set('moveType', v)} options={[{ id: 'Move-in', label: 'Move-in' }, { id: 'Move-out', label: 'Move-out' }]} /></Field>
-          <div className="sheet tight" style={{ marginBottom: 16 }}><table className="ledger"><tbody>{ROOMS.map((r) => (
-            <tr key={r}><td>{r}</td><td style={{ width: 160 }}><select className="input" aria-label={`${r} condition`} value={d[r] ?? 'Good'} onChange={(e) => set(r, e.target.value)}><option>Good</option><option>Fair</option><option>Damaged</option></select></td></tr>
-          ))}</tbody></table></div>
-        </>
-      )}
 
       {/* The prepared document */}
       <div className="letter fw-summary">
@@ -266,7 +262,6 @@ export function FormWizard({ lease, formId, onClose }: { lease: Lease; formId: s
           {form.situation === 'own-use' && <tr><td>Will move in</td><td>{d.who || '—'}{fid === 'on-n12' ? ` (${REL_LABEL[(d.relation as (typeof REL)[number]) ?? 'self']?.[d.n12Reason === 'purchaser' ? 'buyer' : 'own']}${d.caregiver === 'yes' ? ', as a caregiver' : ''})` : ''}</td></tr>}
           {form.situation === 'end-agreement' && <tr><td>Last day of tenancy</td><td>{fmtDate(d.endDate)}</td></tr>}
           {form.situation === 'lease' && <><tr><td>Start</td><td>{fmtDate(lease.start)}</td></tr><tr><td>Rent</td><td>{fmt(lease.rent)} due on day {lease.dueDay}</td></tr><tr><td>Deposit</td><td>{fmt(lease.lmrDeposit)}</td></tr><tr><td>Notices by email</td><td>{lease.emailNoticeConsent ? 'Agreed' : 'Not agreed'}</td></tr></>}
-          {form.situation === 'inspection' && <tr><td>Inspection</td><td>{d.moveType} · {ROOMS.filter((r) => (d[r] ?? 'Good') !== 'Good').map((r) => `${r}: ${d[r]}`).join('; ') || 'All rooms in good condition'}</td></tr>}
           {end && <tr><td>{form.situation === 'late-rent' ? 'Pay by / termination date' : 'Termination date'}</td><td>{fmtDate(end)}</td></tr>}
         </tbody></table>
         {official ? (
@@ -337,7 +332,9 @@ export function SituationPicker({ lease, onClose, only }: { lease: Lease; onClos
   const [form, setForm] = useState<FormDef | null>(null);
   const prop = propertyOf(state, lease)!;
   const tenant = state.tenants.find((t) => t.id === lease.tenantId)!;
-  if (form) return <FormWizard lease={lease} formId={form.id} onClose={onClose} />;
+  // An inspection: straight to its screen (one inspection form per province).
+  const one = only === 'inspection' ? formsFor(prop.province, only) : [];
+  if (form || one.length) return <FormWizard lease={lease} formId={(form ?? one[0]).id} onClose={onClose} />;
   return (
     <Drawer title={sit ? SITUATIONS.find((s) => s.id === sit)!.label : `Forms for ${tenant.names[0]}`} onClose={onClose}>
       {!sit ? (

@@ -16,6 +16,7 @@ import { Letterhead, ReceiptLetter, methodLabel, ordinal } from '../components/d
 import { MarkRentPaid, NameFields, PaymentForm } from '../components/forms';
 import { LateRentDrawer, RaiseRent } from './Rentals';
 import { SituationPicker } from '../components/FormWizard';
+import { InspectionReports } from '../components/Inspection';
 import { Drawer, Empty, Field, Stamp, embedded } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { ResendReceipt, useMore } from '../components/More';
@@ -40,6 +41,7 @@ export function TenantDetail() {
   const loc = useLocation();
   const [showLedger, setShowLedger] = useState(new URLSearchParams(loc.search).has('ledger'));
   const [leaseForm, setLeaseForm] = useState(false);
+  const [inspect, setInspect] = useState(d === 'inspect');
   const t = state.tenants.find((x) => x.id === id);
   const lease = state.leases.filter((l) => l.tenantId === t?.id).sort((a, b) => b.start.localeCompare(a.start))[0];
   // The lease on the official form, newest first (View lease opens it).
@@ -69,6 +71,7 @@ export function TenantDetail() {
           <h1 className="title-ic td-title"><Avatar name={t.names.join(' & ')} size={52} /><span className="td-name">{t.names.join(' & ')}</span>
             <FloatMenu id="td-menu" label={`More for ${t.names[0]}`} items={[
               ...(lease ? [{ label: leaseNotice?.official ? 'View lease' : 'Prepare lease', icon: 'paper', onClick: () => (leaseNotice?.official ? void openOfficialPdf(leaseNotice.formId, leaseNotice.official.values, pdfName(leaseNotice, t.names.join(' & '))).catch((e) => act.say((e as Error).message)) : setLeaseForm(true)) }] : []),
+              ...(lease ? [{ label: 'Inspection', icon: 'check', onClick: () => setInspect(true) }] : []),
               ...(lease ? [{ label: 'Notify tenant of a visit', icon: 'calendar', onClick: () => nav(`/paperwork/notices?visit=${lease.unitId}`) }] : []),
               { label: 'Ledger', icon: 'chart', onClick: () => { setShowLedger(true); setTimeout(() => document.getElementById('ledger')?.scrollIntoView({ behavior: 'smooth' }), 50); } },
               { label: 'Statement', icon: 'print', onClick: () => setStatement(true) },
@@ -151,6 +154,7 @@ export function TenantDetail() {
             {voided.length > 0 && <p className="tiny soft" style={{ marginTop: 8 }}>{voided.length} voided entr{voided.length === 1 ? 'y' : 'ies'} kept in the audit trail.</p>}
           </section>}
 
+          <InspectionReports notices={state.notices.filter((n) => n.tenantId === t.id)} />
           <section className="section">
             <h2 className="section-title">Messages sent</h2>
             <div className="sheet">
@@ -240,6 +244,7 @@ export function TenantDetail() {
       {late && lease && <LateRentDrawer lease={lease} onClose={() => setLate(false)} />}
       {forms && lease && <SituationPicker lease={lease} onClose={() => setForms(false)} />}
       {leaseForm && lease && <SituationPicker lease={lease} only="lease" onClose={() => setLeaseForm(false)} />}
+      {inspect && lease && <SituationPicker lease={lease} only="inspection" onClose={() => setInspect(false)} />}
       {raise && lease && <RaiseRent lease={lease} onClose={() => setRaise(false)} />}
     </div>
   );

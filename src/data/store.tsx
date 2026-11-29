@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
-  AppState, Applicant, BankConnection, BankName, BankTxn, ExpenseCategory, Income, Listing, Notice, TodoPref, Comparable, Expense, Lease, Mortgage, MortgageChange, Payment, Profile, Property, Tenant, Tone, Unit, Valuation,
+  AppState, Applicant, Inspection, BankConnection, BankName, BankTxn, ExpenseCategory, Income, Listing, Notice, TodoPref, Comparable, Expense, Lease, Mortgage, MortgageChange, Payment, Profile, Property, Tenant, Tone, Unit, Valuation,
 } from './types';
 import { emptyState, seedState, STATE_VERSION, defaultProfile } from './seed';
 import { addDays, dueDate, fmtDate, periodOf, todayISO } from '../lib/dates';
@@ -798,6 +798,20 @@ function makeActions(mut: Mut, toast: (s: string) => void, get: () => AppState) 
       mut((d) => { d.notices.push({ ...n, id, createdAt: new Date().toISOString(), status }); audit(d, `${n.kind} ${status}`, `${f?.title ?? ''}${n.terminationDate ? ` · ${n.terminationDate}` : ''}${n.official ? ` · official form ${n.official.version}` : ''}`); });
       toast(status === 'filed' ? `${n.kind} prepared with the ledger, notice and proof of service.` : status === 'served' ? `${n.kind} approved and recorded with proof of service.` : status === 'sent' ? `${n.kind} saved. Once you and the tenant have signed page 7, mark it signed.` : `${n.kind} details recorded with the lease. Nothing was sent to the tenant; print it or send it yourself to sign.`);
       return id;
+    },
+    /** A move-in or move-out inspection report, kept with the lease (`details.moveType` keeps the journey's check). */
+    saveInspection(n: { formId: string; kind: string; leaseId: string; tenantId: string; inspection: Inspection }): string {
+      const id = uid('n');
+      mut((d) => {
+        d.notices.push({ id, formId: n.formId, kind: n.kind, leaseId: n.leaseId, tenantId: n.tenantId, createdAt: new Date().toISOString(), arrears: 0, periods: [], serveMethod: 'signed', servedOn: n.inspection.date, status: 'signed', details: { moveType: n.inspection.moveType }, inspection: n.inspection });
+        const bad = n.inspection.rooms.filter((r) => r.condition !== 'Good').length;
+        audit(d, `${n.inspection.moveType} inspection saved`, `${n.inspection.rooms.length} rooms${bad ? `, ${bad} fair or damaged` : ', all good'} · tenant can disagree until ${n.inspection.disputeBy}`);
+      });
+      return id;
+    },
+    /** The inspection report went to the tenants by email (a copy to the landlord). */
+    markInspectionSent(id: string, to: string[]) {
+      mut((d) => { const n = d.notices.find((x) => x.id === id); if (n?.inspection) { n.inspection.sentAt = new Date().toISOString(); n.inspection.sentTo = to; audit(d, `${n.inspection.moveType} inspection report emailed`, to.join(', ')); } });
     },
     /** The tenant signed the lease and gave it back. */
     markLeaseSigned(id: string, on: string) {

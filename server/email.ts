@@ -6,6 +6,7 @@ import type { PdfValue } from '../src/lib/ltbForms';
 import { fillOfficial } from './officialForms';
 import { receiptPdf, type ReceiptPdfData } from './receiptPdf';
 import { applicationPdf, type ApplicationPdfData } from './applicationPdf';
+import { inspectionPdf, type InspectionPdfData, type InspectionPhoto } from './inspectionPdf';
 import { emailHtml } from './emailHtml';
 
 // Email goes through an outbox table: whatever creates an email only writes a row (inside its own
@@ -18,7 +19,10 @@ export interface FormAttachment { formId: string; values: Record<string, PdfValu
 export interface ReceiptAttachment { kind: 'receipt'; receipt: ReceiptPdfData; filename: string }
 /** A rental application PDF; `fileIds`: the ID and credit report added at the end (the landlord's copy only). */
 export interface ApplicationAttachment { kind: 'application'; data: ApplicationPdfData; fileIds: string[]; filename: string }
-type Attachment = FormAttachment | ReceiptAttachment | ApplicationAttachment;
+/** An inspection report PDF; `photos`: the pictures of anything Fair or Damaged (doc_files), in order. */
+export interface InspectionAttachment { kind: 'inspection'; data: InspectionPdfData; photos: { id: string; room: string; note?: string }[]; filename: string }
+type Attachment = FormAttachment | ReceiptAttachment | ApplicationAttachment | InspectionAttachment;
+const isInspection = (a: Attachment): a is InspectionAttachment => (a as InspectionAttachment).kind === 'inspection';
 const isReceipt = (a: Attachment): a is ReceiptAttachment => (a as ReceiptAttachment).kind === 'receipt';
 const isApplication = (a: Attachment): a is ApplicationAttachment => (a as ApplicationAttachment).kind === 'application';
 
@@ -30,7 +34,15 @@ async function makePdf(a: Attachment, db: Q): Promise<Uint8Array> {
     const ordered = a.fileIds.map((id) => files.find((f) => f.id === id)).filter((f): f is NonNullable<typeof f> => !!f);
     return applicationPdf(a.data, ordered.map((f) => ({ label: f.label, mime: f.mime, data: new Uint8Array(f.data) })));
   }
+  if (isInspection(a)) return inspectionPdf(a.data, await inspectionPhotos(db, a.photos));
   return fillOfficial(a.formId, a.values);
+}
+/** The photos of an inspection, from doc_files, in the report's order. */
+export async function inspectionPhotos(db: Q, list: { id: string; room: string; note?: string }[]): Promise<InspectionPhoto[]> {
+  const ids = list.map((x) => x.id).filter((x) => /^[0-9a-f-]{36}$/.test(x));
+  if (!ids.length) return [];
+  const rows = await db.query<{ id: string; mime: string; data: Buffer }>('select id, mime, data from doc_files where id = any($1::uuid[])', [ids]);
+  return list.flatMap((x) => { const r = rows.find((f) => f.id === x.id); return r ? [{ room: x.room, note: x.note, mime: r.mime, data: new Uint8Array(r.data) }] : []; });
 }
 /** `cc`: a copy (the landlord, on every email to a tenant). */
 export interface Mail { to: string; toName?: string; replyTo?: string; cc?: string; subject: string; text: string; kind: string; accountId?: string | null; dedupeKey?: string; sendAfter?: Date; attachment?: Attachment }

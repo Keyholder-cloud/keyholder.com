@@ -31,6 +31,7 @@ import { applyBankUpdate, dropBankFromState, itemByPlaidId, itemsFor, Plaid, Pla
 import { fillOfficial, formFilename, OfficialFormError } from './officialForms';
 import { hasOfficialForm, OFFICIAL } from '../src/lib/ltbForms';
 import { formById } from '../src/lib/forms';
+import { registerDocs } from './docs';
 
 declare module 'fastify' {
   interface FastifyRequest { user: User | null; sessionToken: string | null }
@@ -1115,6 +1116,9 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
     return reply.send(f!.data);
   });
 
+  // ---------------- Inspections and leases: photos, reports, tenants' secure links ----------------
+  registerDocs(app, { db, cfg, fail, ownerAccount, ip });
+
   // ---------------- Start fresh for real bank data (super user only) ----------------
   app.post('/api/admin/start-fresh', { config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } }, async (req) => {
     const me = needSuper(req);
@@ -1231,6 +1235,7 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
   };
   app.setNotFoundHandler(async (req, reply) => {
     if (req.url.startsWith('/api/') || req.method !== 'GET' || !page) return reply.code(404).send({ error: 'Not found.' });
+    if (/^\/t\/[A-Za-z0-9_-]+/.test(req.url)) return reply.header('Cache-Control', 'no-store').header('X-Robots-Tag', 'noindex').header('Referrer-Policy', 'no-referrer').type('text/html; charset=utf-8').send(page);
     const m = req.url.match(/^\/apply\/([^/?#]+)/);
     if (m) return reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(await applyPage(decodeURIComponent(m[1]).toLowerCase()));
     return sendPage(reply);

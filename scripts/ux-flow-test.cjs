@@ -1021,6 +1021,25 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       await pg.keyboard.press('Escape');
       await find('zzqx'); await pg.waitForSelector('#action-none');
     });
+    await step(tag, 'H38 Inspection: who is here, Fair or Damaged needs a note and a photo, the deadline is shown, then it is saved with the tenant', async () => {
+      await go(pg, 'rent/tenant/t-maya'); await pg.click('#td-menu'); await pg.locator('[role=menuitem]:has-text("Inspection")').click();
+      await pg.waitForSelector('#in-rooms'); await pg.waitForSelector('#in-present >> text=(landlord)');
+      await pg.waitForSelector('#in-deadline >> text=can say what they disagree with until');
+      const kitchen = pg.locator('.in-room', { hasText: 'Kitchen' });
+      await kitchen.locator('button[role=radio]:has-text("Damaged")').click();
+      await pg.waitForSelector('.checks >> text=Kitchen: add at least one photo');
+      if (await pg.locator('.drawer .slide-confirm').count()) throw new Error('could save without a photo');
+      await kitchen.locator('textarea').fill('Crack in the sink, about 5 cm');
+      const img = await pg.screenshot({ clip: { x: 0, y: 0, width: 60, height: 40 } });
+      await kitchen.locator('input[type=file]').setInputFiles({ name: 'sink.png', mimeType: 'image/png', buffer: img });
+      await kitchen.locator('.in-thumb img').waitFor();
+      await pg.locator('.in-room', { hasText: 'Appliances' }).locator('button[aria-label^="Remove"]').click();
+      await approve(pg);
+      const n = (await state(pg)).notices.filter((x) => x.inspection).pop();
+      if (!n || n.inspection.rooms.find((r) => r.name === 'Kitchen').condition !== 'Damaged' || !/^data:image\/jpeg/.test(n.inspection.rooms.find((r) => r.name === 'Kitchen').photos[0])) throw new Error('not saved: ' + JSON.stringify(n && n.inspection).slice(0, 300));
+      if (n.inspection.rooms.some((r) => r.name === 'Appliances')) throw new Error('removed room kept');
+      await pg.waitForSelector('#inspections >> text=Kitchen: Damaged');
+    });
     await step(tag, 'H27 Resend a rent receipt from Income and from a tenant\'s messages; long lists show 8 lines, then Show more', async () => {
       await go(pg, 'income'); await pg.waitForSelector('.resend-receipt');
       const before = (await state(pg)).messages.length; await pg.locator('.resend-receipt').first().click(); await pg.waitForTimeout(250);

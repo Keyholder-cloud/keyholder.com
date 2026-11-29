@@ -262,6 +262,65 @@ describe("a landlord's data", () => {
   });
 });
 
+describe('inspections', () => {
+  it('a landlord saves an inspection with a photo, sends it to both tenants (copy to the landlord); each opens their own link and disagrees until the deadline', async () => {
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200, 1)]).toString('base64');
+    expect((await call('POST', '/api/docs/files', { cookie: alex, body: { kind: 'photo', name: 'sink.png', mime: 'image/png', data: 'bm90IGFuIGltYWdl' } })).status).toBe(400);
+    const up = await call('POST', '/api/docs/files', { cookie: alex, body: { kind: 'photo', name: 'sink.png', mime: 'image/png', data: png } });
+    expect(up.status).toBe(201);
+    const photo = up.body.id as string;
+    expect((await call('GET', `/api/docs/files/${photo}`)).status).toBe(401);
+    const cur = (await call('GET', '/api/state', { cookie: alex })).body;
+    const s: AppState = cur.data;
+    const lease = s.leases.find((l) => l.tenantId === 't-patel')!;
+    const today = todayISO();
+    s.notices.push({ id: 'n-insp', formId: 'gen-insp', kind: 'Report', leaseId: lease.id, tenantId: 't-patel', createdAt: new Date().toISOString(), arrears: 0, periods: [], serveMethod: 'signed', servedOn: today, status: 'signed',
+      details: { moveType: 'Move-in' }, inspection: { moveType: 'Move-in', date: today, present: ['Alex Morgan', 'Jay Patel'], disputeBy: '2099-01-01',
+        rooms: [{ name: 'Kitchen', condition: 'Damaged', note: 'Crack in the sink', photos: [photo] }, { name: 'Bathroom', condition: 'Good' }] } });
+    expect((await call('PUT', '/api/state', { cookie: alex, body: { baseRevision: cur.revision, data: s } })).status).toBe(200);
+    const pdf = await app.inject({ method: 'GET', url: '/api/notices/n-insp/inspection.pdf', headers: { cookie: alex } });
+    expect(pdf.statusCode).toBe(200); expect(pdf.headers['content-type']).toBe('application/pdf');
+
+    const sent = await call('POST', '/api/notices/n-insp/inspection/send', { cookie: alex });
+    expect(sent.status).toBe(200);
+    expect(sent.body.to).toEqual(['jpatel@tenants.ca', 'priya.patel@tenants.ca']);
+    const rows = await db.query<{ to_email: string; cc: string | null; text_body: string; subject: string; attachment: { kind: string } }>(`select to_email, cc, text_body, subject, attachment from outbox where kind = 'inspection' order by to_email`);
+    expect(rows.length).toBe(2);
+    expect(rows.find((r) => r.to_email === 'jpatel@tenants.ca')!.cc?.toLowerCase()).toBe('alex@morgan.ca');
+    expect(rows[0].subject).toMatch(/^Move-in inspection report: /);
+    expect(rows[0].attachment.kind).toBe('inspection');
+    const token = rows[0].text_body.match(/\/t\/([A-Za-z0-9_-]+)/)![1];
+    expect(rows[1].text_body).not.toContain(token); // each person has their own link
+
+    const v = await call('GET', `/api/t/${token}`);
+    expect(v.status).toBe(200);
+    expect(v.body.kind).toBe('inspection');
+    expect(v.body.inspection.open).toBe(true);
+    expect(v.body.inspection.rooms[0]).toMatchObject({ name: 'Kitchen', condition: 'Damaged', photos: [photo] });
+    expect((await app.inject({ method: 'GET', url: `/api/t/${token}/files/${photo}` })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: `/api/t/${token}/files/00000000-0000-4000-8000-000000000000` })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: `/api/t/${token}/pdf` })).headers['content-type']).toBe('application/pdf');
+    expect((await call('GET', '/api/t/not-a-real-token-at-all-0123456789abc')).status).toBe(404);
+
+    expect((await call('POST', `/api/t/${token}/dispute`, { body: { items: [{ room: 'Garage', text: 'There is no garage here' }] } })).status).toBe(400);
+    const d = await call('POST', `/api/t/${token}/dispute`, { body: { items: [{ room: 'Kitchen', text: 'The crack was there before we moved in' }] } });
+    expect(d.status).toBe(201);
+    const after = (await call('GET', '/api/state', { cookie: alex })).body.data as AppState;
+    const n = after.notices.find((x) => x.id === 'n-insp')!;
+    expect(n.inspection!.disputes).toHaveLength(1);
+    expect(n.inspection!.disputes![0]).toMatchObject({ room: 'Kitchen', text: 'The crack was there before we moved in' });
+    expect((await latestMail('alex@morgan.ca', 'inspection-dispute')).subject).toMatch(/disagrees with the move-in inspection/);
+    expect((await call('GET', `/api/t/${token}`)).body.inspection.disputes).toHaveLength(1);
+
+    // After the deadline: no more disagreeing through the link.
+    const st = (await call('GET', '/api/state', { cookie: alex })).body;
+    st.data.notices.find((x: { id: string }) => x.id === 'n-insp').inspection.disputeBy = '2020-01-01';
+    await call('PUT', '/api/state', { cookie: alex, body: { baseRevision: st.revision, data: st.data } });
+    expect((await call('GET', `/api/t/${token}`)).body.inspection.open).toBe(false);
+    expect((await call('POST', `/api/t/${token}/dispute`, { body: { items: [{ room: 'Kitchen', text: 'Too late now' }] } })).status).toBe(409);
+  });
+});
+
 describe('automation', () => {
   it('sends late-rent reminders by itself when automatic sending is on, and a daily summary when asked', async () => {
     const cur = (await call('GET', '/api/state', { cookie: alex })).body;

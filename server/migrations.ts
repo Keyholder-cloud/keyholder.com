@@ -349,4 +349,31 @@ alter table two_step_tickets add column if not exists email_sends integer not nu
 );
 create index if not exists application_files_applicant on application_files (account_id, applicant_id);`,
   },
+  {
+    // Inspection photos and signatures (kept apart from the account's data), and the secure links tenants open to
+    // see an inspection report or sign a lease. A link is stored only as a hash of its token.
+    id: '015_docs',
+    sql: `create table if not exists doc_files (
+  id uuid primary key,
+  account_id uuid not null references accounts(id) on delete cascade,
+  kind text not null,
+  label text not null,
+  mime text not null,
+  data bytea not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists doc_files_account on doc_files (account_id);
+create table if not exists share_links (
+  token_hash text primary key,
+  account_id uuid not null references accounts(id) on delete cascade,
+  kind text not null,
+  notice_id text not null,
+  person text not null,
+  email text,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  last_opened_at timestamptz
+);
+create index if not exists share_links_notice on share_links (account_id, notice_id);`,
+  },
 ];

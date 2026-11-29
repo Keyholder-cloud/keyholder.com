@@ -1000,3 +1000,33 @@ html body .score-ring[style*="--ring"] { background: conic-gradient(from 0deg, #
 .action-search .input { width: 100%; padding-left: 42px; padding-right: 40px; min-height: 48px; border-radius: 14px; font-size: 16px; }
 .action-search .as-clear { position: absolute; right: 8px; border: 0; background: none; padding: 6px; cursor: pointer; color: inherit; }
 #action-results .more-item { min-height: 0; }
+
+/* Inspections: who is here, room by room, photos for Fair or Damaged */
+.in-h { margin: 20px 0 8px; font-size: var(--t-16, 16px); }
+.in-present { display: grid; gap: 6px; }
+.in-present .check-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.in-present .check-row input { width: 18px; height: 18px; }
+.in-rooms { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.in-room { border: 1px solid var(--rule); border-radius: 12px; padding: 10px 12px; background: var(--paper-raised); }
+.in-room.fair { border-color: var(--brass); }
+.in-room.damaged { border-color: var(--rust); }
+.in-room-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.in-room-head > strong { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.in-cond { display: inline-flex; border: 1px solid var(--rule); border-radius: 999px; overflow: hidden; }
+.in-cond button { border: 0; background: none; padding: 6px 12px; font: inherit; font-size: 14px; cursor: pointer; color: inherit; min-height: 36px; }
+.in-cond button.on { background: var(--ink); color: var(--paper-raised); }
+.in-room.fair .in-cond button.on { background: var(--brass); color: #fff; }
+.in-room.damaged .in-cond button.on { background: var(--rust); color: #fff; }
+.in-remove { padding: 4px 6px; }
+.in-detail { margin-top: 8px; display: grid; gap: 8px; }
+.in-detail textarea, .tl-rooms textarea { min-height: 64px; width: 100%; }
+.in-photos { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+.in-thumb { position: relative; width: 72px; height: 72px; border-radius: 8px; overflow: hidden; border: 1px solid var(--rule); display: inline-block; }
+.in-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.in-thumb button { position: absolute; top: 2px; right: 2px; border: 0; border-radius: 999px; background: rgba(0,0,0,.6); color: #fff; width: 22px; height: 22px; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.in-add-photo { cursor: pointer; }
+.in-new-room { margin-top: 8px; display: flex; gap: 8px; }
+.in-new-room .input { flex: 1; min-width: 0; }
+.in-report .spread { gap: 8px; flex-wrap: wrap; }
+.tenant-link .apply-card { max-width: 720px; }
+@media (max-width: 520px) { .in-cond button { padding: 6px 9px; } }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import * as sync from './data/sync';
 import { resumePlaidOAuth } from './data/plaid';
 import { ApplyPage, applySlug } from './screens/Apply';
+import { TenantLinkPage, tenantToken } from './screens/TenantLink';
 import { trackPath } from './components/BackCrumb';
 import { HashRouter, MemoryRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { embedded } from './components/ui';
@@ -34,6 +35,9 @@ export function App() {
   // The public application form (keyholder.cloud/apply/<listing>): no account, no app around it.
   const slug = applySlug();
   if (slug) return <ApplyPage slug={slug} />;
+  // A tenant's own link (keyholder.cloud/t/<token>): their inspection report or lease.
+  const token = tenantToken();
+  if (token) return <TenantLinkPage token={token} />;
   return (
     <StoreProvider>
       {embedded ? <MemoryRouter><Root /></MemoryRouter> : <HashRouter><Root /></HashRouter>}
