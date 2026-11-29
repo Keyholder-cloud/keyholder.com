@@ -10,6 +10,7 @@ import { dailyRun, refreshGic } from './jobs';
 import { sendDue } from './email';
 import { ensureAdmin, resetAdminTwoStep } from './services';
 import { codeAt, fromBase32, stepNow } from './totp';
+import { ltbValues } from '../src/lib/ltbForms';
 import { Keys } from './keys';
 import { createHash, generateKeyPairSync, sign as signData } from 'node:crypto';
 
@@ -318,6 +319,55 @@ describe('inspections', () => {
     await call('PUT', '/api/state', { cookie: alex, body: { baseRevision: st.revision, data: st.data } });
     expect((await call('GET', `/api/t/${token}`)).body.inspection.open).toBe(false);
     expect((await call('POST', `/api/t/${token}/dispute`, { body: { items: [{ room: 'Kitchen', text: 'Too late now' }] } })).status).toBe(409);
+  });
+});
+
+describe('leases signed in Keyholder', () => {
+  it('the landlord signs and sends; each tenant signs through their own link; once everyone has signed, all get the signed lease', async () => {
+    const png = (n: number) => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200 + n, 1)]).toString('base64');
+    const up = await call('POST', '/api/docs/files', { cookie: alex, body: { kind: 'signature', name: 'Signature - Alex', mime: 'image/png', data: png(0) } });
+    expect(up.status).toBe(201);
+    const cur = (await call('GET', '/api/state', { cookie: alex })).body;
+    const s: AppState = cur.data;
+    const lease = s.leases.find((l) => l.tenantId === 't-patel')!;
+    const values = ltbValues({ formId: 'on-lease', state: s, lease, details: { termType: 'monthly', mailing: '1 Main St, Ottawa, ON K1A 0A1' }, servedOn: todayISO(), today: todayISO() });
+    const at = new Date().toISOString();
+    s.notices.push({ id: 'n-lease', formId: 'on-lease', kind: '2229E', leaseId: lease.id, tenantId: 't-patel', createdAt: at, arrears: 0, periods: [], serveMethod: 'email', servedOn: todayISO(), status: 'sent',
+      official: { version: '2229E (2020/12)', values }, details: { termType: 'monthly' },
+      signing: { landlord: { name: 'Alex Morgan', how: 'draw', at, fileId: up.body.id }, tenants: [{ name: 'Jordan Patel', email: 'jpatel@tenants.ca' }, { name: 'Priya Patel', email: 'priya.patel@tenants.ca' }] } });
+    expect((await call('PUT', '/api/state', { cookie: alex, body: { baseRevision: cur.revision, data: s } })).status).toBe(200);
+    const pdf = await app.inject({ method: 'GET', url: '/api/notices/n-lease/lease.pdf', headers: { cookie: alex } });
+    expect(pdf.statusCode).toBe(200); expect(pdf.headers['content-type']).toBe('application/pdf');
+
+    const sent = await call('POST', '/api/notices/n-lease/lease/send', { cookie: alex });
+    expect(sent.status).toBe(200);
+    expect(sent.body.to).toEqual(['jpatel@tenants.ca', 'priya.patel@tenants.ca']);
+    const mails = await db.query<{ to_email: string; cc: string | null; text_body: string; subject: string }>(`select to_email, cc, text_body, subject from outbox where kind = 'lease-sign' order by to_email`);
+    expect(mails.length).toBe(2);
+    expect(mails[0].subject).toMatch(/^Your lease to sign: /);
+    expect(mails.find((m) => m.to_email === 'jpatel@tenants.ca')!.cc?.toLowerCase()).toBe('alex@morgan.ca');
+    const tok = (to: string) => mails.find((m) => m.to_email === to)!.text_body.match(/\/t\/([A-Za-z0-9_-]+)/)![1];
+    const jay = tok('jpatel@tenants.ca'), priya = tok('priya.patel@tenants.ca');
+
+    const v = await call('GET', `/api/t/${jay}`);
+    expect(v.body.kind).toBe('lease');
+    expect(v.body.lease).toMatchObject({ code: '2229E', landlordSigned: true, complete: false, me: 0, mine: { signed: false } });
+    expect((await app.inject({ method: 'GET', url: `/api/t/${jay}/pdf` })).headers['content-type']).toBe('application/pdf');
+    expect((await call('POST', `/api/t/${jay}/sign`, { body: { how: 'type', mime: 'image/png', data: png(1), agree: false } })).status).toBe(400);
+    const a = await call('POST', `/api/t/${jay}/sign`, { body: { how: 'type', mime: 'image/png', data: png(1), agree: true } });
+    expect(a.status).toBe(201); expect(a.body.complete).toBe(false);
+    expect((await call('POST', `/api/t/${jay}/sign`, { body: { how: 'type', mime: 'image/png', data: png(2), agree: true } })).status).toBe(409);
+    expect((await latestMail('alex@morgan.ca', 'lease-signed-one')).subject).toBe('Jordan Patel signed the lease');
+
+    const b = await call('POST', `/api/t/${priya}/sign`, { body: { how: 'draw', mime: 'image/png', data: png(3), agree: true } });
+    expect(b.body.complete).toBe(true);
+    const n = ((await call('GET', '/api/state', { cookie: alex })).body.data as AppState).notices.find((x) => x.id === 'n-lease')!;
+    expect(n.status).toBe('signed');
+    expect(n.tenantSignedOn).toBe(todayISO());
+    expect(n.signing!.tenants.every((t) => t.signed?.fileId)).toBe(true);
+    const done = await db.query<{ to_email: string }>(`select to_email from outbox where kind = 'lease-signed' order by to_email`);
+    expect(done.map((x) => x.to_email.toLowerCase()).sort()).toEqual(['alex@morgan.ca', 'jpatel@tenants.ca', 'priya.patel@tenants.ca']);
+    expect((await call('GET', `/api/t/${priya}`)).body.lease.complete).toBe(true);
   });
 });
 

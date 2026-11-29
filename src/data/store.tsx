@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
-  AppState, Applicant, Inspection, BankConnection, BankName, BankTxn, ExpenseCategory, Income, Listing, Notice, TodoPref, Comparable, Expense, Lease, Mortgage, MortgageChange, Payment, Profile, Property, Tenant, Tone, Unit, Valuation,
+  AppState, Applicant, Inspection, Signature, BankConnection, BankName, BankTxn, ExpenseCategory, Income, Listing, Notice, TodoPref, Comparable, Expense, Lease, Mortgage, MortgageChange, Payment, Profile, Property, Tenant, Tone, Unit, Valuation,
 } from './types';
 import { emptyState, seedState, STATE_VERSION, defaultProfile } from './seed';
 import { addDays, dueDate, fmtDate, periodOf, todayISO } from '../lib/dates';
@@ -796,8 +796,26 @@ function makeActions(mut: Mut, toast: (s: string) => void, get: () => AppState) 
       const status: Notice['status'] = f?.kind === 'application' ? 'filed' : f?.kind === 'notice' ? 'served' : f?.kind === 'agreement' && n.official ? 'sent' : 'signed';
       const id = uid('n');
       mut((d) => { d.notices.push({ ...n, id, createdAt: new Date().toISOString(), status }); audit(d, `${n.kind} ${status}`, `${f?.title ?? ''}${n.terminationDate ? ` · ${n.terminationDate}` : ''}${n.official ? ` · official form ${n.official.version}` : ''}`); });
-      toast(status === 'filed' ? `${n.kind} prepared with the ledger, notice and proof of service.` : status === 'served' ? `${n.kind} approved and recorded with proof of service.` : status === 'sent' ? `${n.kind} saved. Once you and the tenant have signed page 7, mark it signed.` : `${n.kind} details recorded with the lease. Nothing was sent to the tenant; print it or send it yourself to sign.`);
+      toast(status === 'filed' ? `${n.kind} prepared with the ledger, notice and proof of service.` : status === 'served' ? `${n.kind} approved and recorded with proof of service.` : status === 'sent' ? (n.signing ? `${n.kind} signed by you.` : `${n.kind} saved. Once you and the tenant have signed it, mark it signed.`) : `${n.kind} details recorded with the lease. Nothing was sent to the tenant; print it or send it yourself to sign.`);
       return id;
+    },
+    /** The links to sign went to the tenants. */
+    markLeaseSent(id: string, to: string[]) {
+      mut((d) => { const n = d.notices.find((x) => x.id === id); if (n?.signing) { n.signing.sentAt = new Date().toISOString(); n.emailedAt = n.signing.sentAt; audit(d, `${n.kind} sent to sign`, to.join(', ')); } });
+    },
+    /** A tenant signed on the landlord's device. True once everyone has signed (the lease is then signed). */
+    signLeaseInPerson(id: string, index: number, sig: Signature): boolean {
+      let done = false;
+      mut((d) => {
+        const n = d.notices.find((x) => x.id === id); const t = n?.signing?.tenants[index];
+        if (!n || !t || t.signed) return;
+        t.signed = sig;
+        done = !!n.signing!.landlord && n.signing!.tenants.every((x) => x.signed);
+        if (done) { n.status = 'signed'; n.tenantSignedOn = sig.at.slice(0, 10); n.signing!.completedAt = sig.at; }
+        audit(d, `${t.name} signed the lease`, done ? 'Everyone has signed' : 'In person');
+      });
+      toast(done ? 'Everyone has signed the lease.' : 'Signed.');
+      return done;
     },
     /** A move-in or move-out inspection report, kept with the lease (`details.moveType` keeps the journey's check). */
     saveInspection(n: { formId: string; kind: string; leaseId: string; tenantId: string; inspection: Inspection }): string {

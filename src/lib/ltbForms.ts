@@ -30,8 +30,33 @@ export const OFFICIAL: Record<string, OfficialForm> = {
   'on-n11': { file: 'N11.pdf', version: 'N11 (v. 01/04/2022)', tenantPages: 'You and the tenant both sign page 2. Each keeps a copy.' },
   // Ontario's Residential Tenancy Agreement (Standard Form of Lease), from the Central Forms Repository.
   'on-lease': { file: '2229E.pdf', version: '2229E (2020/12)', tenantPages: 'All 14 pages. You and each tenant sign page 7; each keeps a signed copy.', fontSize: 9 },
+  // British Columbia's Residential Tenancy Agreement, from the Residential Tenancy Branch (gov.bc.ca/landlordtenant).
+  'bc-1': { file: 'RTB-1.pdf', version: 'RTB-1 (2023/06)', tenantPages: 'All 6 pages. You and each tenant sign page 6; each keeps a signed copy.', fontSize: 9 },
 };
 export const hasOfficialForm = (formId: string) => formId in OFFICIAL;
+
+/** The lease Keyholder prepares for a province: its own standard form where Keyholder has it, else Keyholder's lease.
+ *  Quebec's lease is the TAL's mandatory form, which Keyholder cannot fill (its details are recorded instead). */
+export const leaseFormFor = (prov: string) => (prov === 'ON' ? 'on-lease' : prov === 'BC' ? 'bc-1' : prov === 'QC' ? 'qc-lease' : 'gen-lease');
+/** A lease Keyholder makes as a PDF (to preview, sign and send). */
+export const hasLeasePdf = (formId: string) => formId === 'on-lease' || formId === 'bc-1' || formId === 'gen-lease';
+export const KEYHOLDER_LEASE_VERSION = 'Keyholder lease (2026)';
+
+/** Where each person signs on a province's lease (the form's own field names), and how its dates are written. */
+export interface SignBoxes { page: number; landlord: { sig: string; date: string; name?: string }[]; tenants: { sig: string; date: string; name?: string }[]; date: (iso: ISODate) => string }
+const ON17 = 'form1[0].page1[0].body[0].section17[0].';
+export const SIGN_BOXES: Record<string, SignBoxes> = {
+  'on-lease': {
+    page: 6, date: (d) => d.replace(/-/g, '/'),
+    landlord: [1, 2, 3, 4].map((k) => ({ sig: `${ON17}landlords[0].signature${k}[0].signature[0]`, date: `${ON17}landlords[0].signature${k}[0].date[0]` })),
+    tenants: [1, 2, 3, 4, 5, 6, 7, 8].map((k) => ({ sig: `${ON17}tenants[0].signature${k}[0].signature[0]`, date: `${ON17}tenants[0].signature${k}[0].date[0]` })),
+  },
+  'bc-1': {
+    page: 5, date: (d) => ltbDate(d),
+    landlord: [{ sig: 'Signature landlord', date: 'Date' }, { sig: 'first and middle names_6', date: 'Date_2' }],
+    tenants: [{ sig: 'first and middle names_7', date: 'Date_3' }, { sig: 'first and middle names_8', date: 'undefined_9' }],
+  },
+};
 
 // ---------- Formats the forms ask for ----------
 /** dd/mm/yyyy */
@@ -292,6 +317,71 @@ export function ltbValues(i: LtbInput): Record<string, PdfValue> {
     out[`${P}section17[0].landlords[0].signature1[0].name[0]`] = landlord;
     out[`${P}section17[0].landlords[0].signature1[0].date[0]`] = ymd(i.servedOn);
     people.slice(0, 8).forEach((p, k) => { out[`${P}section17[0].tenants[0].signature${k + 1}[0].name[0]`] = p.name; });
+  }
+
+  if (i.formId === 'bc-1') {
+    const people = tenant ? tenantPeople(tenant) : [];
+    const yes = (k: string) => { out[k] = true; };
+    const dmy = (x?: ISODate) => (x ? { d: String(Number(x.slice(8, 10))), m: new Date(`${x}T12:00:00`).toLocaleDateString('en-CA', { month: 'short' }), y: x.slice(0, 4) } : { d: '', m: '', y: '' });
+    const ln = splitName(landlord);
+    out['last name'] = ln.last || ln.first; out['first and middle names'] = ln.last ? ln.first : '';
+    people.slice(0, 2).forEach((p, k) => { const n = splitName(p.name); out[k ? 'last name_4' : 'last name_3'] = n.last || n.first; out[k ? 'first and middle names_4' : 'first and middle names_3'] = n.last ? n.first : ''; });
+    people.slice(0, 2).forEach((p, k) => { if (p.email) out[k ? 'TT email 2' : 'TT email 1'] = p.email; });
+    out['unit #'] = unitLabel; out['street number and street name1'] = `${addr.number} ${addr.name}`.trim(); out['City1'] = prop?.city ?? ''; out['Province1'] = 'BC'; out['Postalcode1'] = prop?.postalCode ?? '';
+    // The landlord's address for service: from the address for notices ("123 Main St, Victoria, BC V8W 1A1").
+    const m = mailing.split(',').map((x) => x.trim()).filter(Boolean); const ma = splitAddress(m[0] ?? ''); const post = /([A-Z]\d[A-Z])\s?(\d[A-Z]\d)/i.exec(mailing);
+    yes('landlord');
+    out['unitsite'] = ma.unit; out['street number and street name_2'] = `${ma.number} ${ma.name}`.trim(); out['city2'] = m[1] ?? ''; out['province2'] = m.length ? 'BC' : ''; out['postal code2'] = post ? `${post[1]} ${post[2]}`.toUpperCase() : '';
+    const ownerEmail = state.profile.email || state.profile.account?.email || '';
+    if (ownerEmail) out['LL email 1'] = ownerEmail;
+    const st = dmy(lease.start); out['This tenancy created by this agreement starts on'] = st.d; out['month1'] = st.m; out['year1'] = st.y;
+    if (d.termType === 'fixed') {
+      yes('C and is for a fixed term ending on'); const e = dmy(d.termEnd); out['This tenancy created by this agreement ends on'] = e.d; out['month2'] = e.m; out['year2'] = e.y;
+      yes('D At the end of this time the tenancy will continue on a monthtomonth basis or another fixed length of');
+    } else yes('A and continues on a monthtomonth basis until ended in accordance with the Act');
+    out['The tenant will pay the rent of'] = ltbMoney(lease.rent); yes('month to the landlord on');
+    const dd = lease.dueDay;
+    out['the first day of the rental period which falls on the due date eg 1st 2nd 3rd  31st'] = `${dd}${dd % 10 === 1 && dd !== 11 ? 'st' : dd % 10 === 2 && dd !== 12 ? 'nd' : dd % 10 === 3 && dd !== 13 ? 'rd' : 'th'}`;
+    yes('month subject to rent increases given in accordance with the RTA');
+    // What the rent includes: utilities the landlord pays, and services that are included.
+    for (const [k, f] of [['water', 'water'], ['electricity', 'Electricity'], ['heat', 'Heat']] as const) if ((d[k] ?? 'landlord') === 'landlord') yes(f);
+    for (const [k, f] of [['gas', 'natural gas'], ['laundry', 'Laundry'], ['storage', 'Storage']] as const) if ((d[k] ?? 'no') !== 'no') yes(f);
+    if (d.parkingDesc?.trim()) { yes('Parking'); out['Parking for'] = '1'; }
+    if (d.utilNote?.trim()) { yes('Additional information 1'); out['Additional information'] = d.utilNote.trim(); }
+    if (lease.lmrDeposit > 0) { out['4 SECURITY DEPOSIT AND PET DAMAGE DEPOSIT'] = ltbMoney(lease.lmrDeposit); const dep = dmy(lease.start); out['The tenant is required to pay a security deposit of'] = dep.d; out['month3'] = dep.m; out['year3'] = dep.y; }
+    const pet = Math.round(Number(d.petDeposit || 0) * 100);
+    if (pet > 0) { out['undefined_8'] = ltbMoney(pet); const dep = dmy(lease.start); out['The tenant is required to pay a pet damage deposit of'] = dep.d; out['month4'] = dep.m; out['year4'] = dep.y; } else yes('not applicable');
+    yes('is not');
+    out['last name_5'] = ln.last || ln.first; out['Landlords first and middle name'] = ln.last ? ln.first : '';
+    people.slice(0, 2).forEach((p, k) => { const n = splitName(p.name); out[k ? 'last name_8' : 'last name_7'] = n.last || n.first; out[k ? 'last name first and middle names Signature DateRow1_2' : 'last name first and middle names Signature Date TENANTSRow1'] = n.last ? n.first : ''; });
+  }
+
+  if (i.formId === 'gen-lease') {
+    const people = tenant ? tenantPeople(tenant) : [];
+    const ownerEmail = state.profile.email || state.profile.account?.email || '';
+    const money = (c: number) => `$${ltbMoney(c)}`;
+    const who = (k: string) => (d[k] ?? (['electricity', 'heat', 'water'].includes(k) ? 'landlord' : 'no'));
+    const label: Record<string, string> = { electricity: 'Electricity', heat: 'Heat', water: 'Water', gas: 'Gas', ac: 'Air conditioning', storage: 'Storage', laundry: 'Laundry', guestParking: 'Guest parking' };
+    const included = Object.keys(label).filter((k) => (['electricity', 'heat', 'water'].includes(k) ? who(k) === 'landlord' : who(k) !== 'no')).map((k) => label[k]);
+    const tenantPays = ['electricity', 'heat', 'water'].filter((k) => who(k) === 'tenant').map((k) => label[k]);
+    const pro = firstMonthProrated(lease);
+    const prov = province(prop?.province ?? 'ON');
+    const where = `${unitLabel ? `Unit ${unitLabel}, ` : ''}${addr.number} ${addr.name}, ${prop?.city ?? ''}, ${prop?.province ?? ''} ${prop?.postalCode ?? ''}`.replace(/\s+/g, ' ').trim();
+    const paid: Record<string, string> = { etransfer: `Interac e-Transfer${ownerEmail ? ` to ${ownerEmail}` : ''}`, cheque: 'Cheque', cash: 'Cash', pad: 'Pre-authorized debit', other: 'As agreed' };
+    Object.assign(out, {
+      landlord, landlordAddress: mailing, landlordContact: [phone, ownerEmail].filter(Boolean).join(' · '),
+      tenants: people.map((p) => p.name).join('\n'), rental: where, province: prov.name, law: `${prov.name}'s residential tenancy law`,
+      start: lease.start, termType: d.termType === 'fixed' ? 'fixed' : 'monthly', termEnd: d.termType === 'fixed' ? d.termEnd ?? '' : '',
+      rent: money(lease.rent), dueDay: String(lease.dueDay), paymentMethod: paid[lease.paymentMethod] ?? 'As agreed',
+      firstMonth: pro ? `${money(pro.charge)} for ${pro.days} days (the rest of the first month)` : '',
+      depositLabel: 'Security deposit', deposit: lease.lmrDeposit > 0 ? money(lease.lmrDeposit) : '',
+      keyDeposit: Number(d.keyDeposit || 0) > 0 ? money(Math.round(Number(d.keyDeposit) * 100)) : '',
+      parking: d.parkingDesc?.trim() ? `${d.parkingDesc.trim()}${Number(d.parkingRent || 0) > 0 ? `, ${money(Math.round(Number(d.parkingRent) * 100))} a month` : ''}` : '',
+      included: [...included, d.utilNote?.trim()].filter(Boolean).join(', '), tenantPays: tenantPays.join(', '),
+      smoking: d.smoking === 'rules' && d.smokingRules?.trim() ? d.smokingRules.trim() : 'No special rules (the law applies)',
+      insurance: d.insurance === 'none' ? 'Not required' : 'The tenant must have tenant insurance',
+      emailNotices: d.emailNotices === 'yes' ? 'Agreed: notices may be given by email' : 'Not agreed', extra: d.extra?.trim() ?? '',
+    });
   }
 
   if (i.formId === 'on-n11') {

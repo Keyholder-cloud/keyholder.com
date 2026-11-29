@@ -69,6 +69,18 @@ const stubPlaidLink = () => { window.Plaid = { create: (o) => ({ open: () => set
 const go = async (pg, r) => { await pg.goto(BASE + '#/' + r); await pg.waitForTimeout(300); };
 const approve = async (pg) => { await pg.locator('.slide-confirm .knob').focus(); await pg.keyboard.press('Enter'); await pg.waitForTimeout(350); };
 const api = async (pg, path) => pg.evaluate(async (p) => { const r = await fetch(p, { credentials: 'same-origin' }); return { status: r.status, body: await r.json().catch(() => null) }; }, path);
+/** The lease, step by step: Next through each step (adding the address for notices if asked), then sign (typed) and slide. */
+async function signLease(pg, slide = true) {
+  for (let i = 0; i < 5; i++) {
+    await pg.waitForSelector('#lease-next');
+    const mail = pg.locator('#fw-mail');
+    if ((await mail.count()) && !(await mail.inputValue())) await mail.fill('12 King St E, Belleville, ON K8N 1A1');
+    await pg.waitForFunction(() => !document.querySelector('#lease-next')?.hasAttribute('disabled'), null, { timeout: 15000 });
+    await pg.click('#lease-next'); await pg.waitForTimeout(80);
+  }
+  await pg.waitForSelector('.drawer .slide-confirm', { timeout: 15000 });
+  if (slide) await pg.locator('.slide-confirm .knob').focus().then(() => pg.keyboard.press('Enter')).then(() => pg.waitForTimeout(400));
+}
 const outbox = async (to) => (await (await fetch(`${BASE}api/dev/outbox?to=${encodeURIComponent(to)}`)).json());
 async function until(fn, ms = 6000, what = 'condition') { const end = Date.now() + ms; let last; while (Date.now() < end) { try { last = await fn(); if (last) return last; } catch { /* retry */ } await wait(200); } throw new Error(`timed out waiting for ${what}`); }
 
@@ -217,11 +229,8 @@ function watch(pg, errors, label) {
         const st = (await api(pg, '/api/state')).body.data;
         const row = () => pg.locator('.rent-row', { hasText: 'Rita' });
         await go(pg, 'today'); await row().locator('text=Prepare lease').click(); await pg.waitForTimeout(200);
-        // The lease (Ontario's Standard Form of Lease) needs the landlord's address for notices.
-        if (await pg.locator('#fw-mail').count() && !(await pg.inputValue('#fw-mail'))) await pg.fill('#fw-mail', '12 King St E, Belleville, ON K8N 1A1');
-        // The lease is previewed before it can be sent.
-        if (await pg.locator('#fw-open-form').count()) { const [t2] = await Promise.all([pg.waitForEvent('popup'), pg.click('#fw-open-form')]); await t2.close().catch(() => {}); await pg.waitForTimeout(300); }
-        await approve(pg);
+        // The lease, step by step: read in the app, signed by the landlord, sent to the tenant to sign.
+        await signLease(pg);
         await row().locator('.row-act button.btn', { hasText: /^Inspect property$/ }).click(); await pg.waitForTimeout(200); await approve(pg);
         await go(pg, 'rent/tenant/' + st.tenants[0].id); await pg.click('.page-head >> text=Confirm rent'); await pg.locator('.drawer-foot >> text=Mark paid').click(); await pg.waitForTimeout(300);
         await go(pg, 'today'); await pg.locator('.rent-row', { hasText: 'Rita' }).locator('text=Send receipt').click();
@@ -768,39 +777,49 @@ function watch(pg, errors, label) {
         const ccs = (await outbox('')).filter((m) => m.kind === 'visit' && m.to_email.includes(`.${tag}@`) && m.cc).length;
         if (ccs !== 1) throw new Error('landlord copied ' + ccs + ' times');
       });
-      await step(tag, 'E37 Lease: Ontario\'s Standard Form of Lease (2229E) filled in, fixed term or month-to-month, previewed, emailed to every tenant with the landlord copied, marked signed, and a copy emailed to the landlord', async () => {
+      await step(tag, 'E37 Lease, step by step: the official form read in the app, a test copy to the landlord only; the landlord signs; the tenant signs through their own link; everyone gets the signed lease; Leases shows it signed', async () => {
         const d = (await api(pg, '/api/state')).body.data;
         const lease = d.leases.find((l) => d.tenants.find((t) => t.id === l.tenantId)?.names[0] === 'Rita Gomez');
         await go(pg, `rent/tenant/${lease.tenantId}`); await pg.click('#td-menu'); await pg.locator('[role=menuitem]:has-text("Forms and notices")').click();
         await pg.locator('.choice:has-text("New lease")').click(); await pg.locator('.choice:has-text("2229E")').first().click().catch(() => {});
         await pg.waitForSelector('#lease-details');
         await pg.locator('#lease-details .seg >> text=Fixed term').click(); await pg.fill('#fw-term-end', '2027-11-30');
+        for (let k = 0; k < 3; k++) { await pg.click('#lease-next'); await pg.waitForTimeout(80); }
         if (!(await pg.inputValue('#fw-mail'))) await pg.fill('#fw-mail', '12 King St E, Belleville, ON K8N 1A1');
-        // Preview: the official form, filled in, as a PDF
-        const [tab, res] = await Promise.all([pg.waitForEvent('popup'), pg.waitForResponse((r) => r.url().endsWith('/api/forms/on-lease/pdf')), pg.click('#fw-open-form')]);
+        // Read it: the official form, filled in, shown inside the app
+        const [res] = await Promise.all([pg.waitForResponse((r) => r.url().endsWith('/api/forms/on-lease/pdf')), pg.click('#lease-next')]);
         if (res.status() !== 200 || res.headers()['content-type'] !== 'application/pdf') throw new Error('preview ' + res.status());
-        await tab.close().catch(() => {});
+        await pg.waitForSelector('#lease-preview iframe.pdf-frame');
         // A test copy goes to the landlord only: nothing saved, nothing to the tenant.
         const ritaBefore = (await outbox(`rita.${tag}@tenant-e2e.ca`)).length; const notesBefore = (await api(pg, '/api/state')).body.data.notices.length;
         const testSince = new Date(Date.now() - 2000).toISOString();
         await pg.click('#fw-test-email');
         await until(async () => (await outbox('')).find((x) => x.kind === 'notice-test' && x.attached_form === 'on-lease' && new Date(x.created_at).toISOString() > testSince), 8000, 'the test copy');
         if ((await outbox(`rita.${tag}@tenant-e2e.ca`)).length !== ritaBefore || (await api(pg, '/api/state')).body.data.notices.length !== notesBefore) throw new Error('the test copy reached the tenant or saved a lease');
-        await pg.waitForSelector('#fw-lease-send >> text=with a copy to you');
-        await pg.waitForTimeout(200); if (!(await pg.locator('.slide-confirm').count())) throw new Error('checks failed: ' + (await pg.locator('.checks li.bad').allTextContents()).join(' | '));
+        await pg.click('#lease-next');
+        // Sign and send: typed signature, online signing for the tenant
+        await pg.waitForSelector('#fw-lease-send >> text=secure link'); await pg.waitForSelector('.drawer .slide-confirm', { timeout: 15000 });
         await approve(pg);
-        const n = await until(async () => (await api(pg, '/api/state')).body.data.notices.find((x) => x.formId === 'on-lease' && x.official && x.emailedAt && x.details?.termEnd === '2027-11-30' && x.details?.termType === 'fixed'), 15000, 'the lease saved and emailed');
-        if (n.status !== 'sent' || n.details.termType !== 'fixed' || n.official.version !== '2229E (2020/12)') throw new Error(JSON.stringify({ s: n.status, t: n.details.termType }));
+        const n = await until(async () => (await api(pg, '/api/state')).body.data.notices.find((x) => x.formId === 'on-lease' && x.signing?.landlord && x.signing?.sentAt && x.details?.termEnd === '2027-11-30'), 15000, 'the lease signed and sent');
+        if (n.status !== 'sent' || n.official.version !== '2229E (2020/12)') throw new Error(JSON.stringify({ s: n.status }));
         const P = 'form1[0].page1[0].body[0].';
         if (n.official.values[`${P}section4[0].question2[0].choice1[0]`] !== true || n.official.values[`${P}section4[0].question2[0].date[0]`] !== '2027/11/30') throw new Error('term not on the form');
-        const m = (await outbox(`rita.${tag}@tenant-e2e.ca`)).find((x) => x.kind === 'notice' && x.attached_form === 'on-lease' && x.cc);
-        if (!m || !m.cc || !/^Your lease to sign/.test(m.subject) || !/^2229E - Rita Gomez/.test(m.attached_file)) throw new Error('email ' + JSON.stringify(m));
-        // Marked signed once the tenant signs; a copy to the landlord on request
-        await go(pg, 'paperwork/notices'); await pg.locator(`#lease-signed-${n.id}`).click();
-        const since = new Date(Date.now() - 2000).toISOString();
-        await until(async () => (await api(pg, '/api/state')).body.data.notices.find((x) => x.id === n.id && x.status === 'signed' && x.tenantSignedOn), 8000, 'marked signed');
-        await pg.locator('.row:has-text("2229E") .official-copy').first().click();
-        await until(async () => (await outbox('')).find((x) => x.kind === 'notice-copy' && x.attached_form === 'on-lease' && new Date(x.created_at).toISOString() > since), 8000, 'the landlord copy');
+        const m = await until(async () => (await outbox(`rita.${tag}@tenant-e2e.ca`)).find((x) => x.kind === 'lease-sign'), 8000, 'the signing email');
+        if (!m.cc || !/^Your lease to sign/.test(m.subject) || !/^2229E - Rita Gomez/.test(m.attached_file)) throw new Error('email ' + JSON.stringify({ cc: m.cc, s: m.subject, f: m.attached_file }));
+        // The tenant opens their own link, reads the lease and signs it
+        const token = m.text_body.match(/\/t\/([A-Za-z0-9_-]+)/)[1];
+        const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const p = await ctx.newPage(); watch(p, errors, 'lease link');
+        await p.goto(`${BASE}t/${token}`); await p.waitForSelector('#tl-lease'); await p.waitForSelector('#tl-lease-pdf iframe.pdf-frame', { timeout: 15000 });
+        await p.check('#tl-agree'); await p.waitForFunction(() => !document.querySelector('#tl-sign-btn')?.hasAttribute('disabled'), null, { timeout: 15000 });
+        await p.click('#tl-sign-btn'); await p.waitForSelector('#tl-lease-done', { timeout: 15000 });
+        if ((await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1))) throw new Error('the signing page scrolls sideways');
+        await ctx.close();
+        await until(async () => (await api(pg, '/api/state')).body.data.notices.find((x) => x.id === n.id && x.status === 'signed' && x.tenantSignedOn), 15000, 'signed by everyone');
+        await until(async () => (await outbox(`rita.${tag}@tenant-e2e.ca`)).find((x) => x.kind === 'lease-signed'), 8000, 'the signed lease to the tenant');
+        await until(async () => (await outbox('')).find((x) => x.kind === 'lease-signed' && /Signed by everyone/.test(x.subject)), 8000, 'the signed lease to the landlord');
+        // Leases: the unit's lease, signed, read in the app
+        await pg.reload(); await go(pg, 'paperwork/leases'); await pg.locator(`#view-lease-${lease.id}`).click();
+        await pg.waitForSelector('#lease-status >> text=Signed'); await pg.waitForSelector('#lease-pdf iframe.pdf-frame', { timeout: 15000 });
       });
       await step(tag, 'E38 Inspection: saved with a photo, the report emailed to the tenant (landlord copied); the tenant opens their own link, sees the photo and disagrees; the landlord sees it', async () => {
         const d = (await api(pg, '/api/state')).body.data;

@@ -2,6 +2,7 @@ import { BackToMore, PageSub } from '../components/Guide';
 import { OfficialPdfButton } from '../components/OfficialForm';
 import { useState } from 'react';
 import { useDo } from '../lib/actions';
+import { LeaseView, leaseDocOf, leaseStatus } from '../components/Lease';
 import { Link, Navigate, NavLink, useLocation, useParams } from 'react-router-dom';
 import { VisitNotices } from '../components/VisitNotice';
 import { MoreActions } from '../components/MoreActions';
@@ -196,11 +197,12 @@ function nextIncrease(start: string, prov: string, today: string) {
 function Leases() {
   const { state, today } = useStore();
   const [inc, setInc] = useState<Lease | null>(null);
+  const [view, setView] = useState<Lease | null>(null);
   if (!state.leases.length) return <div className="sheet"><Empty title="No leases yet." art={<SceneWelcome />}>Add a tenant to start a lease record.</Empty></div>;
   return (
     <>
     <div className="sheet tight table-scroll"><table className="ledger stack leases-table">
-      <thead><tr><th>Tenant</th><th>Unit</th><th>Ends</th><th className="num">Rent</th><th className="num" title="Last month's rent deposit">Deposit</th><th title="Notices by email">Email</th><th>Next increase</th><th /></tr></thead>
+      <thead><tr><th>Tenant</th><th>Unit</th><th>Lease</th><th>Ends</th><th className="num">Rent</th><th className="num" title="Last month's rent deposit">Deposit</th><th>Next increase</th><th /></tr></thead>
       <tbody>{state.leases.map((l) => {
         const t = state.tenants.find((x) => x.id === l.tenantId); const u = state.units.find((x) => x.id === l.unitId); const p = state.properties.find((x) => x.id === u?.propertyId);
         const n = l.end ? null : nextIncrease(l.start, p?.province ?? 'ON', today);
@@ -208,17 +210,18 @@ function Leases() {
           <tr key={l.id}>
             <td className="st-title" data-label="Tenant"><Link to={`/rent/tenant/${t?.id}`}>{t?.names.join(' & ')}</Link></td>
             <td data-label="Unit">{p?.nickname.split(' ')[0]} · {u?.label}</td>
+            <td data-label="Lease">{(() => { const st = leaseStatus(leaseDocOf(state, l.id)); return <span className={`status ${st.tone}`}>{st.label}</span>; })()}</td>
             <td className="date" data-label="Ends">{l.end ? fmtDate(l.end) : 'Monthly'}</td>
             <td className="num" data-label="Rent">{fmt(l.rent)}</td>
             <td className="num" data-label="Deposit">{l.lmrDeposit ? fmt(l.lmrDeposit) : '—'}</td>
-            <td data-label="Email">{l.emailNoticeConsent ? <Icon name="check" size={16} /> : <span className="soft">Paper</span>}</td>
             <td className="date" data-label="Next increase" title={n ? `Give notice by ${fmtDate(n.noticeBy)}` : undefined}>{n ? <span className="inc-next">{fmtDate(n.date)} <span className="inc-up"><span aria-hidden>↑</span>{n.pct ? `${n.pct}%` : ''}</span></span> : '—'}</td>
-            <td className="st-actions">{n && <button className="btn small" onClick={() => setInc(l)}>Raise rent</button>}</td>
+            <td className="st-actions"><span className="btn-row"><button className="btn small" id={`view-lease-${l.id}`} onClick={() => setView(l)}><Icon name="paper" size={14} />View lease</button>{n && <button className="btn small" onClick={() => setInc(l)}>Raise rent</button>}</span></td>
           </tr>
         );
       })}</tbody>
     </table></div>
     {inc && <SituationPicker lease={inc} only="rent-increase" onClose={() => setInc(null)} />}
+    {view && <LeaseView lease={view} onClose={() => setView(null)} />}
     </>
   );
 }

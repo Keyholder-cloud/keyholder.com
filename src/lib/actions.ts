@@ -58,7 +58,7 @@ export function allActions(state: AppState, today: string): Action[] {
     if (!live) continue;
     a.push(
       { label: `Confirm rent · ${who}`, to: go('pay'), icon: 'check', words: 'log rent paid mark payment' },
-      { label: `Lease · ${who}`, sub: 'Prepare or view', to: go('lease'), icon: 'paper', words: 'prepare lease view sign' },
+      { label: `Lease · ${who}`, sub: 'Prepare, view, sign or download', to: go('lease'), icon: 'paper', words: 'prepare lease view sign signature download pdf' },
       { label: `Raise rent · ${who}`, to: go('raise'), icon: 'trend', words: 'increase n1 rent' },
       { label: `Inspection · ${who}`, sub: 'Move-in or move-out', to: go('inspect'), icon: 'check', words: 'inspect property move in move out condition report photos' },
       { label: `Notify of a visit · ${who}`, to: `/paperwork/notices?visit=${lease.unitId}`, icon: 'calendar', words: 'inspection maintenance' },

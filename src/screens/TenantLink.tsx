@@ -4,6 +4,7 @@ import { photoSrc } from '../data/docs';
 import { fmtDate } from '../lib/dates';
 import { Brand } from '../components/Brand';
 import { Icon } from '../components/Icon';
+import { LeaseSignPage, type LeaseView } from './LeaseSign';
 
 // What a tenant opens from their email (keyholder.cloud/t/<token>): their inspection report, to say what they
 // disagree with until the date shown, or their lease, to read and sign. No account; the link is theirs alone.
@@ -12,7 +13,8 @@ export const tenantToken = () => (typeof window !== 'undefined' && /^\/t\/[A-Za-
 
 type Room = { name: string; condition: string; note: string; photos: string[] };
 type View = { kind: 'inspection' | 'lease'; person: string; landlord: string; place: string;
-  inspection?: { moveType: string; date: string; present: string[]; disputeBy: string; open: boolean; rooms: Room[]; disputes: { room: string; text: string; at: string }[] } };
+  inspection?: { moveType: string; date: string; present: string[]; disputeBy: string; open: boolean; rooms: Room[]; disputes: { room: string; text: string; at: string }[] };
+  lease?: LeaseView };
 
 export function TenantLinkPage({ token }: { token: string }) {
   const [v, setV] = useState<View | null>(null);
@@ -26,7 +28,7 @@ export function TenantLinkPage({ token }: { token: string }) {
   return (
     <div className="acct-page apply-page tenant-link">
       {top}
-      {v.inspection ? <InspectionView token={token} v={v} reload={load} /> : null}
+      {v.inspection ? <InspectionView token={token} v={v} reload={load} /> : v.lease ? <LeaseSignPage token={token} person={v.person} landlord={v.landlord} place={v.place} lease={v.lease} reload={load} /> : null}
     </div>
   );
 }
