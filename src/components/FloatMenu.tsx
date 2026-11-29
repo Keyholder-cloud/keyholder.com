@@ -14,7 +14,9 @@ export function FloatMenu({ items, label = 'More options', trigger, triggerClass
     const r = btn.current.getBoundingClientRect();
     if (r.bottom < 0 || r.top > window.innerHeight) return null;
     const right = Math.max(8, window.innerWidth - r.right);
-    return window.innerHeight - r.bottom < 140 ? { bottom: window.innerHeight - r.top + 4, right } : { top: r.bottom + 4, right };
+    // Open upward when the menu (about 40px an item) would not fit below, above a phone's bottom bar.
+    const need = items.length * 40 + 24 + (window.innerWidth < 900 ? 84 : 12);
+    return window.innerHeight - r.bottom < need && r.top > need - 60 ? { bottom: window.innerHeight - r.top + 4, right } : { top: r.bottom + 4, right };
   };
   const toggle = () => setPos((p) => (p ? null : place()));
   const open = !!pos;
