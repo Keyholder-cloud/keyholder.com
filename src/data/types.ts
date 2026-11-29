@@ -494,6 +494,51 @@ export interface Notice {
   emailedAt?: string;
   /** A lease: the day the tenant signed it and gave it back (status 'signed'); until then it is 'sent'. */
   tenantSignedOn?: ISODate;
+  /** A move-in or move-out inspection report. */
+  inspection?: Inspection;
+  /** A lease signed in Keyholder: the landlord, then each tenant through their own secure link. */
+  signing?: Signing;
+}
+
+export type Condition = 'Good' | 'Fair' | 'Damaged';
+export interface InspectionRoom {
+  name: string;
+  condition: Condition;
+  /** What is wrong (asked for Fair or Damaged). */
+  note?: string;
+  /** Photos: file ids on the live site (a small picture, data:…, in the browser-only sample). */
+  photos?: string[];
+}
+export interface InspectionDispute { id: ID; room: string; text: string; by: string; at: string }
+export interface Inspection {
+  moveType: 'Move-in' | 'Move-out';
+  date: ISODate;
+  /** Who was there: the landlord, tenants, anyone else. */
+  present: string[];
+  rooms: InspectionRoom[];
+  /** The last day the tenant can disagree with the report. */
+  disputeBy: ISODate;
+  /** When the report was emailed to the tenants (with a copy to the landlord), and to whom. */
+  sentAt?: string;
+  sentTo?: string[];
+  /** What the tenants disagreed with (added by the server when they send it). */
+  disputes?: InspectionDispute[];
+}
+export interface Signature {
+  name: string;
+  /** Typed (shown in a handwriting font), drawn, or a picture of it uploaded. */
+  how: 'type' | 'draw' | 'upload';
+  at: string;
+  /** The signature picture (drawn or uploaded). */
+  fileId?: string;
+}
+export interface Signing {
+  landlord?: Signature;
+  tenants: { name: string; email?: string; signed?: Signature }[];
+  /** When the signing links went to the tenants. */
+  sentAt?: string;
+  /** Everyone has signed: the signed lease went to all. */
+  completedAt?: string;
 }
 
 export interface AuditEntry {

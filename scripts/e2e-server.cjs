@@ -802,6 +802,38 @@ function watch(pg, errors, label) {
         await pg.locator('.row:has-text("2229E") .official-copy').first().click();
         await until(async () => (await outbox('')).find((x) => x.kind === 'notice-copy' && x.attached_form === 'on-lease' && new Date(x.created_at).toISOString() > since), 8000, 'the landlord copy');
       });
+      await step(tag, 'E38 Inspection: saved with a photo, the report emailed to the tenant (landlord copied); the tenant opens their own link, sees the photo and disagrees; the landlord sees it', async () => {
+        const d = (await api(pg, '/api/state')).body.data;
+        const lease = d.leases.find((l) => d.tenants.find((t) => t.id === l.tenantId)?.names[0] === 'Rita Gomez');
+        await go(pg, `rent/tenant/${lease.tenantId}`); await pg.click('#td-menu'); await pg.locator('[role=menuitem]:has-text("Inspection")').click();
+        await pg.waitForSelector('#in-rooms');
+        const kitchen = pg.locator('.in-room', { hasText: 'Kitchen' });
+        await kitchen.locator('button[role=radio]:has-text("Damaged")').click();
+        await kitchen.locator('textarea').fill('Crack in the sink, about 5 cm');
+        const img = await pg.screenshot({ clip: { x: 0, y: 0, width: 80, height: 60 } });
+        const [up] = await Promise.all([pg.waitForResponse((r) => r.url().endsWith('/api/docs/files')), kitchen.locator('input[type=file]').setInputFiles({ name: 'sink.png', mimeType: 'image/png', buffer: img })]);
+        if (up.status() !== 201) throw new Error('photo upload ' + up.status());
+        await kitchen.locator('.in-thumb img').waitFor();
+        await approve(pg);
+        const before = d.notices.filter((x) => x.inspection).map((x) => x.id);
+        const n = await until(async () => (await api(pg, '/api/state')).body.data.notices.find((x) => x.inspection && x.inspection.sentAt && x.tenantId === lease.tenantId && !before.includes(x.id)), 15000, 'the inspection saved and sent');
+        const m = await until(async () => (await outbox(`rita.${tag}@tenant-e2e.ca`)).find((x) => x.kind === 'inspection'), 8000, 'the report email');
+        if (!m.cc || !/^Move-(in|out) inspection report/.test(m.subject) || !/^Move-(in|out) inspection - Rita Gomez/.test(m.attached_file)) throw new Error('email ' + JSON.stringify({ cc: m.cc, s: m.subject, f: m.attached_file }));
+        const token = m.text_body.match(/\/t\/([A-Za-z0-9_-]+)/)[1];
+        const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const p = await ctx.newPage(); watch(p, errors, 'tenant link');
+        await p.goto(`${BASE}t/${token}`); await p.waitForSelector('#tl-inspection'); await p.waitForSelector('#tl-deadline >> text=If you disagree');
+        const room = p.locator('.in-room', { hasText: 'Kitchen' });
+        await room.locator('.in-thumb img').waitFor();
+        if (!(await room.locator('.in-thumb img').evaluate((x) => x.complete && x.naturalWidth > 0))) throw new Error('the tenant cannot see the photo');
+        const pdf = await p.request.get(`${BASE}api/t/${token}/pdf`); if (pdf.headers()['content-type'] !== 'application/pdf') throw new Error('report pdf');
+        await room.locator('button:has-text("I disagree")').click(); await room.locator('textarea').fill('The crack was there before we moved in');
+        await p.click('#tl-send'); await p.waitForSelector('#tl-sent >> text=The crack was there before');
+        if ((await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1))) throw new Error('the tenant page scrolls sideways');
+        await ctx.close();
+        await until(async () => (await api(pg, '/api/state')).body.data.notices.find((x) => x.id === n.id && x.inspection.disputes?.length), 15000, 'the dispute saved');
+        await until(async () => (await outbox('')).find((x) => x.kind === 'inspection-dispute' && /Rita Gomez/.test(x.subject)), 8000, 'the landlord email');
+        await pg.reload(); await go(pg, `rent/tenant/${lease.tenantId}`); await pg.waitForSelector('#inspections .in-disputes >> text=The crack was there before');
+      });
       await step(tag, 'E18 No preview on the live site: admin / admin is refused', async () => {
         const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } }); const p = await ctx.newPage();
         await signIn(p, 'admin', 'admin'); await p.waitForSelector('.acct-error');

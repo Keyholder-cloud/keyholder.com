@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import * as sync from './data/sync';
 import { resumePlaidOAuth } from './data/plaid';
 import { ApplyPage, applySlug } from './screens/Apply';
+import { TenantLinkPage, tenantToken } from './screens/TenantLink';
 import { trackPath } from './components/BackCrumb';
 import { HashRouter, MemoryRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { embedded } from './components/ui';
@@ -26,7 +27,7 @@ import { Support } from './screens/Support';
 import { AnnouncementBar } from './support/Announcement';
 import { UpdateBar } from './components/UpdateBar';
 import { BioOffer } from './components/TwoStep';
-import { SampleBanner, Tour, PageSub, HelpButton, HelpPage } from './components/Guide';
+import { SampleBanner, Tour, HelpButton, HelpPage } from './components/Guide';
 import { SetupCircle } from './components/Setup';
 import { allActions, searchActions } from './lib/actions';
 
@@ -34,6 +35,9 @@ export function App() {
   // The public application form (keyholder.cloud/apply/<listing>): no account, no app around it.
   const slug = applySlug();
   if (slug) return <ApplyPage slug={slug} />;
+  // A tenant's own link (keyholder.cloud/t/<token>): their inspection report or lease.
+  const token = tenantToken();
+  if (token) return <TenantLinkPage token={token} />;
   return (
     <StoreProvider>
       {embedded ? <MemoryRouter><Root /></MemoryRouter> : <HashRouter><Root /></HashRouter>}
@@ -226,8 +230,8 @@ function More() {
   const found = useMemo(() => searchActions(actions, q), [actions, q]);
   return (
     <div className="page">
-      <div className="page-head"><div><h1>More</h1><PageSub>Tenants, portfolio, paperwork, taxes and help.</PageSub></div></div>
-      <label className="action-search"><Icon name="search" size={18} /><input id="action-search" type="search" className="input" placeholder="Search: add unit, send receipt, prepare lease…" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" aria-label="Search for something to do" />{q && <button type="button" className="as-clear" aria-label="Clear" onClick={() => setQ('')}><Icon name="close" size={16} /></button>}</label>
+      <h1 className="sr-only">More</h1>
+      <label className="action-search more-top"><Icon name="search" size={22} /><input id="action-search" type="search" className="input" placeholder="What do you want to do?" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" aria-label="Search for something to do" />{q && <button type="button" className="as-clear" aria-label="Clear" onClick={() => setQ('')}><Icon name="close" size={16} /></button>}</label>
       {q.trim() ? (
         <div className="more-list" id="action-results" role="list">{found.length ? found.map((x) => (
           <Link key={x.to + x.label} to={x.to} className="more-item" role="listitem"><Icon name={x.icon} size={22} /><span><strong>{x.label}</strong>{x.sub && <span>{x.sub}</span>}</span><Icon name="next" /></Link>

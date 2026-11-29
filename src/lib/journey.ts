@@ -11,6 +11,10 @@ import type { LedgerLine } from './finance';
 // The tenant journey: one card per tenant, empty unit or property, showing only the current step.
 // Finishing a step moves the same card to the next one. Hide/Ignore work per step.
 
+/** A move-in inspection was done for this tenancy. */
+export const hasMoveInInspection = (state: AppState, leaseId: string) =>
+  state.notices.some((n) => n.leaseId === leaseId && formById(n.formId)?.situation === 'inspection' && n.details?.moveType !== 'Move-out');
+
 export type Stage = 'applied' | 'approved' | 'lease' | 'moved-in' | 'paying' | 'renewal' | 'moving-out';
 
 export const STAGES: { id: Stage; label: string }[] = [
@@ -90,7 +94,7 @@ function tenantCard(state: AppState, lease: Lease, today: ISODate): JourneyCard 
       const f = formsFor(prop.province, 'lease')[0];
       return { ...base, stepKey: 'lease', stage: 'lease', text: `Prepare ${who}'s lease`, detail: `${f.code} · starts ${fmtDate(lease.start)}`, priority: 3.5, step: { kind: 'form', lease, formId: f.id, text: 'Prepare lease' }, progress: 'Step 1 of 2' };
     }
-    const inDone = lease.skipInspection || state.notices.some((n) => n.leaseId === lease.id && formById(n.formId)?.situation === 'inspection' && n.details?.moveType !== 'Move-out');
+    const inDone = lease.skipInspection || hasMoveInInspection(state, lease.id);
     if (!inDone) {
       const f = formsFor(prop.province, 'inspection')[0];
       return { ...base, stepKey: 'move-in-inspection', stage: 'moved-in', text: `Do the move-in inspection with ${who}`, detail: 'Record each room, both of you sign', priority: 3.5, step: { kind: 'form', lease, formId: f.id, text: 'Start inspection' }, progress: 'Step 2 of 2' };

@@ -416,7 +416,7 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
     await step(tag, 'D15 Detail pages and More pages have a Back link', async () => {
       await adminIn(pg);
       await go(pg, 'rent/tenant/t-maya'); await pg.locator('.crumb:has-text("Back to")').click(); await pg.waitForSelector('h1, .pcard');
-      if (tag === 'phone') for (const p of ['portfolio', 'paperwork', 'settings']) { await go(pg, p); await pg.locator('.crumb:has-text("Back to More")').click(); await pg.waitForSelector('h1:has-text("More")'); }
+      if (tag === 'phone') for (const p of ['portfolio', 'paperwork', 'settings']) { await go(pg, p); await pg.locator('.crumb:has-text("Back to More")').click(); await pg.waitForSelector('#action-search'); }
     });
     await step(tag, 'D16 Help (bottom of the side menu; phones: More → Help) is a page: answers and a contact form', async () => {
       if (tag === 'phone') { await go(pg, 'more'); await pg.locator('.more-list .help-btn').click(); } else await pg.locator('.rail-foot .help-btn').click();
@@ -985,10 +985,15 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       await pg.reload(); await go(pg, 'today'); await pg.waitForSelector('.rent-row');
       const row = pg.locator('.rent-row', { hasText: 'Maya' }).first();
       await row.locator('.row-act button.btn', { hasText: /^Prepare lease$/ }).waitFor();
+      // Both next steps: Inspect property sits beside Prepare lease.
+      await row.locator('.row-act button.inspect-beside', { hasText: /^Inspect property$/ }).waitFor();
       await row.locator('button.dots').click(); await pg.locator('text=Skip lease').first().click(); await pg.waitForTimeout(200);
       await row.locator('.row-act button.btn', { hasText: /^Inspect property$/ }).waitFor();
       await row.locator('button.dots').click(); await pg.locator('text=Skip inspection').first().click(); await pg.waitForTimeout(200);
       const st = await state(pg); const l = st.leases.find((x) => x.tenantId === 't-maya'); if (!l.skipLease || !l.skipInspection) throw new Error('skips not saved');
+      // Skipped by mistake: the inspection is still in ⋯ and opens.
+      await row.locator('button.dots, .float-menu-btn, button[aria-label^="More for"]').first().click(); await pg.locator('[role=menuitem]:has-text("Inspect property")').click();
+      await pg.waitForSelector('#in-rooms'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(200);
       if (st.leases.filter((x) => x.skipLease).length !== 1) throw new Error('skip applied to other properties');
       // Occupied status asks for the tenant who lives there
       const pid = st.properties[0].id; await go(pg, `rent/property/${pid}`); await pg.click("#add-unit");
@@ -1020,6 +1025,25 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       await find('raise'); await pg.locator('#action-results .more-item >> text=/^Raise rent · /').first().click(); await pg.waitForSelector('.drawer');
       await pg.keyboard.press('Escape');
       await find('zzqx'); await pg.waitForSelector('#action-none');
+    });
+    await step(tag, 'H38 Inspection: who is here, Fair or Damaged needs a note and a photo, the deadline is shown, then it is saved with the tenant', async () => {
+      await go(pg, 'rent/tenant/t-maya'); await pg.click('#td-menu'); await pg.locator('[role=menuitem]:has-text("Inspection")').click();
+      await pg.waitForSelector('#in-rooms'); await pg.waitForSelector('#in-present >> text=(landlord)');
+      await pg.waitForSelector('#in-deadline >> text=can say what they disagree with until');
+      const kitchen = pg.locator('.in-room', { hasText: 'Kitchen' });
+      await kitchen.locator('button[role=radio]:has-text("Damaged")').click();
+      await pg.waitForSelector('.checks >> text=Kitchen: add at least one photo');
+      if (await pg.locator('.drawer .slide-confirm').count()) throw new Error('could save without a photo');
+      await kitchen.locator('textarea').fill('Crack in the sink, about 5 cm');
+      const img = await pg.screenshot({ clip: { x: 0, y: 0, width: 60, height: 40 } });
+      await kitchen.locator('input[type=file]').setInputFiles({ name: 'sink.png', mimeType: 'image/png', buffer: img });
+      await kitchen.locator('.in-thumb img').waitFor();
+      await pg.locator('.in-room', { hasText: 'Appliances' }).locator('button[aria-label^="Remove"]').click();
+      await approve(pg);
+      const n = (await state(pg)).notices.filter((x) => x.inspection).pop();
+      if (!n || n.inspection.rooms.find((r) => r.name === 'Kitchen').condition !== 'Damaged' || !/^data:image\/jpeg/.test(n.inspection.rooms.find((r) => r.name === 'Kitchen').photos[0])) throw new Error('not saved: ' + JSON.stringify(n && n.inspection).slice(0, 300));
+      if (n.inspection.rooms.some((r) => r.name === 'Appliances')) throw new Error('removed room kept');
+      await pg.waitForSelector('#inspections >> text=Kitchen: Damaged');
     });
     await step(tag, 'H27 Resend a rent receipt from Income and from a tenant\'s messages; long lists show 8 lines, then Show more', async () => {
       await go(pg, 'income'); await pg.waitForSelector('.resend-receipt');

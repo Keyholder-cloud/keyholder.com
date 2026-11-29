@@ -51,7 +51,11 @@ export async function fillOfficial(formId: string, values: Record<string, PdfVal
       f.setText(text);
       // A readable size: the forms' own setting makes multi-line boxes grow their text to fill the box.
       const size = OFFICIAL[formId].fontSize;
-      if (size) f.setFontSize(f.isMultiline() ? Math.min(size, 10) : size);
+      // A one-line box only a little taller than its text cuts off the bottom of letters (g, p, y): keep the text
+      // small enough for the box's height.
+      const h = f.acroField.getWidgets()[0]?.getRectangle().height ?? 99;
+      const fit = (x: number) => (h >= 20 ? x : Math.min(x, Math.max(6, Math.floor(((h - 2.5) / 1.25) * 2) / 2)));
+      if (size) f.setFontSize(fit(f.isMultiline() ? Math.min(size, 10) : size));
       else if (f.isMultiline()) f.setFontSize(10);
       else if (text.length > 40) f.setFontSize(9);
     } else if (f instanceof PDFCheckBox && v === true) f.check();
