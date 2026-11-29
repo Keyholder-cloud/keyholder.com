@@ -416,7 +416,7 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
     await step(tag, 'D15 Detail pages and More pages have a Back link', async () => {
       await adminIn(pg);
       await go(pg, 'rent/tenant/t-maya'); await pg.locator('.crumb:has-text("Back to")').click(); await pg.waitForSelector('h1, .pcard');
-      if (tag === 'phone') for (const p of ['portfolio', 'paperwork', 'settings']) { await go(pg, p); await pg.locator('.crumb:has-text("Back to More")').click(); await pg.waitForSelector('h1:has-text("More")'); }
+      if (tag === 'phone') for (const p of ['portfolio', 'paperwork', 'settings']) { await go(pg, p); await pg.locator('.crumb:has-text("Back to More")').click(); await pg.waitForSelector('#action-search'); }
     });
     await step(tag, 'D16 Help (bottom of the side menu; phones: More → Help) is a page: answers and a contact form', async () => {
       if (tag === 'phone') { await go(pg, 'more'); await pg.locator('.more-list .help-btn').click(); } else await pg.locator('.rail-foot .help-btn').click();
@@ -985,10 +985,15 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       await pg.reload(); await go(pg, 'today'); await pg.waitForSelector('.rent-row');
       const row = pg.locator('.rent-row', { hasText: 'Maya' }).first();
       await row.locator('.row-act button.btn', { hasText: /^Prepare lease$/ }).waitFor();
+      // Both next steps: Inspect property sits beside Prepare lease.
+      await row.locator('.row-act button.inspect-beside', { hasText: /^Inspect property$/ }).waitFor();
       await row.locator('button.dots').click(); await pg.locator('text=Skip lease').first().click(); await pg.waitForTimeout(200);
       await row.locator('.row-act button.btn', { hasText: /^Inspect property$/ }).waitFor();
       await row.locator('button.dots').click(); await pg.locator('text=Skip inspection').first().click(); await pg.waitForTimeout(200);
       const st = await state(pg); const l = st.leases.find((x) => x.tenantId === 't-maya'); if (!l.skipLease || !l.skipInspection) throw new Error('skips not saved');
+      // Skipped by mistake: the inspection is still in ⋯ and opens.
+      await row.locator('button.dots, .float-menu-btn, button[aria-label^="More for"]').first().click(); await pg.locator('[role=menuitem]:has-text("Inspect property")').click();
+      await pg.waitForSelector('#in-rooms'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(200);
       if (st.leases.filter((x) => x.skipLease).length !== 1) throw new Error('skip applied to other properties');
       // Occupied status asks for the tenant who lives there
       const pid = st.properties[0].id; await go(pg, `rent/property/${pid}`); await pg.click("#add-unit");

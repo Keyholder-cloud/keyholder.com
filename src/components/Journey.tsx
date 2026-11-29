@@ -4,15 +4,15 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { Lease, Unit } from '../data/types';
 import { currentLine, receiptToSend, useStore } from '../data/store';
-import { addDays, addMonths, fmtDay, fmtPeriod, periodOf } from '../lib/dates';
+import { addDays, addMonths, daysBetween, fmtDay, fmtPeriod, periodOf } from '../lib/dates';
 import { activeLease, byRoom, leasePlace, openRooms, paidOn, roomsLine, roomsPaid, roomsPill } from '../lib/finance';
-import { allJourneyCards, isHidden, journeyLeases, leaseStep, openStep, prefKey, propertySteps, unitStep, type JourneyCard } from '../lib/journey';
+import { allJourneyCards, hasMoveInInspection, isHidden, journeyLeases, leaseStep, openStep, prefKey, propertySteps, unitStep, type JourneyCard } from '../lib/journey';
 import { keyholderScore, scoreKey } from '../lib/score';
 import { banksOn, twoStepFlag } from '../data/api';
 import { hasSilver, type Level } from '../lib/levels';
 import { fmt } from '../lib/money';
 import { bankToSort } from '../lib/bankrules';
-import { FormWizard } from './FormWizard';
+import { FormWizard, SituationPicker } from './FormWizard';
 import { LevelUpForm, ScoreRing } from './levels';
 import { MarkRentPaid } from './forms';
 import { Icon } from './Icon';
@@ -156,6 +156,7 @@ function RentLine({ unit, lease, card, free, room }: { unit: Unit; lease?: Lease
   const nav = useNavigate();
   const [pay, setPay] = useState(false);
   const [late, setLate] = useState(false);
+  const [inspect, setInspect] = useState(false);
   const tenant = lease ? state.tenants.find((t) => t.id === lease.tenantId) : undefined;
   const prop = state.properties.find((p) => p.id === unit.propertyId);
   const visible = card && !isHidden(state, prefKey(card), today) ? card : null;
@@ -178,6 +179,10 @@ function RentLine({ unit, lease, card, free, room }: { unit: Unit; lease?: Lease
     ...(!lease.skipInspection ? [{ label: 'Skip inspection', icon: 'next', onClick: () => act.saveLease({ ...lease, skipInspection: true }) }] : []),
     ...(!lease.skipLease && visible!.stepKey === 'lease' ? [{ label: 'Skip lease', icon: 'next', onClick: () => act.saveLease({ ...lease, skipLease: true }) }] : []),
   ] : [];
+  // A new tenancy's move-in inspection: beside Prepare lease (both are next), and in ⋯ once skipped, so it can still be done.
+  const inspectionOpen = !!lease && daysBetween(lease.start, today) <= 45 && !hasMoveInInspection(state, lease.id);
+  const inspectBeside = inspectionOpen && visible?.stepKey === 'lease' && !lease!.skipInspection;
+  const inspectItems: MenuItem[] = inspectionOpen && !inspectBeside && visible?.stepKey !== 'move-in-inspection' ? [{ label: 'Inspect property', icon: 'check', onClick: () => setInspect(true) }] : [];
   const meaning = done ? (line.payments.length ? 'Rent for this month is in, and the receipt was sent. Nothing left to do.' : 'Rent for this month counts as paid. Nothing left to do.') : undefined;
   return (
     <li className={`rent-row${room ? ' room-row' : ''}${st.tone === 'late' ? ' late' : ''}`}>
@@ -195,10 +200,12 @@ function RentLine({ unit, lease, card, free, room }: { unit: Unit; lease?: Lease
       <StatusPill tone={st.tone} meaning={meaning}>{st.tone === 'paid' && <Icon name="check" size={16} />}{st.label}</StatusPill>
       <span className="row-act">
         {visible ? <StepButton c={visible} noAdd={room} /> : fallback}
+        {inspectBeside && <button className="btn inspect-beside" onClick={() => setInspect(true)}>Inspect property</button>}
         {/* ⋯ on every rented unit: notify everyone of a visit; plus hide this step, or resend the receipt. */}
-        {visible ? <RowMenu k={prefKey(visible)} extra={lease ? [...skipItems, visitItem] : []} />
-          : lease && <FloatMenu label="More for this unit" items={[...(doneReceipt ? [{ label: 'Resend receipt', icon: 'send' as const, onClick: () => act.resendReceipt(doneReceipt.id) }] : []), visitItem]} />}
+        {visible ? <RowMenu k={prefKey(visible)} extra={lease ? [...inspectItems, ...skipItems, visitItem] : []} />
+          : lease && <FloatMenu label="More for this unit" items={[...inspectItems, ...(doneReceipt ? [{ label: 'Resend receipt', icon: 'send' as const, onClick: () => act.resendReceipt(doneReceipt.id) }] : []), visitItem]} />}
       </span>
+      {inspect && lease && <SituationPicker lease={lease} only="inspection" onClose={() => setInspect(false)} />}
       {pay && lease && <MarkRentPaid leaseId={lease.id} onClose={() => setPay(false)} />}
       {late && lease && <LateRentDrawer lease={lease} onClose={() => setLate(false)} />}
     </li>

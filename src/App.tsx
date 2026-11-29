@@ -27,7 +27,7 @@ import { Support } from './screens/Support';
 import { AnnouncementBar } from './support/Announcement';
 import { UpdateBar } from './components/UpdateBar';
 import { BioOffer } from './components/TwoStep';
-import { SampleBanner, Tour, PageSub, HelpButton, HelpPage } from './components/Guide';
+import { SampleBanner, Tour, HelpButton, HelpPage } from './components/Guide';
 import { SetupCircle } from './components/Setup';
 import { allActions, searchActions } from './lib/actions';
 
@@ -230,8 +230,7 @@ function More() {
   const found = useMemo(() => searchActions(actions, q), [actions, q]);
   return (
     <div className="page">
-      <div className="page-head"><div><h1>More</h1><PageSub>Tenants, portfolio, paperwork, taxes and help.</PageSub></div></div>
-      <label className="action-search"><Icon name="search" size={18} /><input id="action-search" type="search" className="input" placeholder="Search: add unit, send receipt, prepare lease…" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" aria-label="Search for something to do" />{q && <button type="button" className="as-clear" aria-label="Clear" onClick={() => setQ('')}><Icon name="close" size={16} /></button>}</label>
+      <label className="action-search more-top"><Icon name="search" size={18} /><input id="action-search" type="search" className="input" placeholder="Search: add unit, send receipt, prepare lease…" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" aria-label="Search for something to do" />{q && <button type="button" className="as-clear" aria-label="Clear" onClick={() => setQ('')}><Icon name="close" size={16} /></button>}</label>
       {q.trim() ? (
         <div className="more-list" id="action-results" role="list">{found.length ? found.map((x) => (
           <Link key={x.to + x.label} to={x.to} className="more-item" role="listitem"><Icon name={x.icon} size={22} /><span><strong>{x.label}</strong>{x.sub && <span>{x.sub}</span>}</span><Icon name="next" /></Link>

@@ -1030,3 +1030,6 @@ html body .score-ring[style*="--ring"] { background: conic-gradient(from 0deg, #
 .in-report .spread { gap: 8px; flex-wrap: wrap; }
 .tenant-link .apply-card { max-width: 720px; }
 @media (max-width: 520px) { .in-cond button { padding: 6px 9px; } }
+.action-search.more-top { margin-top: 4px; }
+.rent-row .row-act .inspect-beside { white-space: nowrap; }
+@media (max-width: 600px) { .rent-row .row-act { flex-wrap: wrap; justify-content: flex-end; } }
