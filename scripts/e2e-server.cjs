@@ -815,7 +815,8 @@ function watch(pg, errors, label) {
         if (up.status() !== 201) throw new Error('photo upload ' + up.status());
         await kitchen.locator('.in-thumb img').waitFor();
         await approve(pg);
-        const n = await until(async () => (await api(pg, '/api/state')).body.data.notices.find((x) => x.inspection && x.inspection.sentAt && x.tenantId === lease.tenantId), 15000, 'the inspection saved and sent');
+        const before = d.notices.filter((x) => x.inspection).map((x) => x.id);
+        const n = await until(async () => (await api(pg, '/api/state')).body.data.notices.find((x) => x.inspection && x.inspection.sentAt && x.tenantId === lease.tenantId && !before.includes(x.id)), 15000, 'the inspection saved and sent');
         const m = await until(async () => (await outbox(`rita.${tag}@tenant-e2e.ca`)).find((x) => x.kind === 'inspection'), 8000, 'the report email');
         if (!m.cc || !/^Move-(in|out) inspection report/.test(m.subject) || !/^Move-(in|out) inspection - Rita Gomez/.test(m.attached_file)) throw new Error('email ' + JSON.stringify({ cc: m.cc, s: m.subject, f: m.attached_file }));
         const token = m.text_body.match(/\/t\/([A-Za-z0-9_-]+)/)[1];
