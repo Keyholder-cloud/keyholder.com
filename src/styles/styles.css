@@ -1033,3 +1033,7 @@ html body .score-ring[style*="--ring"] { background: conic-gradient(from 0deg, #
 .action-search.more-top { margin-top: 4px; }
 .rent-row .row-act .inspect-beside { white-space: nowrap; }
 @media (max-width: 600px) { .rent-row .row-act { flex-wrap: wrap; justify-content: flex-end; } }
+/* A tenant's own page (inspection report, lease): nothing wider than a phone */
+.tenant-link .btn { white-space: normal; max-width: 100%; text-align: center; }
+.tenant-link .apply-facts span, .tenant-link .callout, .tenant-link .in-room, .tenant-link p { min-width: 0; overflow-wrap: anywhere; }
+.tenant-link .in-room-head > * { min-width: 0; }

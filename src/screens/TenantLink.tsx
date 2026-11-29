@@ -68,7 +68,7 @@ function InspectionView({ token, v, reload }: { token: string; v: View; reload: 
 
       {!!i.disputes.length && <div className="callout" id="tl-sent" style={{ marginTop: 12 }}><strong>What you sent</strong><ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{i.disputes.map((x, k) => <li key={k}><strong>{x.room}</strong>: {x.text} <span className="soft">({fmtDate(x.at.slice(0, 10))})</span></li>)}</ul></div>}
       {msg && <p className="small" role="status" id="tl-msg">{msg}</p>}
-      {i.open && <button className="btn primary acct-login-btn" id="tl-send" disabled={!items.length || busy} onClick={() => void send()}>{busy ? 'Sending…' : items.length ? `Send to ${v.landlord} (${items.length})` : 'Tap I disagree on a room to send something'}</button>}
+      {i.open && <button className="btn primary acct-login-btn" id="tl-send" disabled={!items.length || busy} onClick={() => void send()}>{busy ? 'Sending…' : items.length ? `Send to ${v.landlord} (${items.length})` : 'Choose a room to disagree with'}</button>}
       <p className="tiny soft" style={{ marginTop: 16 }}>This link is only for you ({v.person}). Sent by Keyholder for {v.landlord}.</p>
     </div>
   );
