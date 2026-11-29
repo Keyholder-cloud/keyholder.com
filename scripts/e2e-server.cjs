@@ -714,6 +714,13 @@ function watch(pg, errors, label) {
         if (!/apply\/.+\?preview=1/.test(tab.url())) throw new Error('preview url ' + tab.url());
         await tab.click('#ap-send'); await tab.waitForSelector('text=This is a preview: nothing is sent');
         await tab.close();
+        // Share opens the phone's own share sheet with the link; where there is none, the link is copied.
+        const sec = pg.locator('section', { hasText: 'Unit Z ·' });
+        await sec.locator('#share-link').click(); await sec.locator('#share-link >> text=Link copied').waitFor();
+        await pg.evaluate(() => { window.__shared = null; navigator.share = async (d) => { window.__shared = d; }; navigator.canShare = () => true; });
+        await sec.locator('#share-link').click();
+        const shared = await pg.evaluate(() => window.__shared);
+        if (!shared || shared.url !== `${BASE}apply/${slug}`) throw new Error('share ' + JSON.stringify(shared));
         // Its link preview (WhatsApp, texts) shows the rental, never the landlord website.
         const html = await (await fetch(`${BASE}apply/${slug}`)).text();
         if (!/<meta property="og:title" content="Apply for Unit Z · /.test(html) || !/og:image" content="[^"]*\/apply-og\.jpg"/.test(html) || /Manage your rental/i.test(html)) throw new Error('preview: ' + (html.match(/<meta property="og:[^>]*>/g) || []).join(' ').slice(0, 300));

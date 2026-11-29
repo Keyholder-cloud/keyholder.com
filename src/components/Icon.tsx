@@ -62,6 +62,7 @@ const P: Record<string, string> = {
   logout: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9',
   door: 'M6 21V4h12v17M3 21h18M14 13v.01',
   leaf: 'M5 19c0-8 6-14 15-14 0 9-6 15-14 15zM5 19l8-8',
+  share: 'M12 3v12M8 7l4-4 4 4M7 11H5v10h14V11h-2',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-4.3-4.3',
 };
 

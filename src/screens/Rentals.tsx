@@ -398,6 +398,15 @@ function FindTenantUnit({ unit }: { unit: Unit }) {
   const apps = state.applicants.filter((a) => a.unitId === unit.id).sort((a, b) => b.submitted.localeCompare(a.submitted));
   const live = apps.filter((a) => a.status !== 'declined');
   const link = `${serverMode() ? window.location.origin : 'https://keyholder.cloud'}/apply/${l.slug}`;
+  const [shared, setShared] = useState('');
+  const prop = state.properties.find((p) => p.id === unit.propertyId);
+  // The phone's own share sheet (Messages, WhatsApp, contacts…); where there is none, the link is copied instead.
+  const shareLink = async () => {
+    const data = { title: `Apply for ${prop?.address ?? 'a rental'}${unit.label ? ` · Unit ${unit.label}` : ''}`, text: 'Here is the rental application form:', url: link };
+    if (navigator.share && (!navigator.canShare || navigator.canShare(data))) { try { await navigator.share(data); } catch { /* closed */ } return; }
+    await navigator.clipboard?.writeText(link).catch(() => undefined);
+    setShared('Link copied'); setTimeout(() => setShared(''), 2500);
+  };
   const days = Math.max(0, daysBetween(l.vacantSince, today));
   const free = byRoom(unit) ? openRooms(state, unit, today) : null;
   const what = !free ? 'empty' : free.length === 1 ? `${free[0]} free` : `${free.length} rooms free`;
@@ -422,6 +431,7 @@ function FindTenantUnit({ unit }: { unit: Unit }) {
           <div className="copy-row"><code>{link}</code></div>
           <div className="btn-row" style={{ marginTop: 12 }}>
             <button className="btn primary" onClick={() => setSend(true)}><Icon name="mail" size={16} />Send by email or text</button>
+            <button className="btn" id="share-link" onClick={() => void shareLink()}><Icon name="share" size={16} />{shared || 'Share'}</button>
             <button className="btn" onClick={() => { navigator.clipboard?.writeText(link).catch(() => undefined); }}>Copy link</button>
             <button className="btn ghost" id="preview-form" onClick={() => (serverMode() ? window.open(`${link}?preview=1`, '_blank', 'noopener') : setPreview(true))}><Icon name="next" size={16} />Preview the form</button>
           </div>
