@@ -373,6 +373,57 @@ describe('leases signed in Keyholder', () => {
   });
 });
 
+describe('applications with co-applicants', () => {
+  it('pay stubs are required; each co-applicant gets their own link to send their ID, credit report and pay stubs; the landlord sees it and can remind', async () => {
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200, 1)]).toString('base64');
+    const f = (name: string) => ({ name, mime: 'image/png', data: png });
+    const cur = (await call('GET', '/api/state', { cookie: alex })).body;
+    const s: AppState = cur.data;
+    s.listings.push({ unitId: s.units[0].id, askingRent: 2000_00, available: '2027-01-01', notes: '', vacantSince: '2026-11-01', slug: 'co-test-unit' });
+    expect((await call('PUT', '/api/state', { cookie: alex, body: { baseRevision: cur.revision, data: s } })).status).toBe(200);
+    const body = {
+      people: [{ name: 'Dana Ruiz', email: 'dana@applicant-e2e.ca', phone: '', employer: 'Acme', monthlyIncome: 5000_00 },
+        { name: 'Eli Ruiz', email: 'eli@applicant-e2e.ca', phone: '', employer: '', monthlyIncome: 0 }, { name: 'Fay Ruiz', email: '', phone: '', employer: '', monthlyIncome: 0 }],
+      occupants: 3, moveIn: '2027-01-01', currentAddress: '1 Main St', yearsAtAddress: 2, pets: false, consentReferences: true, creditConsent: true,
+      ids: [{ type: 'Passport', file: f('p.png') }, { type: "Driver's licence", file: f('d.png') }], credit: { score: 720, source: 'Borrowell', report: f('r.png') },
+    };
+    expect((await call('POST', '/api/apply/co-test-unit', { body })).status).toBe(400); // no pay stubs
+    const stubs3 = [f('s1.png'), f('s2.png'), f('s3.png')];
+    // Applying with others: the credit report is required; alone, it is optional.
+    expect((await call('POST', '/api/apply/co-test-unit', { body: { ...body, credit: { score: 720, source: 'Borrowell' }, payStubs: stubs3 } })).status).toBe(400);
+    expect((await call('POST', '/api/apply/co-test-unit', { body: { ...body, people: [body.people[0]], credit: { score: 720, source: 'Borrowell' }, payStubs: stubs3 } })).status).toBe(201);
+    expect((await call('POST', '/api/apply/co-test-unit', { body: { ...body, payStubs: [f('s1.png'), f('s2.png'), f('s3.png')] } })).status).toBe(201);
+    let d: AppState = (await call('GET', '/api/state', { cookie: alex })).body.data;
+    const a = d.applicants.find((x) => x.names[0] === 'Dana Ruiz' && x.names.length === 3)!;
+    expect(a.payStubs).toHaveLength(3);
+    expect(a.people![1].asked).toBeTruthy(); expect(a.people![2].asked).toBeUndefined();
+    const mail = (await db.query<{ text_body: string }>(`select text_body from outbox where kind = 'coapplicant' and to_email = 'eli@applicant-e2e.ca'`))[0];
+    const token = mail.text_body.match(/\/co\/([A-Za-z0-9_-]+)/)![1];
+    const view = await call('GET', `/api/co/${token}`);
+    expect(view.status).toBe(200);
+    expect(view.body).toMatchObject({ main: 'Dana Ruiz', person: { name: 'Eli Ruiz' }, done: false });
+    const docs = { employer: 'Beta Co', monthlyIncome: 4000_00, ids: body.ids, credit: body.credit, payStubs: [f('e1.png'), f('e2.png')], consentReferences: true, creditConsent: true };
+    expect((await call('POST', `/api/co/${token}`, { body: { ...docs, payStubs: [] } })).status).toBe(400); // pay stubs are required
+    expect((await call('POST', `/api/co/${token}`, { body: { ...docs, credit: { score: 720, source: 'Borrowell' } } })).status).toBe(400); // a co-applicant's report is required
+    expect((await call('POST', `/api/co/${token}`, { body: docs })).status).toBe(201);
+    expect((await call('POST', `/api/co/${token}`, { body: docs })).status).toBe(409); // sent once
+    expect((await call('GET', `/api/co/${token}`)).body.done).toBe(true);
+    d = (await call('GET', '/api/state', { cookie: alex })).body.data;
+    const a2 = d.applicants.find((x) => x.id === a.id)!;
+    expect(a2.people![1].docs).toMatchObject({ creditScore: 720, payStubs: [{ name: 'e1.png' }, { name: 'e2.png' }] });
+    expect(a2.people![1].docs!.creditReportFileId).toBeTruthy();
+    expect(a2.monthlyIncome).toBe(9000_00);
+    expect((await latestMail('alex@morgan.ca', 'coapplicant-done')).text_body).toContain('Still waiting for: Fay Ruiz');
+    // Fay has no email: the landlord copies a link; a reminder by email is refused.
+    expect((await call('POST', `/api/applicants/${a.id}/ask`, { cookie: alex, body: { person: 2, send: true } })).status).toBe(400);
+    const link = await call('POST', `/api/applicants/${a.id}/ask`, { cookie: alex, body: { person: 2, send: false } });
+    expect(link.body.url).toMatch(/\/co\/[A-Za-z0-9_-]{30,}$/);
+    expect((await call('GET', `/api/co/${link.body.url.split('/co/')[1]}`)).body.person.name).toBe('Fay Ruiz');
+    expect((await call('POST', `/api/applicants/${a.id}/ask`, { body: { person: 2, send: false } })).status).toBe(401);
+    expect((await call('GET', '/api/co/not-a-real-token-not-a-real-token-xx')).status).toBe(404);
+  });
+});
+
 describe('automation', () => {
   it('sends late-rent reminders by itself when automatic sending is on, and a daily summary when asked', async () => {
     const cur = (await call('GET', '/api/state', { cookie: alex })).body;

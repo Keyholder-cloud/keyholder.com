@@ -728,8 +728,11 @@ function watch(pg, errors, label) {
         await p.goto(`${BASE}apply/${slug}`); await p.waitForSelector('text=Apply for Unit Z');
         await p.fill('#ap-n0', 'Sam Applicant'); await p.fill('#ap-e0', `sam.${tag}@tenant-e2e.ca`); await p.fill('#ap-p0', '416-555-0101');
         await p.fill('#ap-w0', 'City Hospital'); await p.fill('#ap-i0', '5200'); await p.fill('#ap-addr', '10 King St W, Toronto');
+        // A second person on the lease: they get their own link for their documents.
+        await p.click('text=Add another person on the lease'); await p.fill('#ap-n1', 'Tess Applicant'); await p.fill('#ap-e1', `tess.${tag}@tenant-e2e.ca`);
         await p.check('#ap-consent');
         if (!(await p.locator('#ap-send').isDisabled())) throw new Error('sent without ID and credit score');
+        await p.waitForSelector('#ap-co-note >> text=Tess will get their own link');
         // Two pieces of ID (photos), the credit score and the soft-check consent are required.
         await p.waitForSelector('#ap-soft >> text=does not affect your credit score');
         const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGPwd3tKEmIY1TCqYfhqAABe7noQUrS/JQAAAABJRU5ErkJggg==', 'base64');
@@ -744,10 +747,51 @@ function watch(pg, errors, label) {
         await p.setViewportSize({ width: 390, height: 844 });
         await p.fill('#ap-score', '742'); await p.selectOption('#ap-src', 'Borrowell');
         if (!(await p.locator('#ap-send').isDisabled())) throw new Error('sent without the soft-check consent');
-        await p.check('#ap-credit'); await p.click('#ap-send'); await p.waitForSelector('#apply-sent');
+        await p.check('#ap-credit');
+        // Pay stubs (at least 3 months, as many files as needed) are required too, and the credit report when applying with others.
+        await p.waitForSelector('#ap-missing >> text=your credit score and report, pay stubs');
+        if (!(await p.locator('#ap-send').isDisabled())) throw new Error('sent without pay stubs');
+        await p.waitForSelector('#ap-stubs-hint >> text=At least the last 3 months');
+        await p.setInputFiles('#ap-report', { name: 'report.png', mimeType: 'image/png', buffer: png });
+        await p.setInputFiles('#ap-stubs', [1, 2].map((k) => ({ name: `stub-${k}.png`, mimeType: 'image/png', buffer: png })));
+        await p.setInputFiles('#ap-stubs', { name: 'stub-3.png', mimeType: 'image/png', buffer: png });
+        await p.waitForSelector('#ap-stubs-list >> text=stub-3.jpg');
+        if ((await p.locator('#ap-stubs-list .apply-drop.done').count()) !== 3) throw new Error('pay stubs not all listed');
+        if (await p.locator('#ap-send').isDisabled()) throw new Error('still disabled: ' + (await p.locator('#ap-missing').textContent().catch(() => '')) + ' | ' + (await p.locator('.acct-error').allTextContents()).join(';'));
+        await p.click('#ap-send'); await p.waitForSelector('#apply-sent');
         const got = await until(async () => (await api(pg, '/api/state')).body.data.applicants.find((a) => a.unitId === `u-ap-${tag}`), 8000, 'the application reached the landlord');
         if (got.names[0] !== 'Sam Applicant' || got.monthlyIncome !== 520000 || got.status !== 'new') throw new Error(JSON.stringify(got).slice(0, 200));
         if (got.creditScore !== 742 || got.creditSource !== 'Borrowell' || got.ids?.length !== 2 || got.ids[1].type !== 'Passport') throw new Error('ID or score: ' + JSON.stringify(got.ids));
+        if (got.payStubs?.length !== 3 || !got.creditReportFileId || !got.people?.[1]?.asked) throw new Error('stubs or co-applicant: ' + JSON.stringify(got.payStubs));
+        // Tess opens her own link from her email and sends her documents.
+        const ask = await until(async () => (await outbox(`tess.${tag}@tenant-e2e.ca`)).find((m) => m.kind === 'coapplicant'), 8000, 'the co-applicant email');
+        const coUrl = ask.text_body.match(/https?:\/\/\S+\/co\/[A-Za-z0-9_-]+/)[0].replace(/^https?:\/\/[^/]+\//, BASE);
+        const cp = await ctx.newPage(); watch(cp, errors, 'co-applicant');
+        await cp.goto(coUrl); await cp.waitForSelector('#co-intro >> text=Sam Applicant applied');
+        await cp.fill('#co-w', 'Library'); await cp.fill('#co-i', '3100');
+        await cp.setInputFiles('#co-idf0', { name: 'licence.png', mimeType: 'image/png', buffer: png });
+        await cp.selectOption('#co-idt1', 'Passport'); await cp.setInputFiles('#co-idf1', { name: 'passport.png', mimeType: 'image/png', buffer: png });
+        await cp.fill('#co-score', '701'); await cp.selectOption('#co-src', 'Credit Karma');
+        await cp.setInputFiles('#co-stubs', [1, 2, 3, 4].map((k) => ({ name: `tess-${k}.png`, mimeType: 'image/png', buffer: png })));
+        await cp.check('#co-consent'); await cp.check('#co-credit');
+        await cp.waitForSelector('#co-missing >> text=your credit score and report');
+        await cp.setInputFiles('#co-report', { name: 'report.png', mimeType: 'image/png', buffer: png });
+        await cp.uncheck('#co-credit');
+        if (!(await cp.locator('#co-send').isDisabled())) throw new Error('co-applicant sent without consent');
+        await cp.check('#co-credit');
+        if (await cp.locator('#co-send').isDisabled()) throw new Error('co still disabled: ' + (await cp.locator('#co-missing').textContent().catch(() => '')) + ' | ' + (await cp.locator('.acct-error').allTextContents()).join(';'));
+        await cp.click('#co-send'); await cp.waitForSelector('#co-sent');
+        const co = await until(async () => (await api(pg, '/api/state')).body.data.applicants.find((a) => a.id === got.id)?.people?.[1]?.docs, 8000, "Tess's documents reached the landlord");
+        if (co.creditScore !== 701 || co.payStubs.length !== 4 || co.ids.length !== 2 || !co.creditReportFileId) throw new Error('co docs ' + JSON.stringify(co).slice(0, 200));
+        await cp.goto(coUrl); await cp.waitForSelector('#co-sent >> text=Documents sent');
+        // The landlord sees each person's documents: Tess's are in, with her 4 pay stubs.
+        const fresh = (await api(pg, '/api/state')).body.data; const propId = fresh.units.find((u) => u.id === got.unitId).propertyId;
+        await pg.reload(); await go(pg, `rent/property/${propId}/find`); await pg.click('button.unit-who:has-text("Sam Applicant")');
+        await pg.waitForSelector(`#ap-co-${got.id}-1 >> text=Documents in`); await pg.waitForSelector(`#ap-docs-count-${got.id} >> text=2 of 2 people`);
+        if (process.env.SHOT) { await pg.waitForTimeout(800); await pg.locator(`#ap-docs-${got.id}`).scrollIntoViewIfNeeded(); await pg.screenshot({ path: process.env.SHOT.replace('.png', `-${pg.viewportSize().width}.png`) }); }
+        if ((await pg.locator(`#ap-docs-${got.id} button:has-text("Stub")`).count()) !== 7) throw new Error('pay stub buttons');
+        if ((await pg.locator(`#ap-docs-${got.id} >> text=Credit report`).count()) !== 2) throw new Error('both credit reports shown');
+        await pg.keyboard.press('Escape');
         // The landlord opens the ID; nobody else can.
         const file = await pg.evaluate(async (id) => { const r = await fetch(`/api/application-files/${id}`, { headers: { 'X-Keyholder': '1' } }); return { s: r.status, t: r.headers.get('content-type') }; }, got.ids[0].fileId);
         if (file.s !== 200 || file.t !== 'image/jpeg') throw new Error('landlord view ' + JSON.stringify(file));
@@ -756,7 +800,7 @@ function watch(pg, errors, label) {
         const mine = await until(async () => (await outbox(`sam.${tag}@tenant-e2e.ca`)).find((m) => m.kind === 'application-copy'), 8000, 'the applicant copy');
         if (!/\.pdf$/.test(mine.attached_file) || (mine.file_ids ?? []).length) throw new Error('applicant copy: ' + JSON.stringify(mine).slice(0, 200));
         const theirs = (await outbox('')).find((m) => m.kind === 'application' && m.subject.includes('Unit Z'));
-        if (!theirs || (theirs.file_ids ?? []).length !== 2) throw new Error('landlord copy: ' + JSON.stringify(theirs).slice(0, 200));
+        if (!theirs || (theirs.file_ids ?? []).length !== 3) throw new Error('landlord copy: ' + JSON.stringify(theirs).slice(0, 200));
         // A wrong link says so.
         await p.goto(`${BASE}apply/not-a-listing`); await p.waitForSelector('text=This listing is closed');
         await ctx.close();

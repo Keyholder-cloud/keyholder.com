@@ -1085,3 +1085,5 @@ html body .score-ring[style*="--ring"] { background: conic-gradient(from 0deg, #
 .rail-results .more-item { padding: 10px 12px; border-radius: 10px; gap: 12px; }
 .rail-results .more-item strong { font-size: 15px; }
 .rail-results .more-item span span { font-size: 13px; }
+
+.ap-doc-who { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; font-size: 14px; font-weight: 600; }

@@ -7,7 +7,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import type { Applicant, Lease, Listing, Notice, Tenant, Unit } from '../data/types';
 import { currentLine, receiptToSend, unitTenant, useStore } from '../data/store';
-import { serverMode } from '../data/api';
+import { api, serverMode } from '../data/api';
 import { canAddProperty, FREE_PROPERTIES, useUpgrade } from '../components/Billing';
 import { activeLeases, byRoom, currentLeases, hasSpace, leaseLedger, openRooms, paidOn, roomsLine, roomsPaid, roomsPill } from '../lib/finance';
 import { applicantPeople } from '../lib/people';
@@ -711,18 +711,10 @@ function ApplicantDetails({ a, rent }: { a: Applicant; rent: number }) {
         <div>Vehicles</div><div>{a.vehicles ?? '—'}</div>
         <div>Pets / smoking</div><div>{a.pets ? `Yes${a.notes ? ` (${a.notes})` : ''}` : 'No pets'} · {a.smoking ? 'Smokes' : 'Non-smoking'}</div>
         <div>Other reference</div><div style={{ fontFamily: 'inherit' }}>{a.references}</div>
-        <div>Documents</div><div style={{ fontFamily: 'inherit' }}>{a.documents?.join(', ') || 'None yet'}</div>
+        {a.documents?.length ? <><div>Other documents</div><div style={{ fontFamily: 'inherit' }}>{a.documents.join(', ')}</div></> : null}
         <div>Credit check</div><div style={{ fontFamily: 'inherit' }}>{a.creditConsent ? (a.ids ? 'Consent to a soft check (does not affect their score)' : 'Consent given') : 'No consent'}</div>
       </div>
-      {(a.ids?.length || a.creditScore) && <>
-        <h3 style={{ margin: '16px 0 6px' }}>ID and credit score</h3>
-        <div className="kv" id={`ap-docs-${a.id}`}>
-          {a.ids?.map((x, i) => <span key={x.fileId} style={{ display: 'contents' }}><div>ID {i + 1}</div><div style={{ fontFamily: 'inherit' }}>{x.type} <FileView id={x.fileId} label={x.type} /></div></span>)}
-          {a.creditScore && <><div>Credit score</div><div>{a.creditScore}{a.creditSource ? ` · ${a.creditSource}` : ''}</div></>}
-          {a.creditReportFileId && <><div>Credit report</div><div><FileView id={a.creditReportFileId} label="Credit report" /></div></>}
-        </div>
-        <p className="tiny soft">Only you can see these. They are deleted with the application (90 days after you decline it).</p>
-      </>}
+      <ApplicantDocs a={a} />
       <h3 style={{ margin: '20px 0 6px' }}>Your assessment</h3>
       <div className="assess-checks">{checks.map(([k, label]) => (
         <label key={k} className="check"><input type="checkbox" checked={!!as[k]} onChange={(e) => setA({ [k]: e.target.checked })} />{label}</label>
@@ -737,8 +729,60 @@ function ApplicantDetails({ a, rent }: { a: Applicant; rent: number }) {
   );
 }
 
+/** Everyone's documents: the first applicant's from the form, each co-applicant's from their own link (or who is still waiting). */
+function ApplicantDocs({ a }: { a: Applicant }) {
+  const { act } = useStore();
+  const [note, setNote] = useState<Record<number, string>>({});
+  const [busy, setBusy] = useState<number | null>(null);
+  const people = applicantPeople(a);
+  const co = people.slice(1);
+  if (!a.ids?.length && !a.creditScore && !co.length) return null;
+  const done = co.filter((p) => p.docs).length;
+  const ask = async (i: number, send: boolean) => {
+    setBusy(i); setNote((n) => ({ ...n, [i]: '' }));
+    try {
+      const r = await api<{ url?: string; sent?: string; at: string }>('POST', `/api/applicants/${encodeURIComponent(a.id)}/ask`, { person: i, send });
+      act.updateApplicant(a.id, { people: people.map((p, j) => (j === i ? { ...p, asked: r.at } : p)) });
+      if (r.url) { await navigator.clipboard?.writeText(r.url).catch(() => undefined); setNote((n) => ({ ...n, [i]: `Link copied. It works for ${14} days: send it to ${people[i].name.split(' ')[0]} by text or email.` })); }
+      else setNote((n) => ({ ...n, [i]: `Reminder sent to ${r.sent}.` }));
+    } catch (x) { setNote((n) => ({ ...n, [i]: (x as Error).message })); } finally { setBusy(null); }
+  };
+  const stubs = (list?: { fileId: string; name: string }[]) => (list?.length ? list.map((x, k) => <FileView key={x.fileId} id={x.fileId} label={`Pay stub ${k + 1}`} text={`Stub ${k + 1}`} />) : <span className="soft">None</span>);
+  return <>
+    <h3 style={{ margin: '16px 0 6px' }}>Documents{co.length ? <span className="small soft" id={`ap-docs-count-${a.id}`}> · {done + (a.ids?.length ? 1 : 0)} of {people.length} people have sent theirs</span> : null}</h3>
+    <div id={`ap-docs-${a.id}`}>
+      {co.length > 0 && <h4 className="ap-doc-who">{people[0].name}</h4>}
+      <div className="kv">
+        {a.ids?.map((x, i) => <span key={x.fileId} style={{ display: 'contents' }}><div>ID {i + 1}</div><div style={{ fontFamily: 'inherit' }}>{x.type} <FileView id={x.fileId} label={x.type} /></div></span>)}
+        {a.creditScore ? <><div>Credit score</div><div>{a.creditScore}{a.creditSource ? ` · ${a.creditSource}` : ''}</div></> : null}
+        {a.creditReportFileId && <><div>Credit report</div><div><FileView id={a.creditReportFileId} label="Credit report" /></div></>}
+        {a.ids?.length ? <><div>Pay stubs</div><div className="btn-row" style={{ gap: 4 }}>{stubs(a.payStubs)}</div></> : null}
+      </div>
+      {co.map((p, k) => {
+        const i = k + 1;
+        return <div key={i}>
+          <h4 className="ap-doc-who" id={`ap-co-${a.id}-${i}`}>{p.name} {p.docs ? <span className="status paid">Documents in</span> : <span className="status due">Waiting{p.asked ? ` · asked ${fmtDate(p.asked.slice(0, 10))}` : ''}</span>}</h4>
+          {p.docs ? <div className="kv">
+            {p.docs.ids.map((x, j) => <span key={x.fileId} style={{ display: 'contents' }}><div>ID {j + 1}</div><div style={{ fontFamily: 'inherit' }}>{x.type} <FileView id={x.fileId} label={x.type} /></div></span>)}
+            <div>Credit score</div><div>{p.docs.creditScore} · {p.docs.creditSource}</div>
+            {p.docs.creditReportFileId && <><div>Credit report</div><div><FileView id={p.docs.creditReportFileId} label="Credit report" /></div></>}
+            <div>Pay stubs</div><div className="btn-row" style={{ gap: 4 }}>{stubs(p.docs.payStubs)}</div>
+          </div> : serverMode() ? <>
+            <div className="btn-row">
+              {p.email && <button type="button" className="btn small" id={`ap-remind-${a.id}-${i}`} disabled={busy === i} onClick={() => void ask(i, true)}><Icon name="send" size={14} />{p.asked ? 'Send reminder' : 'Ask for documents'}</button>}
+              <button type="button" className="btn small ghost" id={`ap-copy-${a.id}-${i}`} disabled={busy === i} onClick={() => void ask(i, false)}><Icon name="share" size={14} />Copy link</button>
+            </div>
+            {note[i] && <p className="small soft" role="status" style={{ margin: '4px 0 0' }}>{note[i]}</p>}
+          </> : <p className="small soft">Waiting for their documents.</p>}
+        </div>;
+      })}
+    </div>
+    <p className="tiny soft">Only you can see these. They are deleted with the application (90 days after you decline it).</p>
+  </>;
+}
+
 /** Opens an applicant's ID or credit report (kept on the server, for the landlord only). */
-function FileView({ id, label }: { id: string; label: string }) {
+function FileView({ id, label, text = 'View' }: { id: string; label: string; text?: string }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   if (!serverMode()) return null;
@@ -752,7 +796,7 @@ function FileView({ id, label }: { id: string; label: string }) {
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (x) { w?.close(); setErr((x as Error).message); } finally { setBusy(false); }
   };
-  return <><button type="button" className="btn small ghost" onClick={open} aria-label={`View ${label}`} disabled={busy}><Icon name="search" size={14} />{busy ? 'Opening…' : 'View'}</button>{err && <span className="small acct-error"> {err}</span>}</>;
+  return <><button type="button" className="btn small ghost" onClick={open} aria-label={`View ${label}`} disabled={busy}><Icon name="search" size={14} />{busy ? 'Opening…' : text}</button>{err && <span className="small acct-error"> {err}</span>}</>;
 }
 
 // =====================================================================================

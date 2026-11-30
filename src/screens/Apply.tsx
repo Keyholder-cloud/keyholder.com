@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api } from '../data/api';
 import { Brand } from '../components/Brand';
 import { Icon } from '../components/Icon';
@@ -8,7 +8,7 @@ import { fmt0 } from '../lib/money';
 import { CREDIT_SOURCES, ID_TYPES } from '../lib/applyDocs';
 
 /** A file ready to send: photos are made smaller (a JPEG up to 1800 px), a PDF goes as it is. */
-type Up = { name: string; mime: string; data: string; size: number };
+export type Up = { name: string; mime: string; data: string; size: number };
 async function readUpload(file: File): Promise<Up> {
   const b64 = (blob: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = () => no(r.error); r.readAsDataURL(blob); });
   if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
@@ -47,6 +47,83 @@ function UploadField({ id, label, value, onChange }: { id: string; label: string
   );
 }
 
+/** Several files (pay stubs): add as many as needed, each can be removed. */
+function MultiUpload({ id, files, onChange, max = 12 }: { id: string; files: Up[]; onChange: (f: Up[]) => void; max?: number }) {
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  // The latest list, so files added while others are still being read are all kept.
+  const now = useRef(files); now.current = files;
+  return (
+    <div className="field apply-upload" id={`${id}-list`}>
+      {files.map((x, i) => (
+        <div key={i} className="apply-drop done"><Icon name="check" size={18} /><span>{x.name} · {Math.max(1, Math.round(x.size / 1024))} KB</span>
+          <button type="button" className="btn ghost small" onClick={() => onChange(files.filter((_, j) => j !== i))}>Remove</button></div>
+      ))}
+      {files.length < max && <label className="apply-drop" htmlFor={id}><Icon name={busy ? 'clock' : 'plus'} size={18} /><span>{busy ? 'Reading…' : files.length ? 'Add another pay stub' : 'Take a photo or choose files'}</span></label>}
+      <input id={id} className="apply-file" type="file" multiple accept="image/*,application/pdf" onChange={async (e) => {
+        const list = [...(e.target.files ?? [])].slice(0, max - files.length); e.target.value = ''; if (!list.length) return;
+        setErr(''); setBusy(true);
+        for (const f of list) {
+          try { const u = await readUpload(f); now.current = [...now.current, u].slice(0, max); onChange(now.current); } catch (x) { setErr(`${f.name}: ${(x as Error).message}`); }
+        }
+        setBusy(false);
+      }} />
+      {err && <span className="small acct-error" role="alert">{err}</span>}
+    </div>
+  );
+}
+
+/** One person's documents: two IDs, credit score (and report), pay stubs. The same on the application and on a co-applicant's link. */
+export type Docs = { ids: { type: string; file: Up | null }[]; score: string; source: string; report: Up | null; stubs: Up[] };
+export const blankDocs = (): Docs => ({ ids: [{ type: ID_TYPES[0], file: null }, { type: ID_TYPES[1], file: null }], score: '', source: '', report: null, stubs: [] });
+const idsOkOf = (d: Docs) => d.ids.every((x) => !!x.file) && (d.ids[0].type !== d.ids[1].type || d.ids[0].type === 'Other government ID');
+// The credit report is required when more than one person applies (each sends theirs); optional for one person alone.
+const creditOkOf = (d: Docs, needReport = false) => { const n = Number(d.score); return Number.isInteger(n) && n >= 300 && n <= 900 && !!d.source && (!needReport || !!d.report); };
+export const docsOk = (d: Docs, needReport = false) => idsOkOf(d) && creditOkOf(d, needReport) && d.stubs.length > 0;
+const file = (u: Up) => ({ name: u.name, mime: u.mime, data: u.data });
+export const docsPayload = (d: Docs) => ({
+  ids: d.ids.map((x) => ({ type: x.type, file: file(x.file!) })),
+  credit: { score: Number(d.score), source: d.source, ...(d.report ? { report: file(d.report) } : {}) },
+  payStubs: d.stubs.map(file),
+});
+/** What is still missing, said plainly (shown under the Send button). */
+export const docsMissing = (d: Docs, needReport = false) => [!idsOkOf(d) && 'two pieces of ID', !creditOkOf(d, needReport) && (needReport ? 'your credit score and report' : 'your credit score'), !d.stubs.length && 'pay stubs'].filter(Boolean) as string[];
+
+export function DocsFields({ d, set, p = 'ap', needReport = false }: { d: Docs; set: (fn: (d: Docs) => Docs) => void; p?: string; needReport?: boolean }) {
+  // Changes apply to the latest documents (a file can finish reading after other fields were changed).
+  const setId = (i: number, x: Partial<{ type: string; file: Up | null }>) => set((v) => ({ ...v, ids: v.ids.map((y, j) => (j === i ? { ...y, ...x } : y)) }));
+  const n = Number(d.score);
+  return (
+    <>
+      <h2 className="apply-h"><Icon name="user" size={18} />ID and credit score</h2>
+      <p className="small soft" style={{ marginTop: -4 }}>Two different pieces of government photo ID, and your credit score. Both are required.</p>
+      <div className="grid2">
+        {d.ids.map((x, i) => (
+          <fieldset key={i} className="apply-person apply-id">
+            <legend>ID {i + 1}</legend>
+            <label className="field"><span>Type</span>
+              <select className="input" id={`${p}-idt${i}`} value={x.type} onChange={(e) => setId(i, { type: e.target.value })}>{ID_TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
+            <UploadField id={`${p}-idf${i}`} label="Photo or PDF" value={x.file} onChange={(f) => setId(i, { file: f })} />
+          </fieldset>
+        ))}
+      </div>
+      {d.ids[0].type === d.ids[1].type && d.ids[0].type !== 'Other government ID' && <p className="small acct-error" role="alert">Choose two different kinds of ID.</p>}
+      <div className="callout apply-soft" id={`${p}-soft`}><Icon name="shield" size={16} /><span><strong>This is a soft credit check. It does not affect your credit score.</strong> Get your score free from Borrowell or Credit Karma, or in your bank's app.</span></div>
+      <div className="grid2">
+        <label className="field"><span>Credit score (300 to 900)</span><input className="input" id={`${p}-score`} inputMode="numeric" value={d.score} onChange={(e) => { const score = e.target.value.replace(/\D/g, '').slice(0, 3); set((v) => ({ ...v, score })); }} placeholder="e.g. 720" /></label>
+        <label className="field"><span>Where it is from</span>
+          <select className="input" id={`${p}-src`} value={d.source} onChange={(e) => { const source = e.target.value; set((v) => ({ ...v, source })); }}><option value="">Choose…</option>{CREDIT_SOURCES.map((t) => <option key={t}>{t}</option>)}</select></label>
+      </div>
+      {d.score && n && (n < 300 || n > 900) ? <p className="small acct-error" role="alert">A credit score is between 300 and 900.</p> : null}
+      <UploadField id={`${p}-report`} label={needReport ? 'Credit report or screenshot (required when applying with others)' : 'Credit report or screenshot (optional)'} value={d.report} onChange={(report) => set((v) => ({ ...v, report }))} />
+
+      <h2 className="apply-h"><Icon name="cash" size={18} />Pay stubs</h2>
+      <p className="small soft" style={{ marginTop: -4 }} id={`${p}-stubs-hint`}><strong>At least the last 3 months.</strong> Add as many as you need: photos or PDFs. Self-employed? Add your last Notice of Assessment or 3 months of bank statements instead.</p>
+      <MultiUpload id={`${p}-stubs`} files={d.stubs} onChange={(stubs) => set((v) => ({ ...v, stubs }))} />
+    </>
+  );
+}
+
 // The public application form (keyholder.cloud/apply/<listing>): works on any phone, no account needed.
 // It never asks about family status, children, age, religion, ethnicity, place of origin, disability or public
 // assistance (Ontario Human Rights Code). What is sent goes to the landlord's applications for that unit.
@@ -62,14 +139,8 @@ export function ApplyPage({ slug }: { slug: string }) {
   const [missing, setMissing] = useState('');
   const [people, setPeople] = useState<P[]>([blank()]);
   const [f, setF] = useState({ occupants: 1, moveIn: '', currentAddress: '', yearsAtAddress: '', currentRent: undefined as number | undefined, landlordName: '', landlordPhone: '', reasonLeaving: '', employedYears: '', pets: false, petsWhat: '', smoking: false, vehicles: 0, references: '', notes: '', consentReferences: false, creditConsent: false, website: '' });
-  const [ids, setIds] = useState<{ type: string; file: Up | null }[]>([{ type: ID_TYPES[0], file: null }, { type: ID_TYPES[1], file: null }]);
-  const [score, setScore] = useState('');
-  const [source, setSource] = useState<string>('');
-  const [report, setReport] = useState<Up | null>(null);
-  const setId = (i: number, x: Partial<{ type: string; file: Up | null }>) => { setIds((v) => v.map((y, j) => (j === i ? { ...y, ...x } : y))); setErr(''); };
-  const scoreN = Number(score);
-  const idsOk = ids.every((x) => !!x.file) && (ids[0].type !== ids[1].type || ids[0].type === 'Other government ID');
-  const creditOk = Number.isInteger(scoreN) && scoreN >= 300 && scoreN <= 900 && !!source;
+  const [docs, setDocsRaw] = useState<Docs>(blankDocs);
+  const setDocs = (fn: (d: Docs) => Docs) => { setDocsRaw(fn); setErr(''); };
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [sent, setSent] = useState(false);
@@ -80,7 +151,9 @@ export function ApplyPage({ slug }: { slug: string }) {
   useEffect(() => { document.title = l ? `Apply for Unit ${l.unit} · ${l.address}` : 'Rental application'; }, [l]);
   const set = (x: Partial<typeof f>) => { setF((v) => ({ ...v, ...x })); setErr(''); };
   const setP = (i: number, x: Partial<P>) => { setPeople((ps) => ps.map((p, j) => (j === i ? { ...p, ...x } : p))); setErr(''); };
-  const ok = people[0].name.trim().length > 1 && /\S+@\S+\.\S+/.test(people[0].email) && f.currentAddress.trim().length > 2 && !!f.moveIn && f.consentReferences && f.creditConsent && idsOk && creditOk;
+  // Applying with others: everyone sends a credit report.
+  const together = people.slice(1).some((p) => p.name.trim());
+  const ok = people[0].name.trim().length > 1 && /\S+@\S+\.\S+/.test(people[0].email) && f.currentAddress.trim().length > 2 && !!f.moveIn && f.consentReferences && f.creditConsent && docsOk(docs, together);
   const submit = async (e: FormEvent) => {
     e.preventDefault(); if (preview) { setErr('This is a preview: nothing is sent. Applicants see this same form.'); return; }
     if (!ok || busy) return;
@@ -93,8 +166,7 @@ export function ApplyPage({ slug }: { slug: string }) {
         employedYears: f.employedYears ? Number(f.employedYears) : undefined, pets: f.pets, petsWhat: f.pets ? f.petsWhat.trim() || undefined : undefined, smoking: f.smoking,
         vehicles: Number(f.vehicles) || 0, references: f.references.trim() || undefined, notes: f.notes.trim() || undefined,
         consentReferences: true, creditConsent: true, website: f.website,
-        ids: ids.map((x) => ({ type: x.type, file: { name: x.file!.name, mime: x.file!.mime, data: x.file!.data } })),
-        credit: { score: scoreN, source, ...(report ? { report: { name: report.name, mime: report.mime, data: report.data } } : {}) },
+        ...docsPayload(docs),
       });
       setSent(true); window.scrollTo(0, 0);
     } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
@@ -125,7 +197,7 @@ export function ApplyPage({ slug }: { slug: string }) {
             <legend>{i === 0 ? 'You' : `Person ${i + 1}`}{i > 0 && <button type="button" className="btn ghost small" onClick={() => setPeople((ps) => ps.filter((_, j) => j !== i))}>Remove</button>}</legend>
             <div className="grid2">
               <label className="field"><span>Full legal name</span><input className="input" id={`ap-n${i}`} value={p.name} onChange={(e) => setP(i, { name: e.target.value })} autoComplete={i ? 'off' : 'name'} /></label>
-              <label className="field"><span>Email{i ? ' (optional)' : ''}</span><input className="input" id={`ap-e${i}`} type="email" value={p.email} onChange={(e) => setP(i, { email: e.target.value })} autoComplete={i ? 'off' : 'email'} /></label>
+              <label className="field"><span>Email{i ? ' (we send them a link for their documents)' : ''}</span><input className="input" id={`ap-e${i}`} type="email" value={p.email} onChange={(e) => setP(i, { email: e.target.value })} autoComplete={i ? 'off' : 'email'} /></label>
               <label className="field"><span>Phone</span><input className="input" id={`ap-p${i}`} type="tel" value={p.phone} onChange={(e) => setP(i, { phone: e.target.value })} autoComplete={i ? 'off' : 'tel'} /></label>
               <label className="field"><span>Employer</span><input className="input" id={`ap-w${i}`} value={p.employer} onChange={(e) => setP(i, { employer: e.target.value })} /></label>
               <label className="field"><span>Job title</span><input className="input" value={p.jobTitle} onChange={(e) => setP(i, { jobTitle: e.target.value })} /></label>
@@ -162,33 +234,15 @@ export function ApplyPage({ slug }: { slug: string }) {
         {/* Left empty by people; filled in by bots. */}
         <input className="apply-hp" tabIndex={-1} autoComplete="off" aria-hidden value={f.website} onChange={(e) => set({ website: e.target.value })} name="website" />
 
-        <h2 className="apply-h"><Icon name="user" size={18} />ID and credit score</h2>
-        <p className="small soft" style={{ marginTop: -4 }}>Two different pieces of government photo ID, and your credit score. Both are required.</p>
-        <div className="grid2">
-          {ids.map((x, i) => (
-            <fieldset key={i} className="apply-person apply-id">
-              <legend>ID {i + 1}</legend>
-              <label className="field"><span>Type</span>
-                <select className="input" id={`ap-idt${i}`} value={x.type} onChange={(e) => setId(i, { type: e.target.value })}>{ID_TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
-              <UploadField id={`ap-idf${i}`} label="Photo or PDF" value={x.file} onChange={(file) => setId(i, { file })} />
-            </fieldset>
-          ))}
-        </div>
-        {ids[0].type === ids[1].type && ids[0].type !== 'Other government ID' && <p className="small acct-error" role="alert">Choose two different kinds of ID.</p>}
-        <div className="callout apply-soft" id="ap-soft"><Icon name="shield" size={16} /><span><strong>This is a soft credit check. It does not affect your credit score.</strong> Get your score free from Borrowell or Credit Karma, or in your bank's app.</span></div>
-        <div className="grid2">
-          <label className="field"><span>Credit score (300 to 900)</span><input className="input" id="ap-score" inputMode="numeric" value={score} onChange={(e) => { setScore(e.target.value.replace(/\D/g, '').slice(0, 3)); setErr(''); }} placeholder="e.g. 720" /></label>
-          <label className="field"><span>Where it is from</span>
-            <select className="input" id="ap-src" value={source} onChange={(e) => setSource(e.target.value)}><option value="">Choose…</option>{CREDIT_SOURCES.map((t) => <option key={t}>{t}</option>)}</select></label>
-        </div>
-        {score && !creditOk && Number(score) && (scoreN < 300 || scoreN > 900) ? <p className="small acct-error" role="alert">A credit score is between 300 and 900.</p> : null}
-        <UploadField id="ap-report" label="Credit report or screenshot (optional)" value={report} onChange={setReport} />
+        <DocsFields d={docs} set={setDocs} needReport={together} />
+        {people.slice(1).some((p) => p.name.trim()) && <p className="callout small" id="ap-co-note"><Icon name="mail" size={16} /><span>These are your own documents. {people.slice(1).filter((p) => p.name.trim()).map((p) => p.name.trim().split(' ')[0]).join(' and ')} will get {people.slice(1).filter((p) => p.name.trim()).length > 1 ? 'their own links' : 'their own link'} by email to send {people.slice(1).filter((p) => p.name.trim()).length > 1 ? 'theirs' : 'theirs'}: ID, credit score and pay stubs.</span></p>}
 
         <h2 className="apply-h"><Icon name="shield" size={18} />Consent</h2>
         <label className="check"><input type="checkbox" id="ap-consent" checked={f.consentReferences} onChange={(e) => set({ consentReferences: e.target.checked })} />I agree {l.landlord} may contact my references, current landlord and employer.</label>
         <label className="check"><input type="checkbox" id="ap-credit" checked={f.creditConsent} onChange={(e) => set({ creditConsent: e.target.checked })} />I agree to a soft credit check. A soft check does not affect my credit score. My SIN is never required.</label>
         <p className="tiny soft">Sent only to {l.landlord}, through Keyholder; you get a copy by email as a PDF (without your ID). Your ID is shown only to {l.landlord}. Declined applications are deleted after 90 days. Keyholder never asks about family status, age, religion, ethnicity, place of origin, disability or public assistance.</p>
         {err && <p className="small acct-error" role="alert">{err}</p>}
+        {!preview && !docsOk(docs, together) && <p className="small soft" id="ap-missing">Still needed: {docsMissing(docs, together).join(', ')}.</p>}
         <button className="btn primary acct-login-btn" id="ap-send" disabled={preview ? false : !ok || busy}>{preview ? 'Send application (preview)' : busy ? 'Sending…' : 'Send application'}</button>
       </form>
     </div>

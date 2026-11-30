@@ -407,10 +407,23 @@ export interface Listing {
 export type ApplicantStatus = 'new' | 'shortlisted' | 'declined' | 'offered' | 'accepted';
 
 /** One person on an application, with their own contact details, job and income. */
+/** A co-applicant's own documents, sent from their private link (files kept on the server, for the landlord only). */
+export interface PersonDocs {
+  ids: { type: string; fileId: string }[];
+  creditScore: number;
+  creditSource: string;
+  creditReportFileId?: string;
+  payStubs: { fileId: string; name: string }[];
+  at: string;
+}
+
 export interface ApplicantPerson extends Person {
   employer: string;
   jobTitle?: string;
   monthlyIncome: Cents;
+  /** Co-applicants (everyone after the first): their documents once sent, and when they were last asked. */
+  docs?: PersonDocs;
+  asked?: string;
 }
 
 export interface Applicant {
@@ -421,6 +434,8 @@ export interface Applicant {
   creditScore?: number;
   creditSource?: string;
   creditReportFileId?: string;
+  /** The first applicant's pay stubs (at least the last 3 months). */
+  payStubs?: { fileId: string; name: string }[];
   unitId: ID;
   names: string[];
   email: string;

@@ -3,6 +3,7 @@ import * as sync from './data/sync';
 import { resumePlaidOAuth } from './data/plaid';
 import { ApplyPage, applySlug } from './screens/Apply';
 import { TenantLinkPage, tenantToken } from './screens/TenantLink';
+import { CoApplyPage, coToken } from './screens/CoApply';
 import { trackPath } from './components/BackCrumb';
 import { HashRouter, MemoryRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { embedded } from './components/ui';
@@ -39,6 +40,9 @@ export function App() {
   // A tenant's own link (keyholder.cloud/t/<token>): their inspection report or lease.
   const token = tenantToken();
   if (token) return <TenantLinkPage token={token} />;
+  // A co-applicant's own link (keyholder.cloud/co/<token>): they send their ID, credit score and pay stubs.
+  const co = coToken();
+  if (co) return <CoApplyPage token={co} />;
   return (
     <StoreProvider>
       {embedded ? <MemoryRouter><Root /></MemoryRouter> : <HashRouter><Root /></HashRouter>}

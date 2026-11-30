@@ -33,6 +33,7 @@ import { hasLeasePdf, hasOfficialForm, OFFICIAL } from '../src/lib/ltbForms';
 import { leasePdf } from './leasePdf';
 import { formById } from '../src/lib/forms';
 import { registerDocs } from './docs';
+import { askCoApplicant, MAX_STUBS, registerCoApply } from './coapply';
 
 declare module 'fastify' {
   interface FastifyRequest { user: User | null; sessionToken: string | null }
@@ -1049,23 +1050,33 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
     // Two different pieces of government photo ID and the credit score (from a soft check), all required.
     ids: z.array(z.object({ type: z.enum(ID_TYPES), file: UploadFile })).length(2).refine((x) => x[0].type !== x[1].type || x[0].type === 'Other government ID', 'Add two different kinds of ID.'),
     credit: z.object({ score: z.number().int().min(300).max(900), source: z.enum(CREDIT_SOURCES), report: UploadFile.optional() }),
+    // Pay stubs: at least the last 3 months (the applicant adds as many as they need).
+    payStubs: z.array(UploadFile).min(1, 'Add your pay stubs (at least the last 3 months).').max(MAX_STUBS),
   });
-  app.post('/api/apply/:slug', { bodyLimit: 20 * 1024 * 1024, config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } }, async (req, reply) => {
+  app.post('/api/apply/:slug', { bodyLimit: 64 * 1024 * 1024, config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } }, async (req, reply) => {
     const { slug } = Slug.parse(req.params);
     const b = Application.parse(req.body);
     if (!b.people[0].email) fail(400, 'Add an email so the landlord can reach you.');
+    // Applying with others: everyone sends a credit report (each co-applicant sends theirs by their own link).
+    if (b.people.length > 1 && !b.credit.report) fail(400, 'Add your credit report or a screenshot of it: it is required when applying with others.');
     const idBytes = b.ids.map((x) => fileBytes(x.file));
     const reportBytes = b.credit.report ? fileBytes(b.credit.report) : null;
+    const stubBytes = b.payStubs.map(fileBytes);
+    if ([...idBytes, ...(reportBytes ? [reportBytes] : []), ...stubBytes].reduce((n, x) => n + x.length, 0) > 45 * 1024 * 1024) fail(413, 'These files are too big together. Use photos instead of large PDFs.');
     const f = await listingBySlug(slug); if (!f) fail(404, 'This listing is closed or the link is not right. Ask the landlord for a new link.');
     const d = structuredClone(f!.state.data!) as AppState;
     const id = randomUUID();
     const today = new Date().toISOString().slice(0, 10);
-    const people = b.people.map((p) => ({ name: p.name, email: p.email, phone: p.phone, employer: p.employer, jobTitle: p.jobTitle, monthlyIncome: p.monthlyIncome }));
+    const asked = new Date().toISOString();
+    // Everyone after the first is asked for their own documents by their own link (when they have an email).
+    const people = b.people.map((p, i) => ({ name: p.name, email: p.email, phone: p.phone, employer: p.employer, jobTitle: p.jobTitle, monthlyIncome: p.monthlyIncome, ...(i > 0 && p.email ? { asked } : {}) }));
     const applicantId = `ap-${id.slice(0, 12)}`;
     const idFiles = b.ids.map(() => randomUUID());
     const reportFile = reportBytes ? randomUUID() : null;
+    const stubFiles = b.payStubs.map(() => randomUUID());
     d.applicants.push({
       ids: b.ids.map((x, i) => ({ type: x.type, fileId: idFiles[i] })), creditScore: b.credit.score, creditSource: b.credit.source, ...(reportFile ? { creditReportFileId: reportFile } : {}),
+      payStubs: b.payStubs.map((x, i) => ({ fileId: stubFiles[i], name: x.name.slice(0, 120) })),
       id: applicantId, unitId: f!.unit.id, names: people.map((p) => p.name), email: people[0].email, phone: people[0].phone, submitted: today, moveIn: b.moveIn,
       currentAddress: b.currentAddress, yearsAtAddress: b.yearsAtAddress, employer: people.map((p) => p.employer).filter(Boolean).join('; '),
       monthlyIncome: people.reduce((a, p) => a + p.monthlyIncome, 0), references: b.references ?? '', pets: b.pets,
@@ -1080,6 +1091,10 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
       db.query('insert into application_files (id, account_id, applicant_id, kind, label, mime, data) values ($1, $2, $3, $4, $5, $6, $7)', [fid, f!.accountId, applicantId, kind, label, mime, data]);
     for (const [i, x] of b.ids.entries()) await save(idFiles[i], `id${i + 1}`, x.type, x.file.mime, idBytes[i]);
     if (reportFile && reportBytes) await save(reportFile, 'credit', 'Credit report', b.credit.report!.mime, reportBytes);
+    for (const [i, x] of b.payStubs.entries()) await save(stubFiles[i], `paystub${i + 1}`, `Pay stub ${i + 1}`, x.mime, stubBytes[i]);
+    const saved = d.applicants.find((x) => x.id === applicantId)!;
+    for (let i = 1; i < people.length; i++) if (people[i].email) await askCoApplicant(db, cfg, f!.accountId, d, saved, i).catch(() => null);
+    const others = people.slice(1);
 
     // The completed application as a PDF: to the landlord (with the ID) and to the applicant (without it).
     const names = people.map((p) => p.name).join(' & ');
@@ -1099,12 +1114,12 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
     const filename = `Rental application - ${names.replace(/[^\w &.-]/g, '')}.pdf`.slice(0, 120);
     if (f!.ownerEmail) {
       await queueMail(db, { accountId: f!.accountId, kind: 'application', to: f!.ownerEmail, subject: `New application for Unit ${f!.unit.label}, ${f!.prop.nickname}`,
-        text: `${names} applied for Unit ${f!.unit.label} at ${f!.prop.address}.\n\nThe full application is attached as a PDF, with their two pieces of ID${reportFile ? ' and credit report' : ''}. Credit score: ${b.credit.score} (${b.credit.source}).\n\nReview it in Keyholder: ${cfg.appUrl}/#/rent/property/${f!.prop.id}/find\n`,
+        text: `${names} applied for Unit ${f!.unit.label} at ${f!.prop.address}.\n\nThe full application is attached as a PDF, with ${others.length ? `${people[0].name.split(' ')[0]}'s` : 'their'} two pieces of ID${reportFile ? ' and credit report' : ''}. Credit score: ${b.credit.score} (${b.credit.source}). ${b.payStubs.length} pay stub${b.payStubs.length > 1 ? 's are' : ' is'} in Keyholder.${others.length ? `\n\n${others.map((p) => p.email ? `${p.name} was emailed a private link to send their own ID, credit report and pay stubs.` : `${p.name} has no email on the application: copy their link in Keyholder and send it to them.`).join('\n')}` : ''}\n\nReview it in Keyholder: ${cfg.appUrl}/#/rent/property/${f!.prop.id}/find\n`,
         dedupeKey: `application-${id}`, attachment: { kind: 'application', data: pdf, fileIds: [...idFiles, ...(reportFile ? [reportFile] : [])], filename } }).catch(() => null);
     }
     await queueMail(db, { accountId: f!.accountId, kind: 'application-copy', to: people[0].email, toName: people[0].name, ...(f!.ownerEmail ? { replyTo: f!.ownerEmail, cc: f!.ownerEmail } : {}),
       subject: `Your application for Unit ${f!.unit.label}, ${f!.prop.address}`,
-      text: `Hi ${people[0].name.split(' ')[0]},\n\nThank you for applying for Unit ${f!.unit.label} at ${f!.prop.address}. A copy of your application is attached as a PDF for your records. ${f!.landlord} will contact you by email or phone.\n\nYour ID is not included in this copy; it was sent only to the landlord.\n\n—\nSent for ${d.profile.name || 'your landlord'} by Keyholder. Reply to this email to reach your landlord.`,
+      text: `Hi ${people[0].name.split(' ')[0]},\n\nThank you for applying for Unit ${f!.unit.label} at ${f!.prop.address}. A copy of your application is attached as a PDF for your records. ${f!.landlord} will contact you by email or phone.\n\nYour ID is not included in this copy; it was sent only to the landlord.${others.some((p) => p.email) ? ` ${others.filter((p) => p.email).map((p) => p.name.split(' ')[0]).join(' and ')} will get their own link by email to send their documents.` : ''}\n\n—\nSent for ${d.profile.name || 'your landlord'} by Keyholder. Reply to this email to reach your landlord.`,
       dedupeKey: `application-copy-${id}`, attachment: { kind: 'application', data: pdf, fileIds: [], filename } }).catch(() => null);
     return reply.code(201).send({ ok: true });
   });
@@ -1121,6 +1136,8 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
 
   // ---------------- Inspections and leases: photos, reports, tenants' secure links ----------------
   registerDocs(app, { db, cfg, fail, ownerAccount, ip });
+  // ---------------- Co-applicants send their own documents (/co/<token>) ----------------
+  registerCoApply(app, { db, cfg, fail, ownerAccount, UploadFile, fileBytes });
 
   // ---------------- Start fresh for real bank data (super user only) ----------------
   app.post('/api/admin/start-fresh', { config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } }, async (req) => {
@@ -1238,7 +1255,7 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
   };
   app.setNotFoundHandler(async (req, reply) => {
     if (req.url.startsWith('/api/') || req.method !== 'GET' || !page) return reply.code(404).send({ error: 'Not found.' });
-    if (/^\/t\/[A-Za-z0-9_-]+/.test(req.url)) return reply.header('Cache-Control', 'no-store').header('X-Robots-Tag', 'noindex').header('Referrer-Policy', 'no-referrer').type('text/html; charset=utf-8').send(page);
+    if (/^\/(t|co)\/[A-Za-z0-9_-]+/.test(req.url)) return reply.header('Cache-Control', 'no-store').header('X-Robots-Tag', 'noindex').header('Referrer-Policy', 'no-referrer').type('text/html; charset=utf-8').send(page);
     const m = req.url.match(/^\/apply\/([^/?#]+)/);
     if (m) return reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(await applyPage(decodeURIComponent(m[1]).toLowerCase()));
     return sendPage(reply);
