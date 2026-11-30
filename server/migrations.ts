@@ -376,4 +376,9 @@ create table if not exists share_links (
 );
 create index if not exists share_links_notice on share_links (account_id, notice_id);`,
   },
+  {
+    // Everyone on a shared lease in the To line of one email (receipts, reminders, notices), not one email each.
+    id: '020_outbox_also_to',
+    sql: `alter table outbox add column if not exists also_to jsonb;`,
+  },
 ];

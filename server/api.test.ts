@@ -243,10 +243,12 @@ describe("a landlord's data", () => {
     const r = await call('PUT', '/api/state', { cookie: alex, body: { baseRevision: cur.revision, data: s } });
     expect(r.status).toBe(200);
     const m1 = await latestMail('jpatel@tenants.ca', 'receipt');
-    const m2 = await latestMail('priya.patel@tenants.ca', 'receipt');
     expect(m1.subject).toMatch(/^Rent receipt #2001/);
     expect(m1.text_body).toContain('Receipt number: 2001');
-    expect(m2).toBeTruthy();
+    // One email with everyone on the lease in the To line, and the landlord copied.
+    const row = (await db.query<{ also_to: { email: string }[]; cc: string }>(`select also_to, cc from outbox where kind = 'receipt' and to_email = 'jpatel@tenants.ca'`))[0];
+    expect(row.also_to.map((x) => x.email)).toEqual(['priya.patel@tenants.ca']);
+    expect(row.cc?.toLowerCase()).toBe('alex@morgan.ca');
     // Saving again does not send it again.
     await call('PUT', '/api/state', { cookie: alex, body: { baseRevision: r.body.revision, data: s } });
     expect((await db.query(`select count(*)::int as n from outbox where kind = 'receipt' and to_email = 'jpatel@tenants.ca'`))[0]).toEqual({ n: 1 });

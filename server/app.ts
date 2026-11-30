@@ -839,16 +839,18 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
     const filename = formFilename(f.code, t!.names.join(' & '), n!.servedOn ?? new Date().toISOString().slice(0, 10));
     const l = s.data!.leases.find((x) => x.id === n!.leaseId); const un = s.data!.units.find((x) => x.id === l?.unitId); const pr = s.data!.properties.find((x) => x.id === un?.propertyId);
     const place = pr ? `${/^[A-Z0-9]{1,3}$/i.test(un?.label ?? '') ? `Unit ${un!.label}, ` : un ? `${un.label}, ` : ''}${pr.address}` : 'your rental';
+    // One email to everyone on the lease, with a copy to the landlord.
+    const [p, ...rest] = people;
     let queued = 0;
-    for (const [i, p] of people.entries()) {
+    {
       const id2 = await queueMail(db, {
-        to: p.email, toName: p.name, replyTo: u.email, ...(i === 0 ? { cc: u.email } : {}), kind: 'notice', accountId, dedupeKey: `notice:${n!.id}:${p.email.toLowerCase()}`,
+        to: p.email, toName: p.name, also: rest.map((x) => ({ email: x.email, name: x.name })), replyTo: u.email, cc: u.email, kind: 'notice', accountId, dedupeKey: `notice:${n!.id}`,
         subject: lease ? `Your lease to sign: ${place}` : `${f.code}: ${f.title}`,
-        text: lease ? [`Hello ${p.name || t!.names.join(' & ')},`, '',
+        text: lease ? [`Hello ${people.map((x) => x.name.split(' ')[0]).filter(Boolean).join(' & ') || t!.names.join(' & ')},`, '',
           `${landlord} has sent you your lease for ${place}: Ontario's Residential Tenancy Agreement (Standard Form of Lease, ${OFFICIAL[n!.formId].version}). It is attached as a PDF.`, '',
           `Please read it. You and ${landlord} both sign and date page 7: sign it and send a signed copy back by replying to this email (or as you agree with your landlord). Keep a copy for yourself.`, '',
           'For information about your rights, see the General Information pages of the lease, or contact the Landlord and Tenant Board: tribunalsontario.ca/ltb, 1-888-332-3234.', '',
-          `Reply to this email to reach ${landlord}.`].join('\n') : [`Hello ${p.name || t!.names.join(' & ')},`, '',
+          `Reply to this email to reach ${landlord}.`].join('\n') : [`Hello ${people.map((x) => x.name.split(' ')[0]).filter(Boolean).join(' & ') || t!.names.join(' & ')},`, '',
           `${landlord} has given you a notice: ${f.code}, ${f.title}. It is attached as the Landlord and Tenant Board's form (${OFFICIAL[n!.formId].version}).`,
           n!.terminationDate ? `The date in the notice: ${n!.terminationDate}.` : '', '',
           'Please read it carefully. For information about your rights, contact the Landlord and Tenant Board: tribunalsontario.ca/ltb, 1-888-332-3234.', '',
@@ -1189,7 +1191,7 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
     });
     app.get('/api/dev/outbox', async (req) => {
       const to = String((req.query as { to?: string }).to ?? '');
-      return db.query(`select kind, to_email, cc, subject, text_body, status, created_at, attachment->>'formId' as attached_form, attachment->>'filename' as attached_file, attachment->'fileIds' as file_ids from outbox where ($1 = '' or lower(to_email) = lower($1)) order by created_at desc limit 50`, [to]);
+      return db.query(`select kind, to_email, cc, subject, text_body, status, created_at, attachment->>'formId' as attached_form, attachment->>'filename' as attached_file, attachment->'fileIds' as file_ids from outbox where ($1 = '' or lower(to_email) = lower($1) or coalesce(also_to, '[]'::jsonb) @> jsonb_build_array(jsonb_build_object('email', $1::text))) order by created_at desc limit 50`, [to]);
     });
   }
 

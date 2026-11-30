@@ -110,15 +110,17 @@ export function tenantMails(state: AppState, m: Message, accountId: string): Mai
     ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
   }
   if (!text.trim()) return [];
-  // The landlord gets a copy of every email to a tenant (once, on the first person's email for a shared lease).
-  return people.filter((p) => p.email).map((p, i) => ({
-    kind: m.kind, to: p.email!, toName: p.name, replyTo, accountId, subject, ...(i === 0 && replyTo && m.ccLandlord !== false ? { cc: replyTo } : {}),
+  // One email to everyone on the lease (each sees who else got it), with a copy to the landlord.
+  const [first, ...rest] = people.filter((p) => p.email);
+  if (!first) return [];
+  return [{
+    kind: m.kind, to: first.email!, toName: first.name, also: rest.map((p) => ({ email: p.email!, name: p.name })), replyTo, accountId, subject,
+    ...(replyTo && m.ccLandlord !== false ? { cc: replyTo } : {}),
     text: `${text}\n\n—\nSent for ${owner} by Keyholder. Reply to this email to reach your landlord.`,
-    dedupeKey: `msg:${accountId}:${m.id}:${p.email!.toLowerCase()}`, attachment,
-  }));
+    dedupeKey: `msg:${accountId}:${m.id}`, attachment,
+  }];
 }
 
-/** Two-step sign-in by email: the 6-digit code for a device without Face ID or an authenticator app. */
 export const twoStepCodeMail = (to: string, name: string, code: string): Mail => ({
   kind: 'two-step-code', to, toName: name, subject: `${code} is your Keyholder sign-in code`,
   text: `Hi ${first(name)},\n\nYour Keyholder sign-in code is ${code}. It works once, for 10 minutes.\n\nIf you did not just sign in, do not share it: change your password in Keyholder, Settings.${sign}`,
