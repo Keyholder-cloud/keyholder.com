@@ -79,6 +79,8 @@ export function Today() {
   let headline: React.ReactNode;
   if (notDue) headline = <>Rent is due {fmtDay(occupied[0].line.due)}.</>;
   else if (!late.length && pending.size) headline = <>{paid} of {occupied.length} paid. Please confirm {pending.size === 1 ? 'one payment' : `${pending.size} payments`}.</>;
+  // Everyone has paid: the celebration. Some rent is still due (not late yet): say how many have paid.
+  else if (!late.length && paid < occupied.length) headline = <>{paid} of {occupied.length} paid.</>;
   else if (!late.length) headline = <><em className="all-in"><span className="all-in-ic" aria-hidden><Icon name="home" size={16} /></span>All rent is in.</em> Nice work.</>;
   else headline = <>{paid} of {occupied.length} paid. <span className="bad">{late.length === 1 ? `${firstName(late[0])} is late.` : `${late.length} tenants are late.`}</span></>;
 
