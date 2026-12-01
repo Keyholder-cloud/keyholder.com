@@ -258,13 +258,27 @@ function Overview({ start }: { start: () => void }) {
             <p className="lp-lede lp-hero-lede">Track every expense and income, send rent receipts, screen tenants, write notices and get your taxes ready.</p>
             <div className="btn-row lp-hero-ctas" data-cta>
               <GetStarted start={start} big />
-              <a className="lp-how-link" href="#how" onClick={(e) => { e.preventDefault(); document.getElementById('how')?.scrollIntoView({ behavior: 'smooth' }); }}>How it works<Icon name="next" size={16} /></a>
+              <a className="lp-how-link" href="#video" onClick={(e) => { e.preventDefault(); document.getElementById('video')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}><Icon name="play" size={16} />Watch how it works</a>
             </div>
             <p className="lp-go-note"><Icon name="check" size={16} />Connect your bank or upload a statement · No credit card required</p>
           </div>
           <div className="lp-hero-visual"><HeroSlider /></div>
         </div>
         <div className="lp-wrap"><JobsStrip onPick={(id) => nav(`/welcome/features?tab=${id}`)} /></div>
+      </section>
+
+      <section className="lp-sec lp-video" id="video" aria-label="Keyholder in under two minutes">
+        <div className="lp-wrap">
+          <SecHead kicker="See it in action" title="Keyholder, in under two minutes.">A real walk through the app: finding a tenant, the lease, rent and receipts, expenses, official forms and taxes.</SecHead>
+          <div className="lp-video-frame reveal">
+            {/* The browser shows its own controls; nothing plays until the visitor presses play. */}
+            <video controls preload="none" playsInline poster="/video/why-keyholder.jpg" width={1920} height={1080} aria-label="Keyholder, in under two minutes (1:43)">
+              <source src="/video/why-keyholder.mp4" type="video/mp4" />
+              <track kind="captions" src="/video/why-keyholder.vtt" srcLang="en" label="English" />
+            </video>
+          </div>
+          <p className="lp-video-note small soft">1:43 · with captions</p>
+        </div>
       </section>
 
       <section className="lp-sec lp-how" id="how">

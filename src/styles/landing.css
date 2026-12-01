@@ -723,3 +723,8 @@ html:not([data-theme]) body .lp .kh-panel-copy h3 { color: #fff; }
   html body .lp .lp-nav-in { gap: 6px; }
 }
 html body .lp .lp-how .lp-see-all .lp-arrow { color: #fff; font-weight: 700; }
+
+/* "See it in action": the product video, framed like the app pictures. */
+.lp-video-frame { max-width: 960px; margin: 0 auto; border-radius: 20px; overflow: hidden; background: #0f172a; box-shadow: 0 30px 70px -30px rgba(30, 27, 75, .45), 0 2px 8px rgba(0,0,0,.06); border: 1px solid var(--rule, #e5e7eb); }
+.lp-video-frame video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #0f172a; }
+.lp-video-note { text-align: center; margin: 12px 0 0; }
