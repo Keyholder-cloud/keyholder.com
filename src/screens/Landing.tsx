@@ -8,6 +8,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { Province } from '../data/types';
 import { useStore } from '../data/store';
 import { Icon } from '../components/Icon';
+import { VideoShare } from '../components/VideoShare';
 import { Brand } from '../components/Brand';
 import { AnnouncementBar } from '../support/Announcement';
 import { province } from '../lib/jurisdiction';
@@ -277,7 +278,7 @@ function Overview({ start }: { start: () => void }) {
               <track kind="captions" src="/video/why-keyholder.vtt" srcLang="en" label="English" />
             </video>
           </div>
-          <p className="lp-video-note small soft">1:43 · with captions</p>
+          <div className="lp-video-foot"><span className="small soft">1:43 · with captions</span><VideoShare className="btn small" /></div>
         </div>
       </section>
 

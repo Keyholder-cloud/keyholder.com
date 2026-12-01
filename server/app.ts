@@ -1253,9 +1253,30 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
       .replace(/(<meta name="twitter:title" content=")[^"]*/, `$1${attr(title)}`)
       .replace(/(<meta name="twitter:description" content=")[^"]*/, `$1${attr(desc)}`);
   };
+  // The product video on its own page (/watch): shared links show the video's title, picture and the video itself.
+  const watchPage = () => {
+    const base = cfg.appUrl.replace(/\/$/, '');
+    const title = 'Keyholder, in under two minutes';
+    const desc = 'A real walk through Keyholder for Canadian landlords: finding a tenant, the lease, rent and receipts, expenses, official forms and taxes.';
+    return page!
+      .replace(/<title>[^<]*<\/title>/, `<title>${attr(title)}</title>`)
+      .replace(/(<meta name="description" content=")[^"]*/, `$1${attr(desc)}`)
+      .replace(/(<meta property="og:type" content=")[^"]*/, '$1video.other')
+      .replace(/(<meta property="og:url" content=")[^"]*/, `$1${attr(base + '/watch')}`)
+      .replace(/(<meta property="og:title" content=")[^"]*/, `$1${attr(title)}`)
+      .replace(/(<meta property="og:description" content=")[^"]*/, `$1${attr(desc)}`)
+      .replace(/(<meta property="og:image(?::secure_url)?" content=")[^"]*/g, `$1${attr(base + '/video/why-keyholder.jpg')}`)
+      .replace(/(<meta property="og:image:width" content=")[^"]*/, '$11280').replace(/(<meta property="og:image:height" content=")[^"]*/, '$1720')
+      .replace(/(<meta property="og:image:alt" content=")[^"]*/, '$1Keyholder video')
+      .replace(/(<meta name="twitter:image" content=")[^"]*/, `$1${attr(base + '/video/why-keyholder.jpg')}`)
+      .replace(/(<meta name="twitter:title" content=")[^"]*/, `$1${attr(title)}`)
+      .replace(/(<meta name="twitter:description" content=")[^"]*/, `$1${attr(desc)}`)
+      .replace(/<\/head>/i, `    <meta property="og:video" content="${attr(base + '/video/why-keyholder.mp4')}" />\n    <meta property="og:video:secure_url" content="${attr(base + '/video/why-keyholder.mp4')}" />\n    <meta property="og:video:type" content="video/mp4" />\n    <meta property="og:video:width" content="1920" />\n    <meta property="og:video:height" content="1080" />\n  </head>`);
+  };
   app.setNotFoundHandler(async (req, reply) => {
     if (req.url.startsWith('/api/') || req.method !== 'GET' || !page) return reply.code(404).send({ error: 'Not found.' });
     if (/^\/(t|co)\/[A-Za-z0-9_-]+/.test(req.url)) return reply.header('Cache-Control', 'no-store').header('X-Robots-Tag', 'noindex').header('Referrer-Policy', 'no-referrer').type('text/html; charset=utf-8').send(page);
+    if (/^\/watch\/?(\?|$)/.test(req.url)) return reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(watchPage());
     const m = req.url.match(/^\/apply\/([^/?#]+)/);
     if (m) return reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(await applyPage(decodeURIComponent(m[1]).toLowerCase()));
     return sendPage(reply);

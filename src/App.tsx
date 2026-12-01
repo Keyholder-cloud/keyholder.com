@@ -4,6 +4,7 @@ import { resumePlaidOAuth } from './data/plaid';
 import { ApplyPage, applySlug } from './screens/Apply';
 import { TenantLinkPage, tenantToken } from './screens/TenantLink';
 import { CoApplyPage, coToken } from './screens/CoApply';
+import { WatchPage, isWatchPage } from './screens/Watch';
 import { trackPath } from './components/BackCrumb';
 import { HashRouter, MemoryRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { embedded } from './components/ui';
@@ -43,6 +44,8 @@ export function App() {
   // A co-applicant's own link (keyholder.cloud/co/<token>): they send their ID, credit score and pay stubs.
   const co = coToken();
   if (co) return <CoApplyPage token={co} />;
+  // The product video on its own page, for sharing (keyholder.cloud/watch).
+  if (isWatchPage()) return <WatchPage />;
   return (
     <StoreProvider>
       {embedded ? <MemoryRouter><Root /></MemoryRouter> : <HashRouter><Root /></HashRouter>}
