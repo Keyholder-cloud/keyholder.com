@@ -239,7 +239,7 @@ export function PortfolioCard({ view, s, today }: { view: PfView; s: AppState; t
           <tr><td>Mortgage owed</td><td>−{k(now.owed)}</td>{end && <td>−{k(end.owed)}</td>}</tr>
           <tr className="sep total"><td>Net worth</td><td>{k(now.yours)}</td>{end && <td className="ahead">{k(end.yours)}</td>}</tr>
         </tbody></table>
-        {hEst > 0 && <div className="tiny soft" id="pf-est-note" style={{ marginTop: 4 }}>Dashed, up to {monLong(estTo)}: estimated. Between what you paid and your estimates the value is drawn as a straight line{hist.slice(0, hEst).some((x) => x.est) && notScheduled(s, estTo) ? '; before a mortgage in Keyholder starts, the amount borrowed is used' : ''}. The mortgage comes from its schedule.</div>}
+        {hEst > 0 && <div className="tiny soft" id="pf-est-note" style={{ marginTop: 4 }}>Dashed, up to {monLong(estTo)}: estimated. Between what you paid and your estimates the value is drawn as a straight line{hist.slice(0, hEst).some((x) => x.est) && notScheduled(s, estTo) ? '. Before the mortgage you entered starts, what was owed is worked back from your payments (or from the original amount borrowed, if you gave it)' : ''}. After that, the mortgage comes from its schedule.</div>}
         {proj && end && <div className="tiny soft" style={{ marginTop: 4 }}>At {GROWTH[0]}% to {GROWTH[2]}% a year: {k(proj[0][proj[0].length - 1].yours)} to {k(proj[2][proj[2].length - 1].yours)} in {end.date.slice(0, 4)}.</div>}
         <div className="pf-side-h" style={{ marginTop: 16 }}>Assumptions</div>
         <ul className="tiny soft pf-assume">

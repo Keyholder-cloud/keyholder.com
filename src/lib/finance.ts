@@ -808,7 +808,11 @@ export function improvementsCsv(state: AppState, prop: Property): string {
 export function valueOn(state: AppState, prop: Property, date: ISODate): { v: Cents; est: boolean } {
   const pts: { date: ISODate; v: Cents }[] = [];
   if (prop.purchasePrice && prop.purchaseDate) pts.push({ date: prop.purchaseDate, v: prop.purchasePrice });
-  for (const x of state.valuations) if (x.propertyId === prop.id && (x.source === 'owner' || x.source === 'assessment')) pts.push({ date: x.date, v: x.likely });
+  for (const x of state.valuations) {
+    if (x.propertyId !== prop.id || (x.source !== 'owner' && x.source !== 'assessment' && x.source !== 'purchase')) continue;
+    if (x.source === 'purchase' && pts.some((q) => q.date === x.date)) continue;
+    pts.push({ date: x.date, v: x.likely });
+  }
   pts.sort((a, b) => a.date.localeCompare(b.date));
   if (!pts.length) return { v: prop.purchasePrice && !prop.purchaseDate ? prop.purchasePrice : 0, est: false };
   if (date < (prop.purchaseDate ?? pts[0].date)) return { v: 0, est: false };
@@ -823,16 +827,41 @@ export function valueOn(state: AppState, prop: Property, date: ISODate): { v: Ce
 }
 
 /**
- * What is owed on a past date, for the history. From the mortgage schedule once it starts; before then (bought
- * earlier, mortgage added later) the amount borrowed, as an estimate. A rough balance only (no schedule) is used
- * for every date, as an estimate. `ok` is false when nothing is known: the property is then left out of the
- * history altogether, as it is left out of today's net worth.
+ * Worked back from a known balance: the balance `months` earlier, if the same payment was made every period at
+ * `ratePct` (each step back adds a payment and removes that period's interest).
+ */
+function balanceBefore(balance: Cents, ratePct: number, payment: Cents, months: number, perYear = 12): Cents {
+  const i = periodicRate(ratePct, perYear);
+  let b = balance;
+  for (let k = Math.round((months * perYear) / 12); k > 0; k--) b = (b + payment) / (1 + i);
+  return Math.round(b);
+}
+const monthsBetween = (a: ISODate, b: ISODate) => (Date.parse(b) - Date.parse(a)) / (30.4375 * 86400_000);
+
+/**
+ * What is owed on a past date, for the history. From the mortgage schedule once it starts. Before then (a mortgage
+ * entered as "what I owe today", or at a renewal): a straight line from the original amount borrowed, if you gave it
+ * and when; otherwise worked back from your payments at the mortgage's rate. With only a rough balance and monthly
+ * payment, it is worked back the same way at 4.5%. All of these are estimates. `ok` is false when nothing is known:
+ * the property is then left out of the history, as it is left out of today's net worth.
  */
 function owedOn(state: AppState, prop: Property, date: ISODate, today: ISODate): { owed: Cents; est: boolean; ok: boolean } {
   if (prop.mortgageFree) return { owed: 0, est: false, ok: true };
   const m = state.mortgages.find((x) => x.propertyId === prop.id);
-  if (m) return date >= m.startDate ? { owed: mortgageBalanceAt(m, date), est: false, ok: true } : { owed: m.principal, est: true, ok: true };
-  if (prop.approxMortgageBalance !== undefined) return { owed: prop.approxMortgageBalance, est: date !== today, ok: true };
+  if (m) {
+    if (date >= m.startDate) return { owed: mortgageBalanceAt(m, date), est: false, ok: true };
+    if (m.originalAmount && m.originalDate && m.originalDate < m.startDate && date >= m.originalDate) {
+      const f = monthsBetween(m.originalDate, date) / (monthsBetween(m.originalDate, m.startDate) || 1);
+      return { owed: Math.round(m.originalAmount + (m.principal - m.originalAmount) * f), est: true, ok: true };
+    }
+    const n = PERIODS_PER_YEAR[m.frequency];
+    const pay = m.paymentOverride ?? mortgagePayment(m.principal, m.ratePct, m.amortYears, m.frequency);
+    return { owed: balanceBefore(m.principal, m.ratePct, pay, monthsBetween(date, m.startDate), n), est: true, ok: true };
+  }
+  if (prop.approxMortgageBalance !== undefined) {
+    if (date >= today || !prop.approxMortgagePayment) return { owed: prop.approxMortgageBalance, est: date < today, ok: true };
+    return { owed: balanceBefore(prop.approxMortgageBalance, 4.5, prop.approxMortgagePayment, monthsBetween(date, today)), est: true, ok: true };
+  }
   return { owed: 0, est: false, ok: false };
 }
 

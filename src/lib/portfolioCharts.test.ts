@@ -48,4 +48,18 @@ describe('portfolio charts', () => {
     expect(h.filter((x) => x.est).every((x) => x.date < est.date)).toBe(true);
     expect(h[h.length - 1].yours).toBe(portfolio(s, today).yours);
   });
+  it('bought in 2024, mortgage entered as "what I owe today": value from what you paid to your estimate, mortgage worked back from the payments', () => {
+    const s = seedState(undefined, today);
+    const p = { ...s.properties[0], purchaseDate: '2024-03-15', purchasePrice: 50_000_000, mortgageFree: false };
+    const one = { ...s, properties: [p], valuations: [{ id: 'v', propertyId: p.id, date: '2026-10-01', source: 'owner' as const, low: 0, likely: 60_000_000, high: 0, confidence: 'low' as const }],
+      mortgages: [{ ...s.mortgages[0], propertyId: p.id, principal: 38_000_000, startDate: '2026-11-01', ratePct: 4.5, amortYears: 25, frequency: 'monthly' as const, changes: [], prepayments: [], paymentOverride: undefined, originalAmount: undefined, originalDate: undefined }] };
+    const h = netWorthMonthly(one, today, '2010-01-01');
+    expect(h[0].date).toBe('2024-03-31');
+    expect(h[0].value).toBeGreaterThan(50_000_000); expect(h[0].value).toBeLessThan(50_500_000);
+    // Two and a half years of payments: owed more back then, going down every month.
+    expect(h[0].owed).toBeGreaterThan(39_500_000);
+    for (let i = 1; i < h.length; i++) { expect(h[i].owed).toBeLessThanOrEqual(h[i - 1].owed); expect(h[i].value).toBeGreaterThanOrEqual(h[i - 1].value); }
+    expect(h.find((x) => x.date === '2026-09-30')!.est).toBe(true);
+    expect(h[h.length - 1].yours).toBe(portfolio(one, today).yours);
+  });
 });
