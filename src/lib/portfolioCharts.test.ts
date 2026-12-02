@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { seedState } from '../data/seed';
-import { netWorthMonthly, portfolio, projectNetWorth, scopeState } from './finance';
+import { netWorthMonthly, portfolio, projectNetWorth, scopeState, valueOn } from './finance';
 
 const today = '2026-11-20';
 describe('portfolio charts', () => {
@@ -30,5 +30,22 @@ describe('portfolio charts', () => {
     expect(one.expenses.every((e) => e.propertyId === id)).toBe(true);
     expect(one.payments.every((p) => one.leases.some((l) => l.id === p.leaseId))).toBe(true);
     expect(scopeState(s, null)).toBe(s);
+  });
+  it('history values go in a straight line from what you paid to your estimate (no jump), marked as estimates', () => {
+    const s = seedState(undefined, today);
+    const p = s.properties[0];
+    const est = s.valuations.find((v) => v.propertyId === p.id && v.source === 'owner')!;
+    expect(valueOn(s, p, p.purchaseDate!)).toEqual({ v: p.purchasePrice, est: false });
+    const mid = valueOn(s, p, '2022-08-31');
+    expect(mid.est).toBe(true);
+    expect(mid.v).toBeGreaterThan(p.purchasePrice!);
+    expect(mid.v).toBeLessThan(est.likely);
+    expect(valueOn(s, p, est.date)).toEqual({ v: est.likely, est: false });
+    const h = netWorthMonthly(s, today, '2010-01-01');
+    expect(h[0].date.slice(0, 7)).toBe(p.purchaseDate!.slice(0, 7));
+    // No month moves by more than $10,000: the value rises gradually, the mortgage goes down by schedule.
+    for (let i = 1; i < h.length; i++) expect(Math.abs(h[i].yours - h[i - 1].yours)).toBeLessThan(1_000_000);
+    expect(h.filter((x) => x.est).every((x) => x.date < est.date)).toBe(true);
+    expect(h[h.length - 1].yours).toBe(portfolio(s, today).yours);
   });
 });

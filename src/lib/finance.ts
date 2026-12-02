@@ -800,24 +800,62 @@ export function improvementsCsv(state: AppState, prop: Property): string {
 }
 
 /**
- * Net worth at the end of each month from `from` to today (what you paid or your estimate, less what is owed), for
- * properties with a value and a known mortgage at that date. For the Portfolio chart.
+ * A property's value on a date, from what Keyholder knows: what you paid (on the purchase date) and each of your own
+ * estimates or appraisals. On one of those dates it is exact; between two of them it is a straight line (an estimate);
+ * after the last one it stays at that value, as everywhere else in the app. Before the first known value (an estimate
+ * made after buying, with no price paid) the first value is used, as an estimate.
  */
-export function netWorthMonthly(state: AppState, today: ISODate, from: ISODate): { date: ISODate; yours: Cents; value: Cents; owed: Cents }[] {
-  const props = state.properties.filter((p) => !p.archived);
-  const out: { date: ISODate; yours: Cents; value: Cents; owed: Cents }[] = [];
+export function valueOn(state: AppState, prop: Property, date: ISODate): { v: Cents; est: boolean } {
+  const pts: { date: ISODate; v: Cents }[] = [];
+  if (prop.purchasePrice && prop.purchaseDate) pts.push({ date: prop.purchaseDate, v: prop.purchasePrice });
+  for (const x of state.valuations) if (x.propertyId === prop.id && (x.source === 'owner' || x.source === 'assessment')) pts.push({ date: x.date, v: x.likely });
+  pts.sort((a, b) => a.date.localeCompare(b.date));
+  if (!pts.length) return { v: prop.purchasePrice && !prop.purchaseDate ? prop.purchasePrice : 0, est: false };
+  if (date < (prop.purchaseDate ?? pts[0].date)) return { v: 0, est: false };
+  if (date <= pts[0].date) return { v: pts[0].v, est: date < pts[0].date };
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i], b = pts[i + 1];
+    if (date > b.date) continue;
+    const f = (Date.parse(date) - Date.parse(a.date)) / (Date.parse(b.date) - Date.parse(a.date) || 1);
+    return { v: Math.round(a.v + (b.v - a.v) * f), est: date < b.date && a.v !== b.v };
+  }
+  return { v: pts[pts.length - 1].v, est: false };
+}
+
+/**
+ * What is owed on a past date, for the history. From the mortgage schedule once it starts; before then (bought
+ * earlier, mortgage added later) the amount borrowed, as an estimate. A rough balance only (no schedule) is used
+ * for every date, as an estimate. `ok` is false when nothing is known: the property is then left out of the
+ * history altogether, as it is left out of today's net worth.
+ */
+function owedOn(state: AppState, prop: Property, date: ISODate, today: ISODate): { owed: Cents; est: boolean; ok: boolean } {
+  if (prop.mortgageFree) return { owed: 0, est: false, ok: true };
+  const m = state.mortgages.find((x) => x.propertyId === prop.id);
+  if (m) return date >= m.startDate ? { owed: mortgageBalanceAt(m, date), est: false, ok: true } : { owed: m.principal, est: true, ok: true };
+  if (prop.approxMortgageBalance !== undefined) return { owed: prop.approxMortgageBalance, est: date !== today, ok: true };
+  return { owed: 0, est: false, ok: false };
+}
+
+/**
+ * Net worth at each month end from `from` (and today): values from valueOn, what is owed from owedOn. The same
+ * properties as today's net worth are counted (a value and a known mortgage, or none). `est` marks months that
+ * use an estimate. The last point equals today's net worth.
+ */
+export function netWorthMonthly(state: AppState, today: ISODate, from: ISODate): { date: ISODate; yours: Cents; value: Cents; owed: Cents; est: boolean }[] {
+  const props = state.properties.filter((p) => !p.archived && propertyValue(state, p, today).basis !== 'none' && owedOn(state, p, today, today).ok);
+  const out: { date: ISODate; yours: Cents; value: Cents; owed: Cents; est: boolean }[] = [];
   for (let d = addDays(addMonths(`${from.slice(0, 7)}-01`, 1), -1); ; d = addDays(addMonths(`${d.slice(0, 7)}-01`, 2), -1)) {
     const at = d > today ? today : d;
-    let value = 0, owed = 0;
+    let value = 0, owed = 0, est = false;
     for (const p of props) {
-      const v = at === today ? propertyValue(state, p, today).value : valueAt(state, p, at);
-      if (!v) continue;
-      const o = owedAt(state, p, at, today);
-      if (!o.known && at !== today) continue;
+      const v = at === today ? { v: propertyValue(state, p, today).value, est: false } : valueOn(state, p, at);
+      if (!v.v) continue;
+      const o = owedOn(state, p, at, today);
       const own = p.ownershipPct / 100;
-      value += Math.round(v * own); owed += Math.round(o.owed * own);
+      value += Math.round(v.v * own); owed += Math.round(o.owed * own);
+      est = est || v.est || o.est;
     }
-    if (value > 0) out.push({ date: at, value, owed, yours: value - owed });
+    if (value > 0) out.push({ date: at, value, owed, yours: value - owed, est });
     if (at === today) break;
   }
   return out;
