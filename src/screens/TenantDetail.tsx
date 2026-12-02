@@ -13,7 +13,8 @@ import type { Message, Payment, Person, Receipt } from '../data/types';
 import { fileUrl } from '../data/docs';
 import { useStore } from '../data/store';
 import { fmtDate, fmtPeriod, fmtTime, periodOf } from '../lib/dates';
-import { leaseBalance, leaseLedger, leasePlace } from '../lib/finance';
+import { leaseBalance, leaseLedger, leasePlace, monthlyDue } from '../lib/finance';
+import { LeaseDetailsDrawer } from '../components/LeaseDetails';
 import { hasLastName, tenantPeople, withPeople } from '../lib/people';
 import { fmt } from '../lib/money';
 import { Letterhead, ReceiptLetter, methodLabel, ordinal } from '../components/domain';
@@ -44,6 +45,7 @@ export function TenantDetail() {
   const [deleting, setDeleting] = useState(false);
   const nav = useNavigate();
   const [editContact, setEditContact] = useState(false);
+  const [editLease, setEditLease] = useState(false);
   const [late, setLate] = useState(false);
   const [forms, setForms] = useState(d === 'forms');
   const [raise, setRaise] = useState(d === 'raise');
@@ -108,7 +110,7 @@ export function TenantDetail() {
         <div>
           <div className="figures" style={{ marginBottom: 24 }}>
             <div><div className="label">Balance</div><span className={bal > 0 ? 'urgent' : ''}>{bal > 0 ? <span className="figure sm">{fmt(bal)}</span> : <span className="figure sm">{bal < 0 ? `${fmt(-bal)} cr` : 'Paid up'}</span>}</span>{bal < 0 && lease && <div><button className="btn small" id="td-credit-bill" onClick={() => setCreditBill(true)}>Apply to a bill</button></div>}</div>
-            <div><div className="label">Rent</div><span className="figure sm">{fmt(lease?.rent ?? 0)}</span><div className="tiny soft">Due the {ordinal(lease?.dueDay ?? 1)}</div></div>
+            <div><div className="label">{lease?.charges?.length ? 'Due each month' : 'Rent'}</div><span className="figure sm">{fmt(lease ? monthlyDue(lease) : 0)}</span><div className="tiny soft">{lease?.charges?.length ? `${fmt(lease.rent)} rent + ${lease.charges.map((c) => `${fmt(c.amount)} ${c.label.toLowerCase()}`).join(' + ')} · ` : ''}Due the {ordinal(lease?.dueDay ?? 1)}</div></div>
             <div><div className="label">On time, 12 mo</div><span className="figure sm">{(() => { const l12 = lines.slice(0, 12).filter((l) => l.due < today); const ok = l12.filter((l) => l.payments.length && l.payments[0].date <= l.due).length; return l12.length ? `${ok}/${l12.length}` : '—'; })()}</span></div>
           </div>
 
@@ -215,7 +217,7 @@ export function TenantDetail() {
             <div className="btn-row" style={{ marginTop: 12 }}><button className="btn small" onClick={() => setEditContact(true)}>{people.length > 1 ? 'Edit people' : 'Edit contact'}</button></div>
           </div>
           <div className="sheet">
-            <div className="spread" style={{ marginBottom: 8 }}><h2>Lease</h2></div>
+            <div className="spread" style={{ marginBottom: 8 }}><h2>Lease</h2>{lease && <button className="btn small" id="td-edit-lease" onClick={() => setEditLease(true)}><Icon name="edit" size={14} />Edit lease details</button>}</div>
             {lease && (
               <div className="kv">
                 {lease.room && <><div>Room</div><div>{lease.room}</div></>}
@@ -224,6 +226,7 @@ export function TenantDetail() {
                 <div>Paid by</div><div>{methodLabel(lease.paymentMethod)}</div>
                 <div>Last month's rent</div><div>{(() => { const got = (state.income ?? []).find((i) => !i.voided && i.kind === 'deposit' && i.leaseId === lease.id); return got ? `${fmt(got.amount)} · received ${fmtDate(got.date)}` : lease.lmrDeposit ? `${fmt(lease.lmrDeposit)} · not received yet` : 'None'; })()}</div>
                 <div>Utilities</div><div style={{ fontFamily: 'inherit' }}>{lease.utilities || '—'}</div>
+                <div>Monthly charges</div><div id="td-charges">{lease.charges?.length ? lease.charges.map((c) => `${c.label} ${fmt(c.amount)}`).join(', ') : 'None'}</div>
                 <div>Parking / pets</div><div>{lease.parking ? 'Yes' : 'No'} / {lease.pets ? 'Yes' : 'No'}</div>
                 <div>Email notices</div><div>{t.emailConsent ? `Consented ${t.emailConsentDate ? fmtDate(t.emailConsentDate) : ''}` : 'Not consented'}</div>
               </div>
@@ -246,6 +249,7 @@ export function TenantDetail() {
       </div>
 
       {creditBill && lease && <ApplyCreditDrawer lease={lease} onClose={() => setCreditBill(false)} />}
+      {editLease && lease && <LeaseDetailsDrawer lease={lease} onClose={() => setEditLease(false)} onResign={() => setLeaseForm(true)} />}
       {viewing && <ViewMessage m={viewing} onClose={() => setViewing(null)} />}
       {notify && lease && <NotifyDrawer lease={lease} kind={notify === 'choose' ? undefined : notify} onClose={() => setNotify(null)} />}
 

@@ -1,5 +1,5 @@
 import type {
-  AppState, Cents, Expense, ISODate, Lease, Mortgage, MortgageFrequency, Payment, Period,
+  AppState, Cents, Expense, ISODate, Lease, LeaseCharge, Mortgage, MortgageFrequency, Payment, Period,
   Property, Unit, Valuation,
 } from '../data/types';
 import { addDays, addMonths, daysBetween, dueDate, fmtDate, periodOf, periodRange } from './dates';
@@ -11,6 +11,45 @@ import { hasGold } from './levels';
 // =====================================================================================
 
 /** Portion of an expense that counts towards the rental, in cents. */
+/** Fixed monthly charges on a lease (utilities, parking…), added up. */
+export const chargesFor = (lease: Pick<Lease, 'charges'>, period?: Period) => (lease.charges ?? []).filter((c) => !period || !c.from || c.from <= period);
+export const chargesTotal = (lease: Pick<Lease, 'charges'>, period?: Period): Cents => chargesFor(lease, period).reduce((a, c) => a + c.amount, 0);
+/** What is due for a month (this month when none is given): the rent plus the fixed monthly charges in effect. */
+export const monthlyDue = (lease: Pick<Lease, 'rent' | 'charges'>, period?: Period): Cents => lease.rent + chargesTotal(lease, period ?? new Date().toISOString().slice(0, 7));
+
+/**
+ * How money paid toward one month splits: rent first, then each fixed charge in order. `charge` is the month's
+ * total due (smaller in a part first month: the charges are prorated the same way as the rent).
+ */
+export function splitPaid(lease: Pick<Lease, 'rent' | 'charges'>, charge: Cents, paid: Cents, period?: Period): { rent: Cents; charges: { label: string; kind: LeaseCharge['kind']; due: Cents; paid: Cents }[] } {
+  const full = monthlyDue(lease, period);
+  const scale = full > 0 ? charge / full : 1;
+  const charges = chargesFor(lease, period).map((c) => ({ label: c.label, kind: c.kind, due: Math.round(c.amount * scale) }));
+  const rentDue = charge - charges.reduce((a, c) => a + c.due, 0);
+  let left = Math.max(0, paid);
+  const rent = Math.min(left, rentDue); left -= rent;
+  const out = charges.map((c) => { const p = Math.min(left, c.due); left -= p; return { ...c, paid: p }; });
+  // Paid more than the month: the extra stays with the rent (it shows as credit).
+  return { rent: rent + left, charges: out };
+}
+
+/**
+ * The fixed charges paid with the rent between two dates (by payment date), per month and charge: for taxes, Bills
+ * and what tenants paid back. A month paid over several payments counts each payment's share.
+ */
+export function chargesPaid(state: AppState, lease: Lease, from: ISODate, to: ISODate): { period: Period; label: string; kind: LeaseCharge['kind']; amount: Cents }[] {
+  if (!lease.charges?.length) return [];
+  const out: { period: Period; label: string; kind: LeaseCharge['kind']; amount: Cents }[] = [];
+  for (const l of leaseLedger(lease, state.payments, to)) {
+    if (l.before || !l.payments.length) continue;
+    const inRange = l.payments.filter((p) => p.date >= from && p.date <= to).reduce((a, p) => a + p.amount, 0);
+    const all = l.payments.reduce((a, p) => a + p.amount, 0);
+    if (!inRange || !all) continue;
+    for (const c of splitPaid(lease, l.charge, all, l.period).charges) if (c.paid) out.push({ period: l.period, label: c.label, kind: c.kind, amount: Math.round((c.paid * inRange) / all) });
+  }
+  return out;
+}
+
 export function rentalPortion(e: Pick<Expense, 'amount' | 'scope'>, rentalSharePct: number): Cents {
   if (e.scope === 'personal') return 0;
   if (e.scope === 'direct') return e.amount;
@@ -93,7 +132,7 @@ export function firstMonthProrated(lease: Lease): { period: Period; charge: Cent
   const [y, m] = lease.start.split('-').map(Number);
   const inMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const days = inMonth - day + 1;
-  return { period: periodOf(lease.start), charge: Math.round((lease.rent * days) / inMonth), days, inMonth };
+  return { period: periodOf(lease.start), charge: Math.round((monthlyDue(lease, periodOf(lease.start)) * days) / inMonth), days, inMonth };
 }
 
 export function chargeState(charge: Cents, paid: Cents, due: ISODate, today: ISODate): { state: ChargeState; daysLate: number } {
@@ -111,7 +150,7 @@ export function leaseLedger(lease: Lease, payments: Payment[], today: ISODate, t
   let balance = 0;
   return leasePeriods(lease, end).map((period) => {
     const first = firstMonthProrated(lease);
-    const charge = first && period === first.period ? first.charge : lease.rent;
+    const charge = first && period === first.period ? first.charge : monthlyDue(lease, period);
     // A tenant moving in mid-month pays from the move-in day, due the day they move in.
     const due = first && period === first.period ? lease.start : dueDate(period, lease.dueDay);
     const ps = live.filter((p) => p.period === period).sort((a, b) => a.date.localeCompare(b.date));
@@ -655,8 +694,10 @@ export function taxPack(state: AppState, prop: Property, year: number, start?: I
   const leaseIds = new Set(state.leases.filter((l) => units.includes(l.unitId)).map((l) => l.id));
   const grossRents0 = state.payments.filter((p) => !p.voided && leaseIds.has(p.leaseId) && p.date >= from && p.date <= to).reduce((a, p) => a + p.amount, 0);
   // Months the landlord marked as paid up count as rent received.
-  const grossRents = grossRents0 + state.leases.filter((l) => leaseIds.has(l.id)).flatMap((l) => paidUpRent(state, l, from, to)).reduce((a, r) => a + r.amount, 0);
-  const otherIncome = (state.income ?? []).filter((i) => !i.voided && i.kind !== 'deposit' && i.date >= from && i.date <= to && ((i.leaseId && leaseIds.has(i.leaseId)) || i.propertyId === prop.id)).reduce((a, i) => a + i.amount, 0);
+  // Fixed monthly charges (utilities, parking…) paid with the rent are other related income, not rent.
+  const fixed = state.leases.filter((l) => leaseIds.has(l.id)).flatMap((l) => chargesPaid(state, l, from, to)).reduce((a, c) => a + c.amount, 0);
+  const grossRents = grossRents0 - fixed + state.leases.filter((l) => leaseIds.has(l.id)).flatMap((l) => paidUpRent(state, l, from, to)).reduce((a, r) => a + r.amount, 0);
+  const otherIncome = fixed + (state.income ?? []).filter((i) => !i.voided && i.kind !== 'deposit' && i.date >= from && i.date <= to && ((i.leaseId && leaseIds.has(i.leaseId)) || i.propertyId === prop.id)).reduce((a, i) => a + i.amount, 0);
 
   const exps = state.expenses.filter((e) => e.propertyId === prop.id && e.date >= from && e.date <= to);
   const byLine = new Map<string, TaxPack['lines'][number]>();

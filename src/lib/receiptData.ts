@@ -1,7 +1,7 @@
-import type { AppState, IncomeKind, Receipt } from '../data/types';
+import type { AppState, IncomeKind, Lease, Receipt } from '../data/types';
 import { fmt } from './money';
 import { fmtPeriod } from './dates';
-import { leaseLedger } from './finance';
+import { leaseLedger, splitPaid } from './finance';
 import type { ReceiptPdfData } from './receiptPdf';
 
 // What a rent receipt says: one place, used by the email (the PDF the tenant gets) and the app's View, so the two match.
@@ -38,8 +38,21 @@ export function receiptData(state: AppState, r: Receipt, asOf: string): ReceiptP
     landlord: { name: owner, email, phone: state.profile.phone },
     tenant: tenant?.names.join(' & ') ?? '—', rental: rentalAddress(prop, room),
     period: pay.period ? fmtPeriod(pay.period) : '—', amount: fmt(pay.amount), paidOn: pay.date, method: receiptMethod(pay.method),
-    balance: line && line.paid < line.charge ? fmt(line.charge - line.paid) : undefined, note: r.note,
+    balance: line && line.paid < line.charge ? fmt(line.charge - line.paid) : undefined, note: [chargesNote(lease, line, pay.id), r.note].filter(Boolean).join(' · ') || undefined,
   };
+}
+
+/** Fixed monthly charges paid with this payment: "Includes Utilities $150.00 (rent $1,450.00)". */
+function chargesNote(lease: Lease | undefined, line: ReturnType<typeof leaseLedger>[number] | undefined, payId: string): string | undefined {
+  if (!lease?.charges?.length || !line) return undefined;
+  const i = line.payments.findIndex((p) => p.id === payId);
+  if (i < 0) return undefined;
+  const before = line.payments.slice(0, i).reduce((a, p) => a + p.amount, 0);
+  const now = before + line.payments[i].amount;
+  const a = splitPaid(lease, line.charge, before, line.period), b = splitPaid(lease, line.charge, now, line.period);
+  const parts = b.charges.map((c, k) => ({ label: c.label, amt: c.paid - a.charges[k].paid })).filter((x) => x.amt > 0);
+  if (!parts.length) return undefined;
+  return `Includes ${parts.map((x) => `${x.label} ${fmt(x.amt)}`).join(', ')} (rent ${fmt(b.rent - a.rent)})`;
 }
 
 /** A receipt for other income (a bill share, parking…): the same receipt, saying what the money was for. */

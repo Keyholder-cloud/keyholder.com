@@ -1,6 +1,6 @@
 import type { AppState, BankTxn, Cents, ISODate, Payment, Period } from '../data/types';
 import { daysBetween } from './dates';
-import { currentLeases, leaseLedger } from './finance';
+import { currentLeases, leaseLedger, monthlyDue } from './finance';
 
 // Payment matcher (BK-2, BK-3). Deposits are scored against open rent charges.
 // High confidence logs automatically; medium/low go to the "Needs a look" tray.
@@ -80,7 +80,7 @@ export function suggestMatch(state: AppState, txn: Pick<BankTxn, 'amount' | 'pay
       let score = 0;
       const owing = line.charge - line.paid;
       if (txn.amount === owing) { score += 45; reasons.push(`Amount equals the ${owing === line.charge ? 'rent' : 'balance owing'}`); }
-      else if (txn.amount === lease.rent) { score += 38; reasons.push('Amount equals the monthly rent'); }
+      else if (txn.amount === monthlyDue(lease)) { score += 38; reasons.push('Amount equals the monthly rent'); }
       else if (txn.amount < owing) { score += 12; reasons.push('Could be a partial payment'); }
       const ns = nameScore(txn.payer, tenant.names, tenant.aliases);
       score += ns.score; if (ns.reason) reasons.push(ns.reason);

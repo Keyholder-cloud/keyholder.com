@@ -1,6 +1,7 @@
 import type { AppState, Expense, Income } from '../data/types';
 import { incomeKindLabel } from './receiptData';
-import { rentalPortion } from './finance';
+import { chargesPaid, leaseLedger, rentalPortion, splitPaid } from './finance';
+import { fmtPeriod } from './dates';
 
 // Bills: what tenants were asked to pay (payment requests) and what they paid that was not rent (a utility share,
 // parking, an NSF charge…). Rent still owing on a request is rent, so it is left out here.
@@ -24,7 +25,7 @@ const utilityType = (t: BillType) => (['Hydro', 'Water', 'Gas', 'Internet'].incl
 export interface BillRow {
   id: string;
   /** A payment request sent (may be owed), or a bill payment received with no request. */
-  source: 'request' | 'payment';
+  source: 'request' | 'payment' | 'charge';
   what: string;
   type: BillType;
   leaseId: string;
@@ -50,8 +51,23 @@ function placeOf(state: AppState, leaseId: string) {
 }
 
 /** Every bill, newest first: payment requests (their non-rent part) and bill payments that had no request. */
-export function billRows(state: AppState): BillRow[] {
+export function billRows(state: AppState, today = new Date().toISOString().slice(0, 10)): BillRow[] {
   const rows: BillRow[] = [];
+  // Fixed monthly charges on a lease (paid with the rent): one row per charge per month that has come due.
+  for (const lease of state.leases) {
+    if (!lease.charges?.length) continue;
+    const { place } = placeOf(state, lease.id);
+    const t = state.tenants.find((x) => x.id === lease.tenantId);
+    for (const l of leaseLedger(lease, state.payments, today)) {
+      if (l.due > today) continue;
+      const split = splitPaid(lease, l.charge, l.before ? l.charge : l.paid, l.period);
+      split.charges.forEach((c, i) => {
+        if (!c.due) return;
+        rows.push({ id: `fx-${lease.id}-${l.period}-${i}`, source: 'charge', what: `${c.label} · ${fmtPeriod(l.period)}`, type: billTypeOf(c.label, c.kind), leaseId: lease.id, tenantId: t?.id ?? '', tenant: t?.names.join(' & ') ?? '—', place,
+          date: l.due, amount: c.due, paid: c.paid, owed: c.due - c.paid, status: c.paid >= c.due ? 'Paid' : c.paid > 0 ? 'Part paid' : 'Unpaid' });
+      });
+    }
+  }
   for (const m of state.messages) {
     if (m.kind !== 'balance' || !m.bill || m.status !== 'sent') continue;
     const lines = m.bill.lines.filter((x) => !/^Rent for /.test(x.label));
@@ -103,8 +119,15 @@ export function billsVsCosts(state: AppState, propertyId: string, from: string, 
     if (i.kind !== 'bill' && !['Hydro', 'Water', 'Gas', 'Internet'].includes(t)) continue;
     by[utilityType(t)].paidBack += i.amount;
   }
-  for (const r of billRows(state)) {
-    if (r.source !== 'request' || !leases.has(r.leaseId) || r.date < from || r.date > to) continue;
+  // Fixed monthly charges paid with the rent: utilities among them are bills paid back.
+  for (const l of state.leases.filter((x) => leases.has(x.id))) for (const c of chargesPaid(state, l, from, to)) {
+    const t = billTypeOf(c.label, c.kind);
+    if (c.kind !== 'bill' && !['Hydro', 'Water', 'Gas', 'Internet'].includes(t)) continue;
+    by[utilityType(t)].paidBack += c.amount;
+  }
+  for (const r of billRows(state, to < new Date().toISOString().slice(0, 10) ? to : undefined)) {
+    if (r.source === 'payment' || !leases.has(r.leaseId) || r.date < from || r.date > to) continue;
+    if (r.source === 'charge' && r.type !== 'Hydro' && r.type !== 'Water' && r.type !== 'Gas' && r.type !== 'Internet' && !/utilit/i.test(r.what)) continue;
     by[utilityType(r.type)].owed += r.owed;
   }
   const rows = types.map((t) => ({ type: t, ...by[t], net: by[t].paidByYou - by[t].paidBack })).filter((r) => r.paidByYou || r.paidBack || r.owed);

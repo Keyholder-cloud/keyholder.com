@@ -17,7 +17,7 @@ type Status = 'all' | 'owed' | 'paid';
 export function BillsSummary({ onRequest }: { onRequest: () => void }) {
   const { state, today } = useStore();
   const loc = useLocation();
-  const all = useMemo(() => billRows(state), [state]);
+  const all = useMemo(() => billRows(state, today), [state, today]);
   const [tenant, setTenant] = useState(new URLSearchParams(loc.search).get('tenant') ?? '');
   const years = [...new Set(all.map((r) => r.date.slice(0, 4)))].sort().reverse();
   const [year, setYear] = useState('');
@@ -68,7 +68,7 @@ export function BillsSummary({ onRequest }: { onRequest: () => void }) {
               <span className="bill-when small soft">{r.source === 'request' ? `Sent ${fmtDate(r.date)}` : `Paid ${fmtDate(r.date)}`}</span>
               <span className="bill-amt"><strong>{fmt(r.amount)}</strong>{r.owed > 0 && r.paid > 0 && <span className="tiny soft">{fmt(r.owed)} owed</span>}</span>
               <span className="bill-act"><Stamp kind={r.status === 'Paid' ? 'paid' : r.status === 'Part paid' ? 'partial' : 'due'}>{r.status}</Stamp>
-                <button className="btn small ghost" onClick={() => view(r)}><Icon name="paper" size={14} />View</button></span>
+                {r.source !== 'charge' ? <button className="btn small ghost" onClick={() => view(r)}><Icon name="paper" size={14} />View</button> : <span className="tiny soft" title="A fixed monthly charge, paid with the rent">With rent</span>}</span>
             </li>
           ))}
         </ul>

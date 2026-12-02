@@ -156,6 +156,9 @@ export interface Tenant {
 
 export type PayMethod = 'etransfer' | 'cheque' | 'cash' | 'direct-deposit' | 'other';
 
+/** A fixed monthly charge on a lease: what it is for ("Utilities"), its kind (for Bills and taxes), and how much. */
+export interface LeaseCharge { id: ID; label: string; kind: IncomeKind; amount: Cents; /** First month it applies (YYYY-MM); none: every month of the lease. */ from?: Period }
+
 export interface Lease {
   /** The landlord chose to skip these steps for this tenancy (Home's ⋯ menu). */
   skipLease?: boolean;
@@ -171,6 +174,11 @@ export interface Lease {
   lmrDeposit: Cents;
   depositReturned?: boolean;
   utilities: string;
+  /**
+   * Fixed monthly charges paid with the rent (utilities, parking…). The amount due each month is rent plus these
+   * (in Ontario a fixed charge in the lease is part of the rent); payments go to rent first, then to these, in order.
+   */
+  charges?: LeaseCharge[];
   parking: boolean;
   pets: boolean;
   emailNoticeConsent: boolean;

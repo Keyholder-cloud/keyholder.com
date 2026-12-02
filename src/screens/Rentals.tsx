@@ -9,7 +9,7 @@ import type { Applicant, Lease, Listing, Notice, Tenant, Unit } from '../data/ty
 import { currentLine, receiptToSend, unitTenant, useStore } from '../data/store';
 import { api, serverMode } from '../data/api';
 import { canAddProperty, FREE_PROPERTIES, useUpgrade } from '../components/Billing';
-import { activeLeases, byRoom, currentLeases, hasSpace, leaseLedger, openRooms, paidOn, roomsLine, roomsPaid, roomsPill } from '../lib/finance';
+import { activeLeases, byRoom, currentLeases, hasSpace, leaseLedger, monthlyDue, openRooms, paidOn, roomsLine, roomsPaid, roomsPill } from '../lib/finance';
 import { applicantPeople } from '../lib/people';
 import { LeaseView } from '../components/Lease';
 import { useDo } from '../lib/actions';
@@ -236,7 +236,7 @@ function LeaseRow({ unit, lease, tenant, room, place }: { unit: Unit; lease: Lea
   return (
     <li className={`unit-row${room ? ' room-row' : ''}${isLate ? ' late' : ''}`}>
       {room ? <RoomMark /> : <span className={`unit-label${unit.label.length > 2 ? ' long' : ''}`}>{unit.label}</span>}
-      <Link to={`/rent/tenant/${tenant.id}`} className="unit-who"><strong>{tenant.names.join(' & ')}</strong><span>{place ? `${place} · ` : ''}{lease.room ? `${lease.room} · ` : ''}{fmt(lease.rent)} a month{tenant.names.length > 1 ? ' · shared lease' : ''}</span></Link>
+      <Link to={`/rent/tenant/${tenant.id}`} className="unit-who"><strong>{tenant.names.join(' & ')}</strong><span>{place ? `${place} · ` : ''}{lease.room ? `${lease.room} · ` : ''}{fmt(monthlyDue(lease))} a month{lease.charges?.length ? ` (incl. ${lease.charges.map((c) => c.label.toLowerCase()).join(', ')})` : ''}{tenant.names.length > 1 ? ' · shared lease' : ''}</span></Link>
       <span className="unit-state">
         {toSend && <StatusPill tone="due" meaning="Rent is recorded. Send the receipt and this turns into Rent paid.">Receipt to send</StatusPill>}
         {line.state === 'paid' && !toSend && <StatusPill tone="paid" meaning={paid ? undefined : 'Rent for this month counts as paid.'}><Icon name="check" size={16} />{paid ? `Rent paid · ${fmtDay(paid)}` : 'Rent paid'}</StatusPill>}
