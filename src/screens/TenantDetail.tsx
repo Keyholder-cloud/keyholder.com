@@ -4,7 +4,7 @@ import { useDo } from '../lib/actions';
 import { StandingCheck } from '../components/Standing';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { FloatMenu } from '../components/FloatMenu';
-import { NotifyButton, NotifyDrawer, ViewMessage, useOwing } from '../components/Notify';
+import { NotifyButton, NotifyDrawer, ViewMessage } from '../components/Notify';
 import { ApplyCreditDrawer, billPaymentGroups } from '../components/BillPay';
 import { billLeft, billStatus, leaseBills } from '../lib/bills';
 import { billTotal } from '../lib/billData';
@@ -33,7 +33,7 @@ export function TenantDetail() {
   const { state, act, today } = useStore();
   const d = useDo();
   const [pay, setPay] = useState(d === 'pay');
-  const [notify, setNotify] = useState<'choose' | 'balance' | 'bill' | null>(d === 'bill' ? 'bill' : d === 'balance' ? 'balance' : d === 'notify' ? 'choose' : null);
+  const [notify, setNotify] = useState<'choose' | 'balance' | null>(d === 'bill' || d === 'balance' ? 'balance' : d === 'notify' ? 'choose' : null);
   const [creditBill, setCreditBill] = useState(d === 'credit');
   const [viewing, setViewing] = useState<Message | null>(null);
   const [correct, setCorrect] = useState<Payment | null>(null);
@@ -65,7 +65,6 @@ export function TenantDetail() {
   const lines = lease ? leaseLedger(lease, state.payments, today, through).reverse() : [];
   const [linesShown, linesMore] = useMore(lines);
   const bal = lease ? leaseBalance(lease, state.payments, today) : 0;
-  const owing = useOwing(lease);
   const bills = lease ? leaseBills(state, lease.id) : [];
   const paidBills = lease ? billPaymentGroups(state, lease.id) : [];
   const msgs = state.messages.filter((m) => m.tenantId === t?.id && m.status === 'sent').sort((a, b) => (b.sentAt ?? '').localeCompare(a.sentAt ?? ''));
@@ -84,7 +83,7 @@ export function TenantDetail() {
             <FloatMenu id="td-menu" label={`More for ${t.names[0]}`} triggerClass="btn small td-more" trigger={<><span aria-hidden style={{ fontSize: 20, lineHeight: 1 }}>⋯</span>More</>} items={[
               ...(lease ? [{ label: leaseNotice?.official ? 'View lease' : 'Prepare lease', icon: 'paper', onClick: () => (leaseNotice?.official || hasLeasePdf(leaseFormFor(prop?.province ?? 'ON')) ? setViewLease(true) : setLeaseForm(true)) }] : []),
               ...(lease ? [{ label: 'Inspection', icon: 'check', onClick: () => setInspect(true) }] : []),
-              ...(lease ? [{ label: 'Notify tenant', icon: 'send', onClick: () => setNotify('choose') }, { label: 'Request bill payment', icon: 'receipt', onClick: () => setNotify('bill') }] : []),
+              ...(lease ? [{ label: 'Notify tenant', icon: 'send', onClick: () => setNotify('choose') }, { label: 'Request payment', icon: 'cash', onClick: () => setNotify('balance') }] : []),
               { label: 'Ledger', icon: 'chart', onClick: () => { setShowLedger(true); setTimeout(() => document.getElementById('ledger')?.scrollIntoView({ behavior: 'smooth' }), 50); } },
               { label: 'Statement', icon: 'print', onClick: () => setStatement(true) },
               ...(lease && !lease.end ? [{ label: 'Raise rent', icon: 'trend', onClick: () => setRaise(true) }] : []),
@@ -100,7 +99,7 @@ export function TenantDetail() {
         <div className="btn-row">
           {lease && !lease.end && <button className="btn primary" onClick={() => setPay(true)}><Icon name="check" size={16} />Confirm rent</button>}
           {/* Rent not paid in full: the balance notice, one tap, beside Notify tenant. */}
-          {lease && owing > 0 && <button className="btn" id="td-balance" onClick={() => setNotify('balance')}><Icon name="cash" size={16} />Outstanding balance</button>}
+          {lease && <button className="btn" id="td-balance" onClick={() => setNotify('balance')}><Icon name="cash" size={16} />Request payment</button>}
           {lease && <NotifyButton lease={lease} />}
         </div>
       </div>

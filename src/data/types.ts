@@ -336,7 +336,7 @@ export interface Bill {
 export interface Message {
   id: ID;
   kind: MessageKind;
-  /** Outstanding balance notices: the bill (sent as a PDF the tenant can pay from). */
+  /** Payment requests: the bill (sent as a PDF the tenant can pay from). */
   bill?: Bill;
   tenantId: ID;
   leaseId: ID;

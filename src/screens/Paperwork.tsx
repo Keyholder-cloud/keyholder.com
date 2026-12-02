@@ -61,7 +61,7 @@ export function IncomePage() {
   const [other, setOther] = useState(d === 'other-income');
   const [choose, setChoose] = useState(d === 'add-income');
   const [lmr, setLmr] = useState(d === 'lmr');
-  // Request bill payment: pick the tenant (''), then write the bill.
+  // Request payment: pick the tenant (''), then write the bill.
   const [billFor, setBillFor] = useState<string | null>(d === 'request-bill' ? '' : null);
   const liveLeases = state.leases.filter((l) => !l.end || l.end >= new Date().toISOString().slice(0, 10));
   const billLease = billFor ? liveLeases.find((l) => l.id === billFor) : undefined;
@@ -72,7 +72,7 @@ export function IncomePage() {
         <div className="btn-row income-actions"><button className="btn primary" id="income-add" onClick={() => setChoose(true)}><Icon name="plus" size={18} />Add income</button>
           <MoreActions id="income-more" label="More for income">
             {live && <button className="btn" id="income-mark-paid" onClick={() => setPay(true)}><Icon name="cash" size={18} />Mark rent paid</button>}
-            {live && <button className="btn" id="income-bill" onClick={() => setBillFor('')}><Icon name="receipt" size={18} />Request bill payment</button>}
+            {live && <button className="btn" id="income-bill" onClick={() => setBillFor('')}><Icon name="cash" size={18} />Request payment</button>}
             <button className="btn" id="income-other" onClick={() => setOther(true)}><Icon name="plus" size={18} />Add other income</button>
             <LinkBankButton />
           </MoreActions></div></div>
@@ -90,7 +90,7 @@ export function IncomePage() {
       {lmr && <MarkRentPaid lmr onClose={() => setLmr(false)} />}
       {other && <OtherIncomeForm onClose={() => setOther(false)} />}
       {billFor === '' && (
-        <Drawer title="Request bill payment" onClose={() => setBillFor(null)}>
+        <Drawer title="Request payment" onClose={() => setBillFor(null)}>
           <p className="soft" style={{ marginTop: 0 }}>Who is the bill for?</p>
           <div className="choices" id="bill-who">
             {liveLeases.map((l) => { const t = state.tenants.find((x) => x.id === l.tenantId); const u = state.units.find((x) => x.id === l.unitId); const p = state.properties.find((x) => x.id === u?.propertyId);
@@ -98,7 +98,7 @@ export function IncomePage() {
           </div>
         </Drawer>
       )}
-      {billLease && <NotifyDrawer lease={billLease} kind="bill" onClose={() => setBillFor(null)} />}
+      {billLease && <NotifyDrawer lease={billLease} kind="balance" onClose={() => setBillFor(null)} />}
     </div>
   );
 }

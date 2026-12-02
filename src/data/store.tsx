@@ -524,9 +524,9 @@ function makeActions(mut: Mut, toast: (s: string) => void, get: () => AppState) 
         const now = new Date().toISOString();
         who = tenantName(d, lease.id);
         d.messages.push({ id: uid('msg'), kind, tenantId: lease.tenantId, leaseId: lease.id, period: today().slice(0, 7), subject, body, ...(bill ? { bill } : {}), status: 'sent', edited: true, createdAt: now, sentAt: now });
-        audit(d, kind === 'balance' ? 'Outstanding balance notice sent' : 'Message sent', `${tenantName(d, lease.id)}: ${subject}`);
+        audit(d, kind === 'balance' ? 'Payment request sent' : 'Message sent', `${tenantName(d, lease.id)}: ${subject}`);
       });
-      toast(`${kind === 'balance' ? 'Balance notice' : 'Message'} sent to ${who}. You are copied.`);
+      toast(`${kind === 'balance' ? 'Payment request' : 'Message'} sent to ${who}. You are copied.`);
     },
     skipReminder(lease: Lease, period: string, tone: Tone) {
       mut((d) => { d.messages.push({ id: uid('msg'), kind: 'reminder', tenantId: lease.tenantId, leaseId: lease.id, period, tone, subject: '', body: '', status: 'cancelled', edited: false, createdAt: new Date().toISOString() }); });

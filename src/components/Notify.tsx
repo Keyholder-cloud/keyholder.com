@@ -19,8 +19,7 @@ import { DOC_ACCEPT, fileUrl, saveBillFile } from '../data/docs';
 export type NotifyKind = 'visit' | 'bill' | 'balance' | 'other';
 const CHOICES: { id: NotifyKind; label: string; sub: string; icon: string }[] = [
   { id: 'visit', label: 'A visit', sub: 'Written notice before you enter (repairs, showings, inspections)', icon: 'calendar' },
-  { id: 'bill', label: 'Request bill payment', sub: 'A bill for them to pay: a utility share, parking, an NSF charge… with a copy of the original', icon: 'receipt' },
-  { id: 'balance', label: 'Outstanding balance', sub: 'Rent still owing, with any other charges, as a bill they can pay from', icon: 'cash' },
+  { id: 'balance', label: 'Request payment', sub: 'A bill they can pay from: rent still owing (filled in), a utility share, parking, an NSF charge…', icon: 'cash' },
   { id: 'other', label: 'Other message', sub: 'Anything else: water shut-off, garbage day, a reminder…', icon: 'mail' },
 ];
 
@@ -47,8 +46,8 @@ export function useNotifyItem(lease: Lease | undefined): [MenuItem[], React.Reac
   const [open, setOpen] = useState(false);
   const [bill, setBill] = useState(false);
   if (!lease) return [[], null];
-  return [[{ label: 'Notify tenant', icon: 'send', onClick: () => setOpen(true) }, { label: 'Request bill payment', icon: 'receipt', onClick: () => setBill(true) }],
-    open ? <NotifyDrawer lease={lease} onClose={() => setOpen(false)} /> : bill ? <NotifyDrawer lease={lease} kind="bill" onClose={() => setBill(false)} /> : null];
+  return [[{ label: 'Notify tenant', icon: 'send', onClick: () => setOpen(true) }, { label: 'Request payment', icon: 'cash', onClick: () => setBill(true) }],
+    open ? <NotifyDrawer lease={lease} onClose={() => setOpen(false)} /> : bill ? <NotifyDrawer lease={lease} kind="balance" onClose={() => setBill(false)} /> : null];
 }
 
 /** Choose what to send (when no kind is given), then write and send it. */
@@ -77,7 +76,7 @@ function MessageDrawer({ lease, kind: k, onClose }: { lease: Lease; kind: 'balan
   const tenant = state.tenants.find((t) => t.id === lease.tenantId);
   const emails = tenant ? tenantEmails(tenant) : [];
   const paper = !!tenant && !tenant.emailConsent && tenant.noticeMethod !== 'email';
-  const bill = useBillEditor(lease, k === 'balance', k === 'bill');
+  const bill = useBillEditor(lease, kind === 'balance');
   const [subject, setSubject] = useState(kind === 'balance' ? '' : '');
   const [body, setBody] = useState(kind === 'balance' ? '' : (tenant ? `Hi ${tenant.names.map((n) => n.split(' ')[0]).join(' and ')},\n\n\n\n${state.profile.name || ''}` : ''));
   // The bill's words follow the bill until the landlord edits them.
@@ -98,7 +97,7 @@ function MessageDrawer({ lease, kind: k, onClose }: { lease: Lease; kind: 'balan
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   };
   return (
-    <Drawer title={k === 'bill' ? 'Request bill payment' : kind === 'balance' ? 'Outstanding balance' : 'Message to your tenant'} onClose={onClose}
+    <Drawer title={kind === 'balance' ? 'Request payment' : 'Message to your tenant'} onClose={onClose}
       footer={<><button className="btn ghost" onClick={onClose}>Cancel</button>{kind === 'balance' && <button className="btn" id="bill-preview" disabled={nothing} onClick={() => void preview()}><Icon name="paper" size={16} />Preview bill</button>}<button className="btn primary" id="notify-send" disabled={!ok} onClick={send}><Icon name="send" size={16} />Send</button></>}>
       <p className="small soft to-line" id="notify-to" style={{ marginTop: 0 }}>To: {toLine(tenant)} · a copy to you</p>
       {!emails.length && <p className="callout warn">No email on file for this tenant. Add it on their page, or give them a paper copy.</p>}
@@ -114,8 +113,7 @@ function MessageDrawer({ lease, kind: k, onClose }: { lease: Lease; kind: 'balan
 // ---------------- The bill: rent still owing (filled in), other charges, pay-by date and how to pay ----------------
 
 type Charge = { label: string; amount: number | undefined };
-const SUGGEST = ['Hydro (your share)', 'Water (your share)', 'Gas (your share)', 'NSF charge (returned payment)'];
-const REQUEST_SUGGEST = ['Hydro (your share)', 'Water (your share)', 'Gas (your share)', 'Internet', 'Parking', 'Repair or damage', 'Key replacement', 'NSF charge (returned payment)'];
+const SUGGEST = ['Hydro (your share)', 'Water (your share)', 'Gas (your share)', 'Internet', 'Parking', 'Repair or damage', 'Key replacement', 'NSF charge (returned payment)'];
 
 /** A copy of the original bill (photo, PDF or Excel), sent with the bill. */
 function BillFile({ ed }: { ed: ReturnType<typeof useBillEditor> }) {
@@ -140,13 +138,14 @@ function BillFile({ ed }: { ed: ReturnType<typeof useBillEditor> }) {
   );
 }
 
-function useBillEditor(lease: Lease, on: boolean, request = false) {
+function useBillEditor(lease: Lease, on: boolean) {
   const { state, today } = useStore();
   const [period, setPeriod] = useState<{ from: string; to: string }>({ from: '', to: '' });
   const [file, setFile] = useState<{ id: string; name: string } | undefined>();
   const rent = useMemo(() => (on ? owedLines(state, lease, today).map((l) => ({ label: `Rent for ${fmtPeriod(l.period)} (received ${fmt(l.paid)} of ${fmt(l.charge)})`, amount: l.charge - l.paid })) : []), [on, state, lease, today]);
   const [dropped, setDropped] = useState<number[]>([]);
-  const [extra, setExtra] = useState<Charge[]>(request ? [{ label: '', amount: undefined }] : []);
+  // Rent still owing fills itself in; with none owing, the form starts with one empty charge.
+  const [extra, setExtra] = useState<Charge[]>(() => (on && !owedLines(state, lease, today).length ? [{ label: '', amount: undefined }] : []));
   const [payBy, setPayBy] = useState(addDays(today, 7));
   const how = lease.paymentMethod === 'etransfer' ? `Interac e-Transfer to ${state.profile.account?.email || state.profile.email || 'my email'}.` : 'The same way you pay your rent.';
   const [howToPay, setHowToPay] = useState(how);
@@ -156,7 +155,7 @@ function useBillEditor(lease: Lease, on: boolean, request = false) {
   const value: Bill = { number: `${today.replace(/-/g, '').slice(2)}-${sent + 1}`, lines, payBy, howToPay: howToPay.trim(),
     ...(period.from && period.to && periodOk ? { period } : {}), ...(file ? { file } : {}) };
   const valid = lines.length > 0 && !!payBy && payBy >= today && howToPay.trim().length > 3 && periodOk && extra.every((c) => (!c.label.trim() && !c.amount) || (c.label.trim() && (c.amount ?? 0) > 0));
-  return { rent, dropped, setDropped, extra, setExtra, payBy, setPayBy, howToPay, setHowToPay, period, setPeriod, periodOk, file, setFile, request, value, valid };
+  return { rent, dropped, setDropped, extra, setExtra, payBy, setPayBy, howToPay, setHowToPay, period, setPeriod, periodOk, file, setFile, value, valid };
 }
 
 function BillEditor({ ed }: { ed: ReturnType<typeof useBillEditor> }) {
@@ -177,10 +176,10 @@ function BillEditor({ ed }: { ed: ReturnType<typeof useBillEditor> }) {
           </li>
         ))}
       </ul>
-      {!ed.rent.length && !ed.extra.length && <p className="small soft" id="notify-nothing">No rent is owing right now. Add a charge to bill (a share of a utility bill, for example).</p>}
+      {!ed.rent.length && <p className="small soft" id="notify-nothing">No rent is owing right now. Add what they should pay: a share of a utility bill, for example.</p>}
       <div className="btn-row" style={{ gap: 6, flexWrap: 'wrap' }}>
         <button type="button" className="btn small" id="bill-add" onClick={() => ed.setExtra((x) => [...x, { label: '', amount: undefined }])}><Icon name="plus" size={14} />Add a charge</button>
-        {(ed.request ? REQUEST_SUGGEST : SUGGEST).map((sg) => <button key={sg} type="button" className="chip" onClick={() => ed.setExtra((x) => [...x, { label: sg, amount: sg.startsWith('NSF') ? 2000 : undefined }])}>{sg}</button>)}
+        {SUGGEST.map((sg) => <button key={sg} type="button" className="chip" onClick={() => ed.setExtra((x) => [...x, { label: sg, amount: sg.startsWith('NSF') ? 2000 : undefined }])}>{sg}</button>)}
       </div>
       <p className="bill-total" id="notify-owing"><span>Total due</span><strong>{fmt(total)}</strong></p>
       <div className="field" id="bill-period">

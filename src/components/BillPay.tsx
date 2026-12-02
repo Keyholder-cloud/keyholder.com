@@ -10,7 +10,7 @@ import { Drawer, Field, MoneyInput } from './ui';
 import { Icon } from './Icon';
 import { ResendReceipt } from './More';
 
-// Money from a tenant that is not rent but a bill: one of the bills sent to them (Outstanding balance), or a
+// Money from a tenant that is not rent but a bill: one of the bills sent to them (Request payment), or a
 // usual kind (hydro, water, parking…). It is other income with its own receipt, and a copy of the bill can go with it.
 
 /** `include`: earlier payments toward the same bill (separate transfers), grouped with this one under one receipt. */

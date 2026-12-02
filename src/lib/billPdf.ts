@@ -44,7 +44,7 @@ export async function billPdf(d: BillPdfData): Promise<Uint8Array> {
   // Header band
   page.drawRectangle({ x: 0, y: 712, width: 612, height: 80, color: BRAND });
   text('BILL', L, 748, bold, 22, rgb(1, 1, 1));
-  text('Balance owing on your rental', L, 730, reg, 10, rgb(0.9, 0.9, 1));
+  text('Payment request for your rental', L, 730, reg, 10, rgb(0.9, 0.9, 1));
   right(`No. ${d.number}`, 748, bold, 16, rgb(1, 1, 1));
   right(`Issued ${day(d.issued)}`, 730, reg, 10, rgb(0.9, 0.9, 1));
 
