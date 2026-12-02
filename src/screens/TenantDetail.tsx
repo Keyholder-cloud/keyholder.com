@@ -4,7 +4,7 @@ import { useDo } from '../lib/actions';
 import { StandingCheck } from '../components/Standing';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { FloatMenu } from '../components/FloatMenu';
-import { NotifyButton, NotifyDrawer, ViewMessage } from '../components/Notify';
+import { NotifyDrawer, ViewMessage } from '../components/Notify';
 import { ApplyCreditDrawer, billPaymentGroups } from '../components/BillPay';
 import { billLeft, billStatus, leaseBills } from '../lib/bills';
 import { billTotal } from '../lib/billData';
@@ -98,9 +98,8 @@ export function TenantDetail() {
         {/* Confirm rent is the one button; everything else is in ⋯ beside the name. */}
         <div className="btn-row">
           {lease && !lease.end && <button className="btn primary" onClick={() => setPay(true)}><Icon name="check" size={16} />Confirm rent</button>}
-          {/* Rent not paid in full: the balance notice, one tap, beside Notify tenant. */}
+          {/* Request payment, one tap; Notify tenant is in ⋯ More. */}
           {lease && <button className="btn" id="td-balance" onClick={() => setNotify('balance')}><Icon name="cash" size={16} />Request payment</button>}
-          {lease && <NotifyButton lease={lease} />}
         </div>
       </div>
 
