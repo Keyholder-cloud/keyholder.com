@@ -365,7 +365,7 @@ describe('leases signed in Keyholder', () => {
     expect(b.body.complete).toBe(true);
     const n = ((await call('GET', '/api/state', { cookie: alex })).body.data as AppState).notices.find((x) => x.id === 'n-lease')!;
     expect(n.status).toBe('signed');
-    expect(n.tenantSignedOn).toBe(todayISO());
+    expect(n.tenantSignedOn).toBe(n.signing!.completedAt!.slice(0, 10)); // the server records the UTC date
     expect(n.signing!.tenants.every((t) => t.signed?.fileId)).toBe(true);
     const done = await db.query<{ to_email: string }>(`select to_email from outbox where kind = 'lease-signed' order by to_email`);
     expect(done.map((x) => x.to_email.toLowerCase()).sort()).toEqual(['alex@morgan.ca', 'jpatel@tenants.ca', 'priya.patel@tenants.ca']);
