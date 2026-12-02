@@ -111,7 +111,7 @@ export function ReceiptLetter({ receipt }: { receipt: Receipt }) {
   const { state, today } = useStore();
   const [busy, setBusy] = useState(false);
   const d = receiptData(state, receipt, (receipt.sentAt ?? today).slice(0, 10));
-  if (!d) return null;
+  if (!d) return <p className="callout warn" id="receipt-missing">Receipt #{receipt.number} can't be shown: the payment it was for was removed from your records.</p>;
   const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' });
   const old = receipt.status === 'superseded';
   const download = async () => {

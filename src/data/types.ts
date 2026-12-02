@@ -1,3 +1,4 @@
+import type { ReceiptPdfData } from '../lib/receiptPdf';
 // Core entities (PRD section 8.1). Money is always integer cents; dates are ISO strings (YYYY-MM-DD).
 // Fields marked P2 / P3 are only shown in the UI once that phase is enabled, but live on the same
 // entities so data entered in an earlier phase carries forward untouched.
@@ -247,6 +248,8 @@ export interface Receipt {
   sentAt?: string;
   supersedes?: ID;
   note?: string;
+  /** What the receipt said when it was sent (a few lines of text, no PDF): it can be shown and sent again even if its payment is later removed. */
+  snapshot?: ReceiptPdfData;
 }
 
 /** Any Canadian bank or credit union the bank-data provider supports. */

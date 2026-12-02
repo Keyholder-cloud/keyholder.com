@@ -280,7 +280,7 @@ export function OtherIncomeForm({ onClose, prefill }: { onClose: () => void; pre
     <Drawer title="Add other income" onClose={onClose} footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" id="oi-save" disabled={!ok} onClick={save}>Save</button></>}>
       <Field label="What is it?">
         <div className="oi-kinds" role="radiogroup" aria-label="Type of income">
-          {INCOME_KINDS.map((k) => <button key={k.id} type="button" role="radio" aria-checked={kind === k.id} className={`oi-kind${kind === k.id ? ' on' : ''}`} onClick={() => setKind(k.id)}><Icon name={k.icon} size={16} />{k.label}</button>)}
+          {INCOME_KINDS.filter((k) => k.id !== 'deposit').map((k) => <button key={k.id} type="button" role="radio" aria-checked={kind === k.id} className={`oi-kind${kind === k.id ? ' on' : ''}`} onClick={() => setKind(k.id)}><Icon name={k.icon} size={16} />{k.label}</button>)}
         </div>
       </Field>
       <Field label={kind === 'bill' ? 'Whose share is it?' : 'Who paid? (optional)'} htmlFor="oi-who" hint={kind === 'bill' ? 'The tenant gets a receipt for it.' : 'Pick a tenant to send them a receipt.'}>
@@ -432,7 +432,7 @@ export function ExpenseForm({ onClose, expense, prefill, fromTxn }: { onClose: (
         <div className="cash-row">
           <label className="btn" title={canReadReceipts() ? 'Keyholder reads it and fills in the form' : undefined}><Icon name="camera" size={16} />Add receipt photo<input id="ex-photo" type="file" accept="image/*" capture="environment" className="sr-only" onChange={(ev) => onPhoto(ev.target.files?.[0])} /></label>
           {e.receiptFile ? <span className="chip on" id="ex-file-name"><Icon name="paper" size={14} />{e.receiptFile.name}<button type="button" className="btn ghost small" aria-label="Remove the receipt file" onClick={() => set({ receiptFile: undefined })}><Icon name="close" size={12} /></button></span>
-            : <label className="btn" htmlFor="ex-file"><Icon name="paper" size={16} />{fileBusy ? 'Saving…' : 'Add a PDF or Excel'}<input id="ex-file" type="file" accept={DOC_ACCEPT} className="sr-only" onChange={async (ev) => {
+            : <label className="btn" htmlFor="ex-file"><Icon name="paper" size={16} />{fileBusy ? 'Saving…' : 'Add a document (e.g. PDF, image or Excel)'}<input id="ex-file" type="file" accept={DOC_ACCEPT} className="sr-only" onChange={async (ev) => {
               const f = ev.target.files?.[0]; ev.target.value = ''; if (!f) return; setFileBusy(true); setFileErr('');
               try { set({ receiptFile: { id: await saveBillFile(f, 'receipt'), name: f.name.slice(0, 120) }, cashNoReceipt: undefined }); } catch (x) { setFileErr((x as Error).message); } finally { setFileBusy(false); }
             }} /></label>}

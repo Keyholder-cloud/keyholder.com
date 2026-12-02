@@ -50,7 +50,7 @@ export function BillPayFields({ lease, value, onChange, idp = 'bp' }: { lease: L
           <span className="label">A copy of the bill (optional)</span>
           <label className={`apply-drop${value.fileId ? ' done' : ''}`} htmlFor={`${idp}-file`}>
             <Icon name={value.fileId ? 'check' : 'camera'} size={18} />
-            <span>{busy ? 'Saving…' : value.fileId ? value.fileName ?? 'Bill added' : 'Take a photo, or choose a PDF or Excel file'}</span>
+            <span>{busy ? 'Saving…' : value.fileId ? value.fileName ?? 'Bill added' : 'Add a document (e.g. PDF, image or Excel)'}</span>
             {value.fileId && <button type="button" className="btn ghost small" onClick={(e) => { e.preventDefault(); onChange({ ...value, fileId: undefined, fileName: undefined }); }}>Remove</button>}
           </label>
           <input id={`${idp}-file`} className="apply-file" type="file" accept={DOC_ACCEPT} onChange={async (e) => {
@@ -149,7 +149,7 @@ export function EditIncomeDrawer({ incomeId, onClose }: { incomeId: string; onCl
       <div className="field">
         <span className="label">A copy of the bill</span>
         <label className={`apply-drop${file?.id ? ' done' : ''}`} htmlFor="inc-file">
-          <Icon name={file?.id ? 'check' : 'camera'} size={18} /><span>{busy ? 'Saving…' : file?.id ? file.name ?? 'Bill added' : 'Take a photo, or choose a PDF or Excel file'}</span>
+          <Icon name={file?.id ? 'check' : 'camera'} size={18} /><span>{busy ? 'Saving…' : file?.id ? file.name ?? 'Bill added' : 'Add a document (e.g. PDF, image or Excel)'}</span>
           {file?.id && <button type="button" className="btn ghost small" onClick={(e) => { e.preventDefault(); setFile(null); }}>Remove</button>}
         </label>
         <input id="inc-file" className="apply-file" type="file" accept={DOC_ACCEPT} onChange={async (e) => {

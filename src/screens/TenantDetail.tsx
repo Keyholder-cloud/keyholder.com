@@ -33,8 +33,8 @@ export function TenantDetail() {
   const { state, act, today } = useStore();
   const d = useDo();
   const [pay, setPay] = useState(d === 'pay');
-  const [notify, setNotify] = useState<'choose' | 'balance' | null>(null);
-  const [creditBill, setCreditBill] = useState(false);
+  const [notify, setNotify] = useState<'choose' | 'balance' | 'bill' | null>(d === 'bill' ? 'bill' : d === 'balance' ? 'balance' : d === 'notify' ? 'choose' : null);
+  const [creditBill, setCreditBill] = useState(d === 'credit');
   const [viewing, setViewing] = useState<Message | null>(null);
   const [correct, setCorrect] = useState<Payment | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -81,10 +81,10 @@ export function TenantDetail() {
         <div>
           <div className="eyebrow">{prop?.nickname} · {leasePlace(unit, lease)}</div>
           <h1 className="title-ic td-title"><Avatar name={t.names.join(' & ')} size={52} /><span className="td-name">{t.names.join(' & ')}</span>
-            <FloatMenu id="td-menu" label={`More for ${t.names[0]}`} items={[
+            <FloatMenu id="td-menu" label={`More for ${t.names[0]}`} triggerClass="btn small td-more" trigger={<><span aria-hidden style={{ fontSize: 20, lineHeight: 1 }}>⋯</span>More</>} items={[
               ...(lease ? [{ label: leaseNotice?.official ? 'View lease' : 'Prepare lease', icon: 'paper', onClick: () => (leaseNotice?.official || hasLeasePdf(leaseFormFor(prop?.province ?? 'ON')) ? setViewLease(true) : setLeaseForm(true)) }] : []),
               ...(lease ? [{ label: 'Inspection', icon: 'check', onClick: () => setInspect(true) }] : []),
-              ...(lease ? [{ label: 'Notify tenant', icon: 'send', onClick: () => setNotify('choose') }] : []),
+              ...(lease ? [{ label: 'Notify tenant', icon: 'send', onClick: () => setNotify('choose') }, { label: 'Request bill payment', icon: 'receipt', onClick: () => setNotify('bill') }] : []),
               { label: 'Ledger', icon: 'chart', onClick: () => { setShowLedger(true); setTimeout(() => document.getElementById('ledger')?.scrollIntoView({ behavior: 'smooth' }), 50); } },
               { label: 'Statement', icon: 'print', onClick: () => setStatement(true) },
               ...(lease && !lease.end ? [{ label: 'Raise rent', icon: 'trend', onClick: () => setRaise(true) }] : []),
@@ -186,7 +186,9 @@ export function TenantDetail() {
                     <span className="bill-what"><span className="title" title={g.head.label}>{g.head.label}</span><span className="tiny soft">{g.parts.length > 1 ? `Paid in ${g.parts.length} transfers: ${g.parts.map((x) => fmt(x.amount)).join(' + ')}` : 'Paid in one transfer'}{g.head.fileId ? ' · copy of the bill kept' : ''}</span></span>
                     <span className="bill-when small soft">Paid {fmtDate(g.parts.map((x) => x.date).sort().slice(-1)[0] ?? g.head.date)}</span>
                     <span className="bill-amt"><strong>{fmt(g.total)}</strong></span>
-                    <span className="bill-act"><Stamp kind="paid">Paid</Stamp>{g.head.fileId && <a className="btn small ghost" href={fileUrl(g.head.fileId)} target="_blank" rel="noreferrer"><Icon name="paper" size={14} />View</a>}</span>
+                    <span className="bill-act"><Stamp kind="paid">Paid</Stamp>{(() => { const r = state.receipts.find((x) => x.incomeId === g.head.id && x.status !== 'superseded');
+                      return r ? <button className="btn small ghost" id={`bill-view-${g.head.id}`} onClick={() => setReceipt(r)}><Icon name="paper" size={14} />View</button>
+                        : g.head.fileId ? <a className="btn small ghost" href={fileUrl(g.head.fileId)} target="_blank" rel="noreferrer"><Icon name="paper" size={14} />View</a> : null; })()}</span>
                   </li>
                 ))}
               </ul>
@@ -199,7 +201,7 @@ export function TenantDetail() {
                 <><ul className="rows">{msgsShown.map((m) => (
                   <li key={m.id} className="row"><span className="margin">{fmtDate(m.sentAt!.slice(0, 10))}</span>
                     <span><span className="title">{m.kind === 'receipt' ? 'Rent receipt' : m.kind === 'visit' || m.kind === 'balance' || m.kind === 'note' ? m.subject : `${m.tone ?? ''} reminder`}</span><span className="sub" style={{ display: 'block' }}>{m.period ? fmtPeriod(m.period) : ''} · sent {fmtTime(m.sentAt!)}</span></span>
-                    <span className="row-act"><button className="btn small ghost" id={`msg-view-${m.id}`} onClick={() => setViewing(m)}><Icon name="paper" size={14} />View</button>{m.kind === 'receipt' && m.receiptId && <ResendReceipt receiptId={m.receiptId} />}<Stamp kind="sent">Sent</Stamp></span></li>
+                    <span className="row-act"><button className="btn small ghost" id={`msg-view-${m.id}`} onClick={() => { const r = m.kind === 'receipt' ? state.receipts.find((x) => x.id === m.receiptId) : undefined; if (r) setReceipt(r); else setViewing(m); }}><Icon name="paper" size={14} />View</button>{m.kind === 'receipt' && m.receiptId && <ResendReceipt receiptId={m.receiptId} />}<Stamp kind="sent">Sent</Stamp></span></li>
                 ))}</ul>{msgsMore}</>
               )}
             </div>
@@ -247,13 +249,13 @@ export function TenantDetail() {
 
       {creditBill && lease && <ApplyCreditDrawer lease={lease} onClose={() => setCreditBill(false)} />}
       {viewing && <ViewMessage m={viewing} onClose={() => setViewing(null)} />}
-      {notify && lease && <NotifyDrawer lease={lease} kind={notify === 'balance' ? 'balance' : undefined} onClose={() => setNotify(null)} />}
+      {notify && lease && <NotifyDrawer lease={lease} kind={notify === 'choose' ? undefined : notify} onClose={() => setNotify(null)} />}
 
       {pay && lease && <MarkRentPaid leaseId={lease.id} onClose={() => setPay(false)} />}
       {correct && <PaymentForm correct={correct} onClose={() => setCorrect(null)} />}
       {receipt && (
         <Drawer title={`Receipt #${receipt.number}`} onClose={() => setReceipt(null)} wide
-          footer={<>{receipt.status !== 'superseded' && <button className="btn ghost danger" onClick={() => { act.voidPayment(receipt.paymentId); setReceipt(null); }}>Undo this payment</button>}{!embedded && <button className="btn" onClick={() => window.print()}><Icon name="print" size={16} />Print or save PDF</button>}</>}>
+          footer={<>{receipt.status === 'draft' && <button className="btn ghost danger" onClick={() => { act.voidPayment(receipt.paymentId); setReceipt(null); }}>Undo this payment</button>}{!embedded && <button className="btn" onClick={() => window.print()}><Icon name="print" size={16} />Print or save PDF</button>}</>}>
           <ReceiptLetter receipt={receipt} />
           <p className="letter-foot">{receipt.status === 'sent' ? `Sent ${fmtDate(receipt.sentAt!.slice(0, 10))} at ${fmtTime(receipt.sentAt!)}` : receipt.status === 'draft' ? 'Draft — waiting for your approval in the tray' : 'Superseded by a corrected receipt'}</p>
         </Drawer>

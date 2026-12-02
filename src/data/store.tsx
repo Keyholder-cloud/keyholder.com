@@ -3,6 +3,7 @@ import type { Bill, PayMethod,
   AppState, Applicant, Inspection, Signature, BankConnection, BankName, BankTxn, ExpenseCategory, Income, Listing, Notice, TodoPref, Comparable, Expense, Lease, Mortgage, MortgageChange, Payment, Profile, Property, Tenant, Tone, Unit, Valuation,
 } from './types';
 import { emptyState, seedState, STATE_VERSION, defaultProfile } from './seed';
+import { receiptData } from '../lib/receiptData';
 import { addDays, dueDate, fmtDate, periodOf, todayISO } from '../lib/dates';
 import { activeLease, activeLeases, currentLeases, leaseLedger, openRooms } from '../lib/finance';
 import { visitMessage } from '../lib/visits';
@@ -25,6 +26,12 @@ const KEY = 'keyholder:v1';
 /** While admin views the sample, the browser's own data waits here and comes back on sign out. */
 const STASH = 'keyholder:v1:stash';
 export const uid = (p = 'id') => `${p}-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
+
+/** Each receipt sent keeps a few lines of what it said, so it can still be shown if its payment is removed later. */
+function keepReceiptText(d: AppState) {
+  const day = new Date().toISOString().slice(0, 10);
+  for (const r of d.receipts) if (r.status === 'sent' && !r.snapshot) { const x = receiptData(d, r, day); if (x) r.snapshot = x; }
+}
 
 function load(): AppState {
   try {
@@ -780,12 +787,6 @@ function makeActions(mut: Mut, toast: (s: string) => void, get: () => AppState) 
       });
       toast(`Filed: ${fmt(e.amount)} at ${e.vendor || 'unknown vendor'}.`);
     },
-    /** Older regular costs kept what they were for ("Snow removal") in Paid to: move it to Paid for, leaving Paid to blank. */
-    movePaidFor(labels: string[]) {
-      const hit = (e: Expense) => !e.note && labels.some((l) => e.vendor.trim().toLowerCase() === l.toLowerCase());
-      if (!get().expenses.some(hit)) return;
-      mut((d) => { for (const e of d.expenses) if (hit(e)) { e.note = e.vendor.trim(); e.vendor = ''; } });
-    },
     deleteExpense(id: string) { mut((d) => { const e = d.expenses.find((x) => x.id === id); d.expenses = d.expenses.filter((x) => x.id !== id); for (const t of d.txns) if (t.expenseId === id) { t.status = 'new'; t.expenseId = undefined; } if (e) audit(d, 'Expense deleted', `${fmt(e.amount)} ${e.vendor}`); }); },
 
     // ---- Phase 2 ----
@@ -975,7 +976,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setToasts((t) => [...t.slice(-2), { id, text }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200);
   }, []);
-  const mut: Mut = useCallback((fn) => setState((s) => { const d = structuredClone(s); fn(d); return d; }), []);
+  const mut: Mut = useCallback((fn) => setState((s) => { const d = structuredClone(s); fn(d); keepReceiptText(d); return d; }), []);
   const latest = useRef(state);
   latest.current = state;
   const act = useMemo(() => {

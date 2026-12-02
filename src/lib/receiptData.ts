@@ -24,7 +24,7 @@ export const incomeKindLabel = (k: IncomeKind) => INCOME_KINDS.find((x) => x.id 
 export function receiptData(state: AppState, r: Receipt, asOf: string): ReceiptPdfData | null {
   if (r.incomeId) return incomeReceiptData(state, r, asOf);
   const pay = state.payments.find((p) => p.id === r.paymentId);
-  if (!pay) return null;
+  if (!pay) return r.snapshot ?? null;
   const lease = state.leases.find((l) => l.id === pay.leaseId);
   const tenant = state.tenants.find((t) => t.id === lease?.tenantId);
   const unit = state.units.find((u) => u.id === lease?.unitId);
@@ -45,7 +45,7 @@ export function receiptData(state: AppState, r: Receipt, asOf: string): ReceiptP
 /** A receipt for other income (a bill share, parking…): the same receipt, saying what the money was for. */
 function incomeReceiptData(state: AppState, r: Receipt, asOf: string): ReceiptPdfData | null {
   const inc = (state.income ?? []).find((x) => x.id === r.incomeId);
-  if (!inc) return null;
+  if (!inc) return r.snapshot ?? null;
   const lease = state.leases.find((l) => l.id === inc.leaseId);
   const tenant = state.tenants.find((t) => t.id === lease?.tenantId);
   const unit = state.units.find((u) => u.id === lease?.unitId);

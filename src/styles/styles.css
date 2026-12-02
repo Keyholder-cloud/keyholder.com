@@ -980,7 +980,7 @@ html body .score-ring[style*="--ring"] { background: conic-gradient(from 0deg, #
 .crumb.linkish { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
 .td-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .td-title .td-name { min-width: 0; overflow-wrap: anywhere; }
-.td-title .dots { font-size: 16px; }
+.td-title .td-more { font-family: var(--font-body, inherit); font-size: 15px; font-weight: 600; }
 /* A page's other actions, behind ⋯ (Expenses, Income) */
 .more-actions { position: relative; display: inline-flex; }
 .more-actions-btn { min-width: 44px; font-size: 18px; letter-spacing: 1px; }
@@ -1100,3 +1100,16 @@ html body .score-ring[style*="--ring"] { background: conic-gradient(from 0deg, #
 .bill-lines li.bill-extra { grid-template-columns: 1fr 120px auto; }
 .bill-total { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--ink, #111827); padding-top: 8px; margin: 12px 0; }
 .bill-total strong { font-size: 18px; }
+/* Preferences: the same size as the Taxes checklist (Bank statements…): 17px titles, 15px options, roomy rows. */
+.page:has(.settings-tabs) .pref { padding: 18px 22px; min-height: 68px; gap: 10px 18px; }
+.page:has(.settings-tabs) .pref-name { width: 220px; gap: 10px; }
+.page:has(.settings-tabs) .pref-name > svg { width: 22px; height: 22px; }
+.page:has(.settings-tabs) .pref-t { font-size: 17px; font-weight: 600; color: var(--ink); }
+.page:has(.settings-tabs) .pref-opts, .page:has(.settings-tabs) .pref-opts .seg button, .page:has(.settings-tabs) .pref-inline { font-size: 15px; }
+.page:has(.settings-tabs) .pref-opts .seg button { min-height: 40px; padding: 0 16px; }
+.page:has(.settings-tabs) .pref-note { font-size: 14px; }
+@media (max-width: 560px) { .page:has(.settings-tabs) .pref { padding: 16px; } .page:has(.settings-tabs) .pref-name { width: 100%; } }
+.page:has(.settings-tabs) .pref .seg-icons { padding: 3px; }
+.page:has(.settings-tabs) .pref .seg-icons > button { height: 36px; padding: 0 14px; font-size: 15px; gap: 8px; }
+.page:has(.settings-tabs) .pref .seg-icons > button > svg { width: 17px; height: 17px; }
+.page:has(.settings-tabs) .pref .chip { min-height: 40px; font-size: 15px; }

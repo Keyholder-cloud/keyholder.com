@@ -29,7 +29,7 @@ p { margin: 0 0 var(--s-3); }
 
 /* ---------- Shell ---------- */
 .shell { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
-.rail { position: sticky; top: 0; height: 100vh; border-right: 1px solid var(--rule); padding: var(--s-5) var(--s-4); display: flex; flex-direction: column; gap: var(--s-1); background: var(--paper); }
+.rail { position: sticky; top: 0; height: 100vh; border-right: 1px solid var(--rule); padding: var(--s-5) var(--s-4); display: flex; flex-direction: column; gap: var(--s-1); background: var(--paper); z-index: 40; }
 .brand { display: flex; align-items: center; gap: var(--s-2); font-family: var(--font-display); font-size: var(--t-20); font-weight: 600; color: var(--ink); text-decoration: none; margin-bottom: var(--s-5); padding: 0 var(--s-2); }
 .brand svg { flex: none; }
 .nav-link { display: flex; align-items: center; gap: var(--s-3); padding: 10px var(--s-3); border-radius: var(--radius); color: var(--ink-soft); text-decoration: none; font-weight: 500; min-height: 44px; }
@@ -653,7 +653,9 @@ a.unit-who:hover strong, .unit-who.as-link:hover strong { text-decoration: under
 /* ---------- Home rows: one action each ---------- */
 .row-act { display: inline-flex; align-items: center; gap: 4px; justify-content: flex-end; }
 .row-menu { position: relative; display: inline-flex; }
-.row-menu .dots { min-width: 40px; font-size: 20px; line-height: 1; color: var(--ink-soft); }
+.row-menu .dots { min-width: 44px; height: 40px; padding: 0 10px; font-size: 24px; font-weight: 700; line-height: 1; color: var(--ink); background: var(--paper-raised); border: 1px solid var(--rule-strong); border-radius: 10px; }
+.row-menu .dots:hover, .row-menu .dots[aria-expanded="true"] { background: var(--paper-sunk); border-color: var(--ink-soft); }
+.row-menu-pop button { display: flex !important; align-items: center; gap: 10px; }
 .row-menu-pop { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; display: flex; flex-direction: column; min-width: 200px; background: var(--paper-raised); border: 1px solid var(--rule-strong); box-shadow: var(--shadow-lift); }
 .row-menu-pop.floating { position: fixed; top: auto; z-index: 110; border-radius: 12px; overflow: hidden; }
 .row-menu-pop button { all: unset; cursor: pointer; padding: 12px 16px; font-size: var(--t-16); color: var(--ink); }

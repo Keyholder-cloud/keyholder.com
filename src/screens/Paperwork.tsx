@@ -62,7 +62,7 @@ export function IncomePage() {
   const [choose, setChoose] = useState(d === 'add-income');
   const [lmr, setLmr] = useState(d === 'lmr');
   // Request bill payment: pick the tenant (''), then write the bill.
-  const [billFor, setBillFor] = useState<string | null>(null);
+  const [billFor, setBillFor] = useState<string | null>(d === 'request-bill' ? '' : null);
   const liveLeases = state.leases.filter((l) => !l.end || l.end >= new Date().toISOString().slice(0, 10));
   const billLease = billFor ? liveLeases.find((l) => l.id === billFor) : undefined;
   const live = state.leases.some((l) => !l.end || l.end >= new Date().toISOString().slice(0, 10));
@@ -148,7 +148,7 @@ function Income() {
               : r.paidUp ? <button className="btn small" id={`pu-send-${r.id}`} title="Record this month and send the tenant a receipt" onClick={() => act.sendPaidUpReceipt(r.paidUp!.leaseId, r.paidUp!.period, r.amount, r.date)}><Icon name="send" size={14} />Send receipt</button>
               : r.incomeId ? <span className="small soft">No tenant</span> : '—'}
               {r.incomeId && r.kind !== 'deposit' && <button className="btn small ghost icon-only" id={`inc-edit-${r.incomeId}`} title="Edit what it was for, or add a copy of the bill" aria-label="Edit this income" onClick={() => setEditing(r.incomeId!)}><Icon name="edit" size={14} /></button>}
-              {r.incomeId && <button className="btn small ghost icon-only" title="Remove this income" aria-label="Remove this income" onClick={() => { if (window.confirm('Remove this income? Its receipt is cancelled.')) act.voidIncome(r.incomeId!); }}><Icon name="trash" size={14} /></button>}</span></td>
+              {r.incomeId && r.receipt?.status !== 'sent' && <button className="btn small ghost icon-only" title="Remove this income" aria-label="Remove this income" onClick={() => { if (window.confirm('Remove this income? Its receipt is cancelled.')) act.voidIncome(r.incomeId!); }}><Icon name="trash" size={14} /></button>}</span></td>
           </tr>
         ))}</tbody>
       </table>{more}</div>

@@ -126,7 +126,7 @@ function BillFile({ ed }: { ed: ReturnType<typeof useBillEditor> }) {
       <span className="label">Bill document <span className="soft">(optional)</span></span>
       <label className={`apply-drop${ed.file ? ' done' : ''}`} htmlFor="bill-file">
         <Icon name={ed.file ? 'check' : 'paper'} size={18} />
-        <span>{busy ? 'Saving…' : ed.file ? ed.file.name : 'Attach the original bill: a photo, PDF or Excel file'}</span>
+        <span>{busy ? 'Saving…' : ed.file ? ed.file.name : 'Add a document (e.g. PDF, image or Excel)'}</span>
         {ed.file && <button type="button" className="btn ghost small" onClick={(e) => { e.preventDefault(); ed.setFile(undefined); }}>Remove</button>}
       </label>
       <input id="bill-file" className="apply-file" type="file" accept={DOC_ACCEPT} onChange={async (e) => {

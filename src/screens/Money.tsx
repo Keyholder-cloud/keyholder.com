@@ -424,7 +424,6 @@ export function RegularCosts({ prop, year }: { prop: Property; year: number }) {
   const { state, act, today } = useStore();
   const [add, setAdd] = useState<(typeof REGULAR)[number] | null>(null);
   const [showDone, setShowDone] = useState(false);
-  useEffect(() => { act.movePaidFor(REGULAR.filter((r) => r.cat !== 'other').map((r) => r.label)); }, [act]);
   const [all, setAll] = useState(false);
   const mine = state.expenses.filter((e) => e.propertyId === prop.id && e.date.startsWith(String(year)));
   const key = (r: (typeof REGULAR)[number]) => `rc:${prop.id}:${year}:${r.label}`;

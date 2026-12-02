@@ -175,8 +175,8 @@ function useUnitTools(unit: Unit) {
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const items: MenuItem[] = [
-    { label: 'Edit unit', onClick: () => setEditing(true) },
-    canDeleteUnit(state, unit.id) ? { label: 'Delete unit', danger: true, onClick: () => setDeleting(true) } : { label: 'Delete unit', note: 'It has had tenants: its history stays for taxes' },
+    { label: 'Edit unit', icon: 'edit', onClick: () => setEditing(true) },
+    canDeleteUnit(state, unit.id) ? { label: 'Delete unit', icon: 'trash', danger: true, onClick: () => setDeleting(true) } : { label: 'Delete unit', icon: 'trash', note: 'It has had tenants: its history stays for taxes' },
   ];
   const drawers = <>
     {editing && <UnitForm propertyId={unit.propertyId} unit={unit} onClose={() => setEditing(false)} />}
@@ -207,7 +207,7 @@ function VacantRow({ unit, free, room }: { unit: Unit; free?: string[]; room?: b
       <span className="row-act">
         <button className="btn primary" onClick={() => nav(`/rent/property/${unit.propertyId}/find`)}>Find a tenant</button>
         <button className="btn add-tenant-quick" onClick={() => nav(`/rent/property/${unit.propertyId}/add-tenant?unit=${unit.id}`)}><Icon name="plus" size={16} />Add tenant</button>
-        <UnitMenu items={[{ label: 'Add tenant', onClick: () => nav(`/rent/property/${unit.propertyId}/add-tenant?unit=${unit.id}`) }, ...(room ? [] : tools.items)]} />
+        <UnitMenu items={[{ label: 'Add tenant', icon: 'plus', onClick: () => nav(`/rent/property/${unit.propertyId}/add-tenant?unit=${unit.id}`) }, ...(room ? [] : tools.items)]} />
       </span>
       {tools.drawers}
     </li>
@@ -250,11 +250,11 @@ function LeaseRow({ unit, lease, tenant, room, place }: { unit: Unit; lease: Lea
           : line.state !== 'paid' ? <button className="btn" onClick={() => setPay(true)}>Mark paid</button> : null}
         <UnitMenu items={[
           ...notifyItems,
-          { label: 'View lease', onClick: () => setViewLease(true) },
-          { label: 'Raise rent', onClick: () => setRaise(true) },
-          ...(lease.end ? [] : [{ label: 'End lease', onClick: () => setEnding(true) }]),
-          { label: 'Delete tenant', danger: true, onClick: () => setDeleting(true) },
-          ...(room ? [] : [{ label: 'Edit unit', onClick: () => setEditUnit(true) }, { label: 'Delete unit', note: 'Has a tenant: end the lease first' }]),
+          { label: 'View lease', icon: 'paper', onClick: () => setViewLease(true) },
+          { label: 'Raise rent', icon: 'trend', onClick: () => setRaise(true) },
+          ...(lease.end ? [] : [{ label: 'End lease', icon: 'door', onClick: () => setEnding(true) }]),
+          { label: 'Delete tenant', icon: 'trash', danger: true, onClick: () => setDeleting(true) },
+          ...(room ? [] : [{ label: 'Edit unit', icon: 'edit', onClick: () => setEditUnit(true) }, { label: 'Delete unit', icon: 'trash', note: 'Has a tenant: end the lease first' }]),
         ]} />
       </span>
       {ending && <EndLeaseDrawer lease={lease} onClose={() => setEnding(false)} />}
