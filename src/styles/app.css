@@ -936,3 +936,25 @@ a.unit-who:hover strong, .unit-who.as-link:hover strong { text-decoration: under
 .bills-row { grid-template-columns: minmax(0, 1fr) 130px 110px auto; }
 .bvc th, .bvc td { white-space: nowrap; }
 @media (max-width: 640px) { .bills-tools { margin-left: 0; width: 100%; } .bills-totals { grid-template-columns: 1fr 1fr 1fr; gap: 8px; } .bills-totals > div { padding: 10px 12px; } .bills-totals strong { font-size: 17px; } }
+/* Spreadsheet import */
+.start-import { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 16px 0 8px; padding: 14px 16px; border: 1px dashed var(--rule-strong); border-radius: 14px; background: var(--paper-sunk); }
+.start-import > span { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 2px; }
+.start-import > svg { color: var(--primary); }
+.home-sheet-link { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 12px 16px; border: 1px solid var(--rule); border-radius: 14px; background: var(--paper-raised); color: var(--ink); text-decoration: none; font-size: 14px; }
+.home-sheet-link span { flex: 1; }
+.home-sheet-link:hover { border-color: var(--primary); }
+.imp-steps { padding-left: 20px; display: grid; gap: 10px; }
+.imp-steps li .btn { margin-left: 8px; }
+.imp-totals { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 8px 0 14px; }
+.imp-totals > div { border: 1px solid var(--rule); border-radius: 12px; padding: 10px; text-align: center; display: flex; flex-direction: column; }
+.imp-totals strong { font-size: 22px; }
+.imp-totals span { font-size: 12px; color: var(--ink-soft); }
+.imp-totals .bad strong { color: var(--rust); }
+.imp-sec { margin: 0 0 14px; }
+.imp-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; max-height: 260px; overflow: auto; font-size: 14px; }
+.imp-list li { padding: 6px 10px; border-radius: 8px; background: var(--paper-sunk); }
+.imp-where { font-weight: 600; margin-right: 8px; }
+.imp-tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; margin-right: 8px; }
+.imp-tag.new { background: #D1FADF; color: #05603A; }
+.imp-tag.upd { background: #E0EAFF; color: #3538CD; }
+@media (max-width: 560px) { .imp-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

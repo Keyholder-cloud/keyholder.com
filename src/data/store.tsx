@@ -4,6 +4,7 @@ import type { Bill, PayMethod,
 } from './types';
 import { emptyState, seedState, STATE_VERSION, defaultProfile } from './seed';
 import { receiptData } from '../lib/receiptData';
+import type { ImportPlan } from '../lib/portfolioSheet';
 import { addDays, dueDate, fmtDate, periodOf, todayISO } from '../lib/dates';
 import { activeLease, activeLeases, currentLeases, leaseLedger, openRooms } from '../lib/finance';
 import { visitMessage } from '../lib/visits';
@@ -272,6 +273,31 @@ function makeActions(mut: Mut, toast: (s: string) => void, get: () => AppState) 
         if (u.rentedBy === 'room') for (const l of d.leases) if (l.unitId === u.id && !l.room && (!l.end || l.end >= today())) l.room = 'Room 1';
         audit(d, i >= 0 ? 'Unit updated' : 'Unit added', u.label);
       });
+    },
+
+    /**
+     * A spreadsheet import, saved as one change: properties and units added or updated, tenancies added or updated,
+     * and past rent recorded. Nothing is deleted and nothing is sent (no receipts or emails for past rent).
+     */
+    importPortfolio(plan: ImportPlan) {
+      mut((d) => {
+        for (const x of plan.properties) { const i = d.properties.findIndex((p) => p.id === x.prop.id); if (i >= 0) d.properties[i] = x.prop; else d.properties.push(x.prop); }
+        for (const x of plan.units) { const i = d.units.findIndex((u) => u.id === x.unit.id); if (i >= 0) d.units[i] = x.unit; else d.units.push(x.unit); }
+        for (const x of plan.tenancies) {
+          const ti = d.tenants.findIndex((t) => t.id === x.tenant.id); if (ti >= 0) d.tenants[ti] = x.tenant; else d.tenants.push(x.tenant);
+          const li = d.leases.findIndex((l) => l.id === x.lease.id); if (li >= 0) d.leases[li] = x.lease; else d.leases.push(x.lease);
+        }
+        for (const x of plan.payments) d.payments.push(x.payment);
+        // Units with a lease running now are occupied, at that lease's rent (by the room: the usual room rent stays).
+        const now = today();
+        for (const u of d.units) {
+          const l = d.leases.find((x) => x.unitId === u.id && x.start <= now && (!x.end || x.end >= now));
+          if (l) { u.status = 'occupied'; if (u.rentedBy !== 'room') u.rent = l.rent; }
+        }
+        const n = (k: 'properties' | 'units' | 'tenancies' | 'payments') => plan[k].length;
+        audit(d, 'Imported from a spreadsheet', `${n('properties')} properties, ${n('units')} units, ${n('tenancies')} tenants, ${n('payments')} payments`);
+      });
+      toast('Imported from your spreadsheet.');
     },
 
     // ---- Tenants & leases ----

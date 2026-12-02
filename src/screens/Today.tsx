@@ -57,6 +57,7 @@ export function Today() {
               {!x.done && <Link className={`btn${i === next ? ' primary' : ''}`} to={x.to}>{x.btn}</Link>}
             </li>
           ))}</ol>
+          <div className="start-import" id="home-import"><Icon name="paper" size={18} /><span><strong>Have a spreadsheet?</strong> <span className="small soft">Import your properties, units, tenants and rent received all at once.</span></span><Link className="btn" to="/rentals?do=import">Import from a spreadsheet</Link></div>
           <p className="small soft">Want to look around first? <Link to="/welcome">See what Keyholder does</Link></p>
         </div>
       </div>
@@ -111,6 +112,7 @@ export function Today() {
         </div>
         <aside className="home-side" aria-label="More for this month">
           <YearToDate />
+          <Link className="home-sheet-link" id="home-sheet" to="/rentals?do=import"><Icon name="paper" size={16} /><span>Spreadsheet: import rentals, or download your portfolio</span><Icon name="next" size={14} /></Link>
         </aside>
       </div>
 

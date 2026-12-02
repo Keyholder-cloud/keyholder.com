@@ -13,6 +13,7 @@ import { activeLeases, byRoom, currentLeases, hasSpace, leaseLedger, monthlyDue,
 import { applicantPeople } from '../lib/people';
 import { LeaseView } from '../components/Lease';
 import { useDo } from '../lib/actions';
+import { useSpreadsheet } from '../components/Spreadsheet';
 import { addDays, daysBetween, fmtDate, fmtDay, fmtPeriod } from '../lib/dates';
 import { arrears, nextNotice, propertyOf } from '../lib/notices';
 import { AUTHORITY_URL, formsFor } from '../lib/forms';
@@ -74,15 +75,19 @@ export function Rentals() {
   const [upgrade, upgradeScreen] = useUpgrade();
   const mayAdd = canAddProperty(state);
   const add = () => (mayAdd ? setAddProp(true) : upgrade(`Adding more than ${FREE_PROPERTIES} properties`));
+  // Spreadsheet: import (upload), or download the blank template or your portfolio (also from Home and search).
+  const [sheetItems, sheetDrawer, openImport] = useSpreadsheet();
   return (
     <div className="page">
       <div className="page-head">
         <div><h1 className="title-ic"><span className="tile-ic sky" aria-hidden><Icon name="home" size={22} /></span>Rentals</h1><PageSub>Properties, units, tenants and notices</PageSub></div>
-        <button className={`btn${mayAdd ? '' : ' locked'}`} id="add-property" title={mayAdd ? undefined : `The free plan covers ${FREE_PROPERTIES} properties. Upgrade to add more.`} onClick={add}><Icon name={mayAdd ? 'plus' : 'lock'} size={16} />Add property</button>
+        <div className="btn-row"><UnitMenu id="sheet-menu" label="Spreadsheet" triggerClass="btn" trigger={<><Icon name="paper" size={16} />Spreadsheet<span aria-hidden className="notify-caret">▾</span></>} items={sheetItems} />
+        <button className={`btn${mayAdd ? '' : ' locked'}`} id="add-property" title={mayAdd ? undefined : `The free plan covers ${FREE_PROPERTIES} properties. Upgrade to add more.`} onClick={add}><Icon name={mayAdd ? 'plus' : 'lock'} size={16} />Add property</button></div>
       </div>
       {upgradeScreen}
+      {sheetDrawer}
       <BankDeposits />
-      {!props.length && <div className="sheet"><Empty title="No properties yet." art={<SceneEmptyHome />} action={<button className="btn primary" onClick={() => setAddProp(true)}>Add your first property</button>}>Start with the address. Units and tenants come next.</Empty></div>}
+      {!props.length && <div className="sheet"><Empty title="No properties yet." art={<SceneEmptyHome />} action={<div className="btn-row" style={{ justifyContent: 'center' }}><button className="btn primary" onClick={() => setAddProp(true)}>Add your first property</button><button className="btn" id="empty-import" onClick={openImport}><Icon name="paper" size={16} />Import from a spreadsheet</button></div>}>Start with the address. Units and tenants come next.</Empty></div>}
       {props.map((p) => <PropertyBlock key={p.id} propertyId={p.id} />)}
       <ArchivedList />
       {addProp && <PropertyForm onClose={() => setAddProp(false)} />}
