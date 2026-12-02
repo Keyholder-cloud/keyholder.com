@@ -339,7 +339,7 @@ export function ExpenseForm({ onClose, expense, prefill, fromTxn }: { onClose: (
   const [filled, setFilled] = useState<string[]>([]);
   const [readNote, setReadNote] = useState<'none' | null>(null);
   const readRun = useRef(0);
-  const [more, setMore] = useState(!!expense?.unitId || !!expense?.note);
+  const [more, setMore] = useState(!!expense?.unitId || !!(expense ?? prefill)?.note);
   const set = (p: Partial<Expense>) => setE((x) => ({ ...x, ...p }));
   const prop = props.find((p) => p.id === e.propertyId);
   const units = state.units.filter((u) => u.propertyId === e.propertyId);
@@ -414,7 +414,7 @@ export function ExpenseForm({ onClose, expense, prefill, fromTxn }: { onClose: (
   const auto = (f: string) => (filled.includes(f) ? ' autofilled' : '');
   const valid = e.amount > 0 && e.propertyId && e.date;
   return (
-    <Drawer title={expense ? 'Edit expense' : 'Add an expense'} onClose={onClose}
+    <Drawer title={expense ? 'Edit expense' : prefill?.note ? `Add an expense: ${prefill.note}` : 'Add an expense'} onClose={onClose}
       footer={<>
         {expense && <button className="btn ghost danger" onClick={() => { act.deleteExpense(expense.id); onClose(); }}><Icon name="trash" size={16} />Delete</button>}
         <button className="btn ghost" onClick={onClose}>Cancel</button>

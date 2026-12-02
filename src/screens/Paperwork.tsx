@@ -1,3 +1,4 @@
+import { EditIncomeDrawer } from '../components/BillPay';
 import { BackToMore, PageSub } from '../components/Guide';
 import { OfficialPdfButton } from '../components/OfficialForm';
 import { useState } from 'react';
@@ -95,6 +96,7 @@ function Income() {
   const [prop, setProp] = useState('all');
   const [type, setType] = useState<'all' | 'rent' | 'other'>('all');
   const others = (state.income ?? []).filter((i) => !i.voided);
+  const [editing, setEditing] = useState<string | null>(null);
   const place = (leaseId?: string, propertyId?: string) => {
     const l = state.leases.find((x) => x.id === leaseId); const u = state.units.find((x) => x.id === l?.unitId); const pr = state.properties.find((x) => x.id === (u?.propertyId ?? propertyId));
     return { who: state.tenants.find((x) => x.id === l?.tenantId)?.names.join(' & ') ?? '—', unit: pr ? `${pr.nickname.split(' ')[0]}${u ? ` · ${l?.room ?? u.label}` : ''}` : '—', propertyId: pr?.id };
@@ -130,10 +132,12 @@ function Income() {
             <td className="st-actions" data-label="Receipt"><span className="rc-acts">{r.receipt ? <><button className="btn small ghost" title={`Receipt #${r.receipt.number}`} aria-label={`View receipt #${r.receipt.number}`} onClick={() => setOpen(r.receipt!)}><Icon name="receipt" size={16} />View</button><ResendReceipt receiptId={r.receipt.id} label={r.receipt.status === 'draft' ? 'Send' : 'Resend'} /></>
               : r.paidUp ? <button className="btn small" id={`pu-send-${r.id}`} title="Record this month and send the tenant a receipt" onClick={() => act.sendPaidUpReceipt(r.paidUp!.leaseId, r.paidUp!.period, r.amount, r.date)}><Icon name="send" size={14} />Send receipt</button>
               : r.incomeId ? <span className="small soft">No tenant</span> : '—'}
+              {r.incomeId && r.kind !== 'deposit' && <button className="btn small ghost icon-only" id={`inc-edit-${r.incomeId}`} title="Edit what it was for, or add a copy of the bill" aria-label="Edit this income" onClick={() => setEditing(r.incomeId!)}><Icon name="edit" size={14} /></button>}
               {r.incomeId && <button className="btn small ghost icon-only" title="Remove this income" aria-label="Remove this income" onClick={() => { if (window.confirm('Remove this income? Its receipt is cancelled.')) act.voidIncome(r.incomeId!); }}><Icon name="trash" size={14} /></button>}</span></td>
           </tr>
         ))}</tbody>
       </table>{more}</div>
+      {editing && <EditIncomeDrawer incomeId={editing} onClose={() => setEditing(null)} />}
       {open && <Drawer title={`Receipt #${open.number}`} onClose={() => setOpen(null)} wide footer={embedded ? undefined : <button className="btn" onClick={() => window.print()}><Icon name="print" size={16} />Print or save PDF</button>}><ReceiptLetter receipt={open} /></Drawer>}
     </>
   );

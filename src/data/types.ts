@@ -224,6 +224,8 @@ export interface Income {
   fileId?: string;
   /** Moved from a rent payment that was more than the rent (the overpayment was for this bill). */
   fromPaymentId?: ID;
+  /** Several payments toward one bill (separate transfers): all share the id of the one that holds the receipt. */
+  groupId?: ID;
   source: 'manual' | 'bank' | 'statement';
   txnId?: ID;
   note?: string;

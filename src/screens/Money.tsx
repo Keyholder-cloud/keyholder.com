@@ -426,7 +426,12 @@ export function RegularCosts({ prop, year }: { prop: Property; year: number }) {
   const [all, setAll] = useState(false);
   const mine = state.expenses.filter((e) => e.propertyId === prop.id && e.date.startsWith(String(year)));
   const key = (r: (typeof REGULAR)[number]) => `rc:${prop.id}:${year}:${r.label}`;
-  const count = (r: (typeof REGULAR)[number]) => mine.filter((e) => e.category === r.cat && e.vendor.toLowerCase().startsWith(r.label.toLowerCase())).length;
+  // What it was for goes in the note; older entries had it in "Paid to", so both count.
+  const isFor = (e: Expense, r: (typeof REGULAR)[number]) => [e.note, e.vendor].some((x) => (x ?? '').toLowerCase().startsWith(r.label.toLowerCase()));
+  const count = (r: (typeof REGULAR)[number]) => mine.filter((e) => e.category === r.cat && isFor(e, r)).length;
+  // "Paid to" remembers who was paid last time for the same thing (any property), else it stays blank.
+  const lastPaidTo = (r: (typeof REGULAR)[number]) => [...state.expenses].sort((a, b) => b.date.localeCompare(a.date))
+    .find((e) => isFor(e, r) && e.vendor.trim() && !e.vendor.toLowerCase().startsWith(r.label.toLowerCase()))?.vendor ?? '';
   const ignored = (r: (typeof REGULAR)[number]) => !!state.todoPrefs?.[key(r)]?.ignored;
   const other = REGULAR.find((r) => r.cat === 'other')!;
   const list = REGULAR.filter((r) => r !== other);
@@ -456,7 +461,7 @@ export function RegularCosts({ prop, year }: { prop: Property; year: number }) {
       {pending.length > 7 && <div className="more-row"><button className="btn ghost small" id="rc-more" onClick={() => setAll((x) => !x)}>{all ? 'Show less' : `Show ${pending.length - 7} more`}</button></div>}
       {settled.length > 0 && <button className="btn ghost small" onClick={() => setShowDone((x) => !x)}>{showDone ? 'Hide' : 'Show'} {settled.length} added or ignored</button>}
       {showDone && <ul className="rc-list">{settled.map(row)}</ul>}
-      {add && <ExpenseForm onClose={() => setAdd(null)} prefill={{ propertyId: prop.id, vendor: add === other ? '' : add.label, category: add.cat, scope: category(add.cat).sharedByDefault ? 'shared' : 'direct', ...(add.cash ? { cashNoReceipt: true } : {}), ...(String(year) < today.slice(0, 4) ? { date: `${year}-12-31` } : {}) }} />}
+      {add && <ExpenseForm onClose={() => setAdd(null)} prefill={{ propertyId: prop.id, vendor: add === other ? '' : lastPaidTo(add), ...(add === other ? {} : { note: add.label }), category: add.cat, scope: category(add.cat).sharedByDefault ? 'shared' : 'direct', ...(add.cash ? { cashNoReceipt: true } : {}), ...(String(year) < today.slice(0, 4) ? { date: `${year}-12-31` } : {}) }} />}
     </section>
   );
 }

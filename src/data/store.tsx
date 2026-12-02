@@ -471,6 +471,36 @@ function makeActions(mut: Mut, toast: (s: string) => void, get: () => AppState) 
       });
       return from;
     },
+    /** Change what a bill payment was for, or its copy of the bill. */
+    updateIncome(id: string, patch: { label?: string; fileId?: string | null }) {
+      mut((d) => {
+        const i = (d.income ?? []).find((x) => x.id === id); if (!i) return;
+        if (patch.label !== undefined) i.label = patch.label;
+        if (patch.fileId === null) delete i.fileId; else if (patch.fileId) i.fileId = patch.fileId;
+        // The group shares the words and the copy of the bill.
+        if (i.groupId) for (const o of (d.income ?? []).filter((x) => x.groupId === i.groupId && x.id !== id)) { if (patch.label !== undefined) o.label = patch.label; if (patch.fileId === null) delete o.fileId; else if (patch.fileId) o.fileId = patch.fileId; }
+        audit(d, 'Income changed', `${fmt(i.amount)} · ${i.label}`);
+      });
+    },
+    /** Payments made in separate transfers toward one bill: grouped under `headId`, one receipt for the total
+     * (the others' receipts are replaced by it). */
+    groupBillPayments(headId: string, memberIds: string[], label: string, fileId?: string) {
+      mut((d) => {
+        const all = d.income ?? [];
+        const head = all.find((x) => x.id === headId); if (!head) return;
+        head.groupId = headId;
+        for (const id of memberIds) {
+          const o = all.find((x) => x.id === id); if (!o || o.voided) continue;
+          o.groupId = headId; o.label = label; if (fileId && !o.fileId) o.fileId = fileId;
+          if (head.billMessageId && !o.billMessageId) o.billMessageId = head.billMessageId;
+          for (const r of d.receipts.filter((x) => x.incomeId === id && x.status !== 'superseded')) {
+            r.status = 'superseded';
+            for (const m of d.messages.filter((x) => x.receiptId === r.id && x.status === 'draft')) m.status = 'cancelled';
+          }
+        }
+        audit(d, 'Bill payments grouped', `${label}: ${memberIds.length + 1} payments`);
+      });
+    },
     /** A payment toward a bill sent to the tenant: the bill shows Paid (or Part paid). */
     markBillPaid(messageId: string, incomeId: string, amount: number) {
       mut((d) => {

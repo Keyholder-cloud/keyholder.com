@@ -54,11 +54,15 @@ function incomeReceiptData(state: AppState, r: Receipt, asOf: string): ReceiptPd
   const email = state.profile.account?.email || state.profile.email || undefined;
   const room = unit ? (lease?.room ?? (/^[A-Z0-9]{1,3}$/i.test(unit.label) ? `Unit ${unit.label}` : unit.label)) : '';
   const what = inc.kind === 'deposit' ? "Last month's rent (deposit)" : `${inc.label}${inc.kind === 'bill' && !/your share|^Bill /i.test(inc.label) ? ' (your share)' : ''}`;
+  // A bill paid in several transfers: one receipt for the total, listing each transfer.
+  const group = inc.groupId === inc.id ? (state.income ?? []).filter((x) => x.groupId === inc.id && !x.voided).sort((a, b) => a.date.localeCompare(b.date)) : [];
+  const total = group.length > 1 ? group.reduce((a, x) => a + x.amount, 0) : inc.amount;
+  const transfers = group.length > 1 ? `Paid in ${group.length} transfers: ${group.map((x) => `${fmt(x.amount)} on ${new Date(`${x.date}T12:00:00`).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' })}`).join(' + ')}` : '';
   return {
     number: r.number, issued: (r.sentAt ?? asOf).slice(0, 10), title: inc.kind === 'deposit' ? 'DEPOSIT RECEIPT' : 'PAYMENT RECEIPT', forWhat: what, kindLabel: inc.kind === 'deposit' ? undefined : incomeKindLabel(inc.kind),
     landlord: { name: owner, email, phone: state.profile.phone },
     tenant: tenant?.names.join(' & ') ?? '—', rental: rentalAddress(prop, room),
-    period: what, amount: fmt(inc.amount), paidOn: inc.date, method: receiptMethod(inc.method), note: inc.note || r.note,
+    period: what, amount: fmt(total), paidOn: group.length > 1 ? group[group.length - 1].date : inc.date, method: receiptMethod(inc.method), note: [transfers, inc.note || r.note].filter(Boolean).join(' · ') || undefined,
   };
 }
 

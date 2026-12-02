@@ -5,7 +5,7 @@ import { StandingCheck } from '../components/Standing';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { FloatMenu } from '../components/FloatMenu';
 import { NotifyButton, NotifyDrawer, useOwing } from '../components/Notify';
-import { ApplyCreditDrawer } from '../components/BillPay';
+import { ApplyCreditDrawer, billPaymentGroups } from '../components/BillPay';
 import { billLeft, billStatus, leaseBills } from '../lib/bills';
 import { billTotal } from '../lib/billData';
 import { DeleteTenantDrawer, EndLeaseDrawer } from '../components/TenantActions';
@@ -65,6 +65,7 @@ export function TenantDetail() {
   const bal = lease ? leaseBalance(lease, state.payments, today) : 0;
   const owing = useOwing(lease);
   const bills = lease ? leaseBills(state, lease.id) : [];
+  const paidBills = lease ? billPaymentGroups(state, lease.id) : [];
   const msgs = state.messages.filter((m) => m.tenantId === t?.id && m.status === 'sent').sort((a, b) => (b.sentAt ?? '').localeCompare(a.sentAt ?? ''));
   const [msgsShown, msgsMore] = useMore(msgs);
   if (!t) return <div className="page"><Empty title="That tenant isn't here." action={<Link to="/rentals" className="btn">Back to Rent</Link>} /></div>;
@@ -167,13 +168,17 @@ export function TenantDetail() {
           </section>}
 
           <InspectionReports notices={state.notices.filter((n) => n.tenantId === t.id)} />
-          {lease && bills.length > 0 && (
+          {lease && (bills.length > 0 || paidBills.length > 0) && (
             <section className="section" id="td-bills">
               <h2 className="section-title">Bills</h2>
               <ul className="list sheet">
                 {bills.map((m) => { const st = billStatus(m); return (
                   <li key={m.id} className="row"><span><span className="title">Bill {m.bill!.number} · {fmt(billTotal(m.bill!))}</span><span className="sub" style={{ display: 'block' }}>{m.bill!.lines.map((l) => l.label).join(' · ')} · due {fmtDate(m.bill!.payBy)}{st === 'Part paid' ? ` · ${fmt(billLeft(m))} left` : ''}</span></span>
                     <span className="row-act"><Stamp kind={st === 'Paid' ? 'paid' : st === 'Part paid' ? 'partial' : 'due'}>{st}</Stamp></span></li>); })}
+                {paidBills.map((g) => (
+                  <li key={g.head.id} className="row"><span><span className="title">{g.head.label} · {fmt(g.total)}</span><span className="sub" style={{ display: 'block' }}>{g.parts.length > 1 ? `Paid in ${g.parts.length} transfers: ${g.parts.map((x) => fmt(x.amount)).join(' + ')}` : `Paid ${fmtDate(g.head.date)}`}{g.head.fileId ? ' · copy of the bill kept' : ''}</span></span>
+                    <span className="row-act"><Stamp kind="paid">Paid</Stamp></span></li>
+                ))}
               </ul>
             </section>
           )}

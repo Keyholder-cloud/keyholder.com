@@ -5,7 +5,7 @@ import { saveBillFile } from '../data/docs';
 import { BILL_TYPES, billLabel, billLeft, openBills } from '../lib/bills';
 import { leaseBalance } from '../lib/finance';
 import { fmt } from '../lib/money';
-import { fmtPeriod, periodOf } from '../lib/dates';
+import { addMonths, fmtDate, fmtPeriod, periodOf } from '../lib/dates';
 import { Drawer, Field, MoneyInput } from './ui';
 import { Icon } from './Icon';
 import { ResendReceipt } from './More';
@@ -13,13 +13,21 @@ import { ResendReceipt } from './More';
 // Money from a tenant that is not rent but a bill: one of the bills sent to them (Outstanding balance), or a
 // usual kind (hydro, water, parking…). It is other income with its own receipt, and a copy of the bill can go with it.
 
-export type BillChoice = { pick: string; label: string; fileId?: string; fileName?: string };
-export const emptyChoice = (): BillChoice => ({ pick: '', label: '' });
+/** `include`: earlier payments toward the same bill (separate transfers), grouped with this one under one receipt. */
+export type BillChoice = { pick: string; label: string; fileId?: string; fileName?: string; include?: string[] };
+export const emptyChoice = (): BillChoice => ({ pick: '', label: '', include: [] });
+
+/** Bill payments from this tenant in the last six months that are not grouped yet (could be part of the same bill). */
+export function earlierBillPayments(state: ReturnType<typeof useStore>['state'], leaseId: string, today: string) {
+  const since = addMonths(today, -6);
+  return (state.income ?? []).filter((i) => i.leaseId === leaseId && !i.voided && i.kind !== 'deposit' && !i.groupId && i.date >= since).sort((a, b) => b.date.localeCompare(a.date));
+}
 
 /** Pick the bill (open bills first, then the usual kinds), its words, and a copy of it (photo or PDF). */
 export function BillPayFields({ lease, value, onChange, idp = 'bp' }: { lease: Lease; value: BillChoice; onChange: (v: BillChoice) => void; idp?: string }) {
   const { state, today } = useStore();
   const open = openBills(state, lease.id);
+  const earlier = earlierBillPayments(state, lease.id, today);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const pick = (p: string) => {
@@ -54,6 +62,16 @@ export function BillPayFields({ lease, value, onChange, idp = 'bp' }: { lease: L
           {err && <span className="small acct-error" role="alert">{err}</span>}
         </div>
       )}
+      {value.pick && earlier.length > 0 && (
+        <div className="field" id={`${idp}-also`}>
+          <span className="label">Also paid toward this bill?</span>
+          {earlier.map((i) => (
+            <label key={i.id} className="check"><input type="checkbox" checked={(value.include ?? []).includes(i.id)} onChange={(e) => onChange({ ...value, include: e.target.checked ? [...(value.include ?? []), i.id] : (value.include ?? []).filter((x) => x !== i.id) })} />
+              {fmt(i.amount)} on {fmtDate(i.date)} · {i.label}</label>
+          ))}
+          <span className="tiny soft">Ticked payments join this bill: one receipt for the total, listing each transfer.</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -68,7 +86,10 @@ export function useRecordBill() {
     const propertyId = state.units.find((u) => u.id === lease.unitId)?.propertyId;
     const id = act.logIncome({ kind, label: v.label.trim() || type?.label || 'Bill', amount, date, method, leaseId: lease.id, propertyId, source: extra.source ?? 'manual',
       ...(billId ? { billMessageId: billId } : {}), ...(v.fileId ? { fileId: v.fileId } : {}), ...(extra.fromPaymentId ? { fromPaymentId: extra.fromPaymentId } : {}), ...(extra.txnId ? { txnId: extra.txnId } : {}) });
-    if (billId) act.markBillPaid(billId, id, amount);
+    const include = (v.include ?? []).filter((x) => x !== id);
+    const more = include.reduce((a, x) => a + ((state.income ?? []).find((i) => i.id === x)?.amount ?? 0), 0);
+    if (include.length) act.groupBillPayments(id, include, v.label.trim() || type?.label || 'Bill', v.fileId);
+    if (billId) act.markBillPaid(billId, id, amount + more);
     return id;
   };
 }
@@ -95,7 +116,7 @@ export function ApplyCreditDrawer({ lease, onClose }: { lease: Lease; onClose: (
       footer={done ? <button className="btn primary" onClick={onClose}>Done</button> : <><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" id="credit-apply" disabled={!ok} onClick={apply}>Apply {amount ? fmt(amount) : ''}</button></>}>
       {done ? (
         <div id="credit-done">
-          <p className="callout pine" role="status" style={{ marginTop: 0 }}><Icon name="check" size={16} /> {fmt(amount ?? 0)} is now recorded as payment for {v.label || 'the bill'}, not as rent.{chosen && billLeft(state.messages.find((m) => m.id === chosen.id)!) <= 0 ? ` Bill ${chosen.bill!.number} is paid.` : ''}</p>
+          <p className="callout pine" role="status" style={{ marginTop: 0 }}><Icon name="check" size={16} /> {fmt(amount ?? 0)} is now recorded as payment for {v.label || 'the bill'}, not as rent.{(v.include ?? []).length ? ` With the earlier payment${(v.include ?? []).length > 1 ? 's' : ''}, the bill total is ${fmt((amount ?? 0) + (v.include ?? []).reduce((a, x) => a + ((state.income ?? []).find((i) => i.id === x)?.amount ?? 0), 0))}: one receipt covers it.` : ''}{chosen && billLeft(state.messages.find((m) => m.id === chosen.id)!) <= 0 ? ` Bill ${chosen.bill!.number} is paid.` : ''}</p>
           {receipt && <div className="mrp-receipt"><span><Icon name="receipt" size={16} /> Receipt #{receipt.number}{receipt.status === 'sent' ? ' · sent to the tenant' : ' · ready to send'}</span><ResendReceipt receiptId={receipt.id} label={receipt.status === 'sent' ? 'Resend' : 'Send receipt'} primary={receipt.status !== 'sent'} /></div>}
         </div>
       ) : credit <= 0 ? <p className="soft">There is no credit on this tenant's account.</p> : (
@@ -108,4 +129,45 @@ export function ApplyCreditDrawer({ lease, onClose }: { lease: Lease; onClose: (
       )}
     </Drawer>
   );
+}
+
+/** Change what a payment (not rent) was for, or its copy of the bill. A grouped bill changes as one. */
+export function EditIncomeDrawer({ incomeId, onClose }: { incomeId: string; onClose: () => void }) {
+  const { state, act } = useStore();
+  const inc = (state.income ?? []).find((i) => i.id === incomeId);
+  const [label, setLabel] = useState(inc?.label ?? '');
+  const [file, setFile] = useState<{ id?: string; name?: string } | null>(inc?.fileId ? { id: inc.fileId, name: 'Bill added' } : null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  if (!inc) return null;
+  const group = inc.groupId ? (state.income ?? []).filter((x) => x.groupId === inc.groupId && !x.voided) : [inc];
+  const save = () => { act.updateIncome(inc.id, { label: label.trim(), fileId: file?.id ? (file.id === inc.fileId ? undefined : file.id) : (inc.fileId ? null : undefined) }); onClose(); };
+  return (
+    <Drawer title="Edit payment" onClose={onClose} footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" id="inc-save" disabled={label.trim().length < 2 || busy} onClick={save}>Save</button></>}>
+      <p className="small soft" style={{ marginTop: 0 }}>{group.length > 1 ? `One bill paid in ${group.length} transfers: ${group.map((x) => fmt(x.amount)).join(' + ')} = ${fmt(group.reduce((a, x) => a + x.amount, 0))}.` : `${fmt(inc.amount)} received.`} The amount and date stay as they are.</p>
+      <Field label="What it was for" htmlFor="inc-label"><input id="inc-label" className="input" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} /></Field>
+      <div className="field">
+        <span className="label">A copy of the bill</span>
+        <label className={`apply-drop${file?.id ? ' done' : ''}`} htmlFor="inc-file">
+          <Icon name={file?.id ? 'check' : 'camera'} size={18} /><span>{busy ? 'Saving…' : file?.id ? file.name ?? 'Bill added' : 'Take a photo or choose a PDF'}</span>
+          {file?.id && <button type="button" className="btn ghost small" onClick={(e) => { e.preventDefault(); setFile(null); }}>Remove</button>}
+        </label>
+        <input id="inc-file" className="apply-file" type="file" accept="image/*,application/pdf" onChange={async (e) => {
+          const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+          setErr(''); setBusy(true);
+          try { setFile({ id: await saveBillFile(f), name: f.name }); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+        }} />
+        {err && <span className="small acct-error" role="alert">{err}</span>}
+      </div>
+      <p className="tiny soft">The receipt shows the new words the next time you send it.</p>
+    </Drawer>
+  );
+}
+
+/** Bill payments recorded for a lease (not linked to a bill you sent), one line per bill: grouped transfers together. */
+export function billPaymentGroups(state: ReturnType<typeof useStore>['state'], leaseId: string) {
+  const mine = (state.income ?? []).filter((i) => i.leaseId === leaseId && !i.voided && i.kind !== 'deposit' && !i.billMessageId);
+  const heads = mine.filter((i) => !i.groupId || i.groupId === i.id);
+  return heads.map((h) => { const parts = h.groupId ? mine.filter((x) => x.groupId === h.id) : [h]; return { head: h, parts, total: parts.reduce((a, x) => a + x.amount, 0) }; })
+    .sort((a, b) => b.head.date.localeCompare(a.head.date));
 }

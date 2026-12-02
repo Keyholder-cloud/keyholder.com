@@ -972,8 +972,8 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       await pg.waitForSelector('#vn-urg'); if (!(await pg.locator('#vn-send').isDisabled())) throw new Error('short notice sent without a reason');
       await pg.locator('#vn-urg >> text=Urgent repair').click(); await pg.selectOption('#vn-kind', 'Maintenance or repair'); await pg.fill('#vn-notes', 'Leak under the sink.');
       const before = (await state(pg)).messages.length; await pg.click('#vn-send');
-      await pg.waitForSelector('#visit-notices >> text=Urgent · Maintenance or repair');
-      const st = await state(pg); const sent = st.messages.slice(before).filter((m) => m.kind === 'visit');
+      let st = await state(pg); for (let i = 0; i < 40 && st.messages.length === before; i++) { await pg.waitForTimeout(250); st = await state(pg); }
+      if (!(st.visits || []).some((v) => v.kind === 'Maintenance or repair' && v.urgency === 'Urgent repair')) throw new Error('visit not recorded'); const sent = st.messages.slice(before).filter((m) => m.kind === 'visit');
       if (!sent.length || !sent[0].subject.startsWith('Urgent: Notice of entry') || sent.slice(1).some((m) => m.ccLandlord !== false)) throw new Error(JSON.stringify(sent).slice(0, 300));
     });
     await step(tag, "H33 Last month's rent: logged as a deposit from Mark paid (Other month → Last month's rent), with a receipt; not counted as rent or income", async () => {
