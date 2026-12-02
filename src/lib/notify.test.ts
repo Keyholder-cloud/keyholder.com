@@ -44,3 +44,16 @@ describe('bills', () => {
     expect(pdf.length).toBeGreaterThan(1000);
   });
 });
+
+describe('bill status', () => {
+  it('is Unpaid, Part paid or Paid as payments come in', async () => {
+    const { billLeft, billStatus } = await import('./bills');
+    const m = { id: 'm1', kind: 'balance' as const, tenantId: 't', leaseId: 'l', subject: '', body: '', status: 'sent' as const, edited: true, createdAt: '',
+      bill: { number: '1', lines: [{ label: 'Water', amount: 4000 }, { label: 'Hydro', amount: 6240 }], payBy: '2026-12-09', howToPay: 'e-Transfer' } };
+    expect(billStatus(m)).toBe('Unpaid'); expect(billLeft(m)).toBe(10240);
+    m.bill.paid = { amount: 4000, incomeIds: ['i1'], at: '' } as never;
+    expect(billStatus(m)).toBe('Part paid'); expect(billLeft(m)).toBe(6240);
+    m.bill.paid = { amount: 10240, incomeIds: ['i1', 'i2'], at: '' } as never;
+    expect(billStatus(m)).toBe('Paid'); expect(billLeft(m)).toBe(0);
+  });
+});

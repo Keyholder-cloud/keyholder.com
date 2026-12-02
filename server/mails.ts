@@ -77,7 +77,8 @@ export function tenantMails(state: AppState, m: Message, accountId: string): Mai
     if (!data) return [];
     const deposit = data.title === 'DEPOSIT RECEIPT';
     subject = deposit ? `Deposit receipt #${r.number}: last month's rent` : `Payment receipt #${r.number}: ${data.forWhat}`;
-    attachment = { kind: 'receipt', filename: `Payment receipt ${r.number}.pdf`, receipt: data };
+    const inc = (state.income ?? []).find((x) => x.id === r.incomeId);
+    attachment = { kind: 'receipt', filename: `Payment receipt ${r.number}.pdf`, receipt: data, ...(inc?.fileId ? { extraFileId: inc.fileId } : {}) };
     text = [
       `Hi ${tenant.names.map((n) => n.split(' ')[0]).join(' & ')},`, '',
       deposit ? `Thank you. This is your receipt for last month's rent, which is held as a deposit and used for the last month of your tenancy.` : `Thank you. This is your receipt for your payment.`, '',
@@ -88,7 +89,7 @@ export function tenantMails(state: AppState, m: Message, accountId: string): Mai
       `Paid on: ${new Date(`${data.paidOn}T12:00:00`).toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' })} (${data.method})`,
       data.rental !== '—' ? `Rental: ${data.rental}` : '',
       data.note ? `Note: ${data.note}` : '', '',
-      `Your receipt is attached as a PDF. Keep it for your records.`, '', owner,
+      `Your receipt is attached as a PDF${(state.income ?? []).find((x) => x.id === r.incomeId)?.fileId ? ', with a copy of the bill' : ''}. Keep it for your records.`, '', owner,
     ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
   } else if (m.kind === 'receipt') {
     const r = state.receipts.find((x) => x.id === m.receiptId);

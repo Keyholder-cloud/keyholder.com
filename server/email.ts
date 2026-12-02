@@ -19,7 +19,8 @@ import { emailHtml } from './emailHtml';
 /** An official form attached to an email: made from these values when the email is sent. */
 export interface FormAttachment { formId: string; values: Record<string, PdfValue>; filename: string }
 /** A rent receipt PDF, made when the email is sent (server/receiptPdf.ts). */
-export interface ReceiptAttachment { kind: 'receipt'; receipt: ReceiptPdfData; filename: string }
+/** `extraFileId`: a copy of the bill the payment was for, added after the receipt (its own pages). */
+export interface ReceiptAttachment { kind: 'receipt'; receipt: ReceiptPdfData; filename: string; extraFileId?: string }
 /** A rental application PDF; `fileIds`: the ID and credit report added at the end (the landlord's copy only). */
 export interface ApplicationAttachment { kind: 'application'; data: ApplicationPdfData; fileIds: string[]; filename: string }
 /** An inspection report PDF; `photos`: the pictures of anything Fair or Damaged (doc_files), in order. */
@@ -36,8 +37,29 @@ const isInspection = (a: Attachment): a is InspectionAttachment => (a as Inspect
 const isReceipt = (a: Attachment): a is ReceiptAttachment => (a as ReceiptAttachment).kind === 'receipt';
 const isApplication = (a: Attachment): a is ApplicationAttachment => (a as ApplicationAttachment).kind === 'application';
 
+/** A PDF with a kept file added after it: a PDF's pages, or a photo on its own page. A missing file is skipped. */
+async function withFile(pdf: Uint8Array, fileId: string, db: Q): Promise<Uint8Array> {
+  if (!/^[0-9a-f-]{36}$/.test(fileId)) return pdf;
+  const f = await db.one<{ mime: string; data: Buffer }>('select mime, data from doc_files where id = $1', [fileId]);
+  if (!f) return pdf;
+  const { PDFDocument } = await import('@cantoo/pdf-lib');
+  const doc = await PDFDocument.load(pdf);
+  try {
+    if (f.mime === 'application/pdf') {
+      const src = await PDFDocument.load(new Uint8Array(f.data), { ignoreEncryption: true });
+      for (const p of await doc.copyPages(src, src.getPageIndices())) doc.addPage(p);
+    } else {
+      const img = f.mime === 'image/png' ? await doc.embedPng(new Uint8Array(f.data)) : await doc.embedJpg(new Uint8Array(f.data));
+      const page = doc.addPage([612, 792]);
+      const s = Math.min(532 / img.width, 712 / img.height, 1);
+      page.drawImage(img, { x: (612 - img.width * s) / 2, y: (792 - img.height * s) / 2, width: img.width * s, height: img.height * s });
+    }
+  } catch { return pdf; }
+  return doc.save();
+}
+
 async function makePdf(a: Attachment, db: Q): Promise<Uint8Array> {
-  if (isReceipt(a)) return receiptPdf(a.receipt);
+  if (isReceipt(a)) return a.extraFileId ? withFile(await receiptPdf(a.receipt), a.extraFileId, db) : receiptPdf(a.receipt);
   if (isBill(a)) return billPdf(a.bill);
   if (isApplication(a)) {
     const files = a.fileIds.length

@@ -45,3 +45,13 @@ export const leasePdfUrl = (noticeId: string, download = false) => `/api/notices
 export const sendLease = (noticeId: string) => api<{ queued: number; to: string[] }>('POST', `/api/notices/${encodeURIComponent(noticeId)}/lease/send`);
 /** Everyone signed on this device: the signed lease goes to everyone. */
 export const completeLease = (noticeId: string) => api<{ to: string[] }>('POST', `/api/notices/${encodeURIComponent(noticeId)}/lease/complete`);
+
+/** A copy of a bill the tenant pays (a photo or a PDF): kept on the server, sent with the tenant's receipt. */
+export async function saveBillFile(file: File): Promise<string> {
+  const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  if (!pdf) return savePhoto(file, file.name, 'photo').then((id) => id);
+  if (file.size > 4.5 * 1024 * 1024) throw new Error('That PDF is over 4.5 MB. Take a photo of the bill instead.');
+  const data = await new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = () => bad(r.error); r.readAsDataURL(file); });
+  if (!serverMode()) return `data:application/pdf;base64,${data}`;
+  return (await api<{ id: string }>('POST', '/api/docs/files', { kind: 'bill', name: file.name, mime: 'application/pdf', data })).id;
+}

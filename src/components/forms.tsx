@@ -6,8 +6,9 @@ import type {
 import { uid, useStore } from '../data/store';
 import { propertyLevel } from '../lib/levels';
 import { addMonths, fmtDate, fmtPeriod, periodOf, periodRange } from '../lib/dates';
-import { activeLeases, byRoom, defaultPeriod, hasSpace, leaseLedger, mortgagePayment, openRooms, rentalPortion } from '../lib/finance';
+import { activeLeases, byRoom, defaultPeriod, hasSpace, leaseBalance, leaseLedger, mortgagePayment, openRooms, rentalPortion } from '../lib/finance';
 import { hasLastName, splitName, withPeople } from '../lib/people';
+import { ApplyCreditDrawer, BillPayFields, emptyChoice, useRecordBill, type BillChoice } from './BillPay';
 import { CATEGORIES, CCA_CLASSES, PROVINCES, category, province } from '../lib/jurisdiction';
 import { fmt } from '../lib/money';
 import { Icon } from './Icon';
@@ -116,6 +117,18 @@ export function MarkRentPaid({ onClose, leaseId, lmr }: { onClose: () => void; l
   const lmrPaid = lease ? (state.income ?? []).find((i) => !i.voided && i.kind === 'deposit' && i.leaseId === lease.id) : undefined;
   const isLmr = period === 'LMR';
   const [lmrId, setLmrId] = useState('');
+  // Paid more than the month's rent: the extra is a credit toward next rent, or it was for a bill.
+  const [extraUse, setExtraUse] = useState<'credit' | 'bill'>('credit');
+  const [billPick, setBillPick] = useState<BillChoice>(emptyChoice);
+  const [billIncome, setBillIncome] = useState('');
+  // The split as it was when saved (the month is paid afterwards, so the extra would read differently).
+  const [split, setSplit] = useState(0);
+  const [applyCredit, setApplyCredit] = useState(false);
+  const recordBill = useRecordBill();
+  const owedNow = line ? Math.max(0, line.charge - line.paid) : 0;
+  const extra = !isLmr && line && amount ? Math.max(0, amount - owedNow) : 0;
+  const creditNow = lease ? Math.max(0, -leaseBalance(lease, state.payments, today)) : 0;
+  const billOk = extra <= 0 || extraUse === 'credit' || (!!billPick.pick && !!billPick.label.trim());
   const pickMonth = (p: string) => { const l = months.find((x) => x.period === p); setPeriod(p); setAmount(p === 'LMR' ? (lease?.lmrDeposit || lease?.rent) : l ? Math.max(0, l.charge - l.paid) || l.charge : lease?.rent); setMethod(lease?.paymentMethod ?? 'etransfer'); setStep('confirm'); };
   const submit = () => {
     if (!lease || !amount || !period) return;
@@ -125,7 +138,12 @@ export function MarkRentPaid({ onClose, leaseId, lmr }: { onClose: () => void; l
       setStep('done'); return;
     }
     setBefore(new Set(state.payments.map((p) => p.id)));
-    act.logPayment({ leaseId: lease.id, amount, date, period, method, source: 'manual' });
+    if (extra > 0 && extraUse === 'bill') {
+      // The rent part is rent; the rest is other income for the bill, with its own receipt.
+      if (amount - extra > 0) act.logPayment({ leaseId: lease.id, amount: amount - extra, date, period, method, source: 'manual' });
+      setSplit(extra);
+      setBillIncome(recordBill(lease, billPick, extra, date, method));
+    } else act.logPayment({ leaseId: lease.id, amount, date, period, method, source: 'manual' });
     setStep('done');
   };
   // The receipt made just now for this payment.
@@ -134,9 +152,10 @@ export function MarkRentPaid({ onClose, leaseId, lmr }: { onClose: () => void; l
       .map((p) => state.receipts.find((r) => r.paymentId === p.id && r.status !== 'superseded')).find(Boolean)) : undefined;
   const back = step === 'month' && leases.length > 1 && !leaseId ? () => setStep('who') : step === 'confirm' ? () => setStep('month') : undefined;
   const title = step === 'who' ? 'Who paid?' : step === 'month' ? 'Which month is it for?' : step === 'confirm' ? (isLmr ? "Log last month's rent deposit" : `Mark ${fmtPeriod(period)} paid`) : isLmr ? 'Deposit logged' : 'Rent marked paid';
+  if (applyCredit && lease) return <ApplyCreditDrawer lease={lease} onClose={() => setApplyCredit(false)} />;
   return (
     <Drawer title={title} onClose={onClose} footer={step === 'done' ? <button className="btn primary" onClick={onClose}>Done</button>
-      : step === 'confirm' ? <><button className="btn ghost" onClick={back}>Other month</button><button className="btn primary" id="mrp-go" disabled={!amount} onClick={submit}>{isLmr ? 'Log deposit' : 'Mark paid'}</button></>
+      : step === 'confirm' ? <><button className="btn ghost" onClick={back}>Other month</button><button className="btn primary" id="mrp-go" disabled={!amount || !billOk} onClick={submit}>{isLmr ? 'Log deposit' : 'Mark paid'}</button></>
       : back ? <button className="btn ghost" onClick={back}>Back</button> : <button className="btn ghost" onClick={onClose}>Cancel</button>}>
       <ol className="mrp-steps" aria-label="Steps">{['Tenant', 'Month', 'Amount', 'Receipt'].map((t, i) => <li key={t} className={i <= ['who', 'month', 'confirm', 'done'].indexOf(step) ? 'on' : ''}>{t}</li>)}</ol>
       {step !== 'who' && who && <p className="small soft" style={{ marginTop: 0 }}><Icon name="user" size={14} /> {who}</p>}
@@ -173,11 +192,24 @@ export function MarkRentPaid({ onClose, leaseId, lmr }: { onClose: () => void; l
             <Field label="Date received" htmlFor="pf-date"><input id="pf-date" type="date" className="input" value={date} max={today} onChange={(e) => setDate(e.target.value)} /></Field>
           </div>
           <Field label="Paid by"><Seg label="Method" value={method} onChange={setMethod} options={[{ id: 'etransfer', label: 'e-Transfer' }, { id: 'cheque', label: 'Cheque' }, { id: 'cash', label: 'Cash' }, { id: 'direct-deposit', label: 'Deposit' }]} /></Field>
+          {extra > 0 && (
+            <div className="callout mrp-extra" id="mrp-extra">
+              <p style={{ margin: '0 0 8px' }}><strong>{fmt(extra)} more than {owedNow > 0 ? `the rent owed for ${fmtPeriod(period)}` : 'what is owed'}.</strong> What is it for?</p>
+              <Seg label="What the extra is for" value={extraUse} onChange={setExtraUse} options={[{ id: 'credit', label: 'Credit toward next rent' }, { id: 'bill', label: 'A bill' }]} />
+              {extraUse === 'bill' && <div style={{ marginTop: 10 }}><BillPayFields lease={lease} value={billPick} onChange={setBillPick} idp="mrp-bill" /></div>}
+            </div>
+          )}
+          {creditNow > 0 && !isLmr && (
+            <p className="small callout" id="mrp-credit"><Icon name="cash" size={14} /> {fmt(creditNow)} credit on the account. Was it for a bill? <button type="button" className="btn small" id="mrp-credit-apply" onClick={() => setApplyCredit(true)}>Apply to a bill</button></p>
+          )}
         </>
       )}
       {step === 'done' && (
         <div className="mrp-done" id="mrp-done">
-          <p className="callout pine" role="status" style={{ marginTop: 0 }}><Icon name="check" size={16} /> {fmt(amount ?? 0)} {isLmr ? "last month's rent deposit" : `for ${fmtPeriod(period)}`} is recorded.</p>
+          <p className="callout pine" role="status" style={{ marginTop: 0 }}><Icon name="check" size={16} /> {billIncome ? `${fmt((amount ?? 0) - split)} rent for ${fmtPeriod(period)} and ${fmt(split)} for ${billPick.label || 'the bill'} are recorded.` : `${fmt(amount ?? 0)} ${isLmr ? "last month's rent deposit" : `for ${fmtPeriod(period)}`} is recorded.`}</p>
+          {billIncome && (() => { const r = state.receipts.find((x) => x.incomeId === billIncome && x.status !== 'superseded'); return r ? (
+            <div className="mrp-receipt" id="mrp-bill-receipt"><span><Icon name="receipt" size={16} /> Bill receipt #{r.number} · {fmt(split)}{r.status === 'sent' ? ' · sent' : ' · ready to send'}</span>
+              <ResendReceipt receiptId={r.id} label={r.status === 'sent' ? 'Resend' : 'Send receipt'} primary={r.status !== 'sent'} /></div>) : null; })()}
           {receipt ? (
             <div className="mrp-receipt"><span><Icon name="receipt" size={16} /> Receipt #{receipt.number}{receipt.status === 'sent' ? ' · sent to the tenant' : ' · ready to send'}</span>
               <ResendReceipt receiptId={receipt.id} label={receipt.status === 'sent' ? 'Resend' : 'Send receipt'} primary={receipt.status !== 'sent'} /></div>

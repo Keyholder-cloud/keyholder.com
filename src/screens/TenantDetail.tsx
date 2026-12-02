@@ -5,6 +5,9 @@ import { StandingCheck } from '../components/Standing';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { FloatMenu } from '../components/FloatMenu';
 import { NotifyButton, NotifyDrawer, useOwing } from '../components/Notify';
+import { ApplyCreditDrawer } from '../components/BillPay';
+import { billLeft, billStatus, leaseBills } from '../lib/bills';
+import { billTotal } from '../lib/billData';
 import { DeleteTenantDrawer, EndLeaseDrawer } from '../components/TenantActions';
 import type { Payment, Person, Receipt } from '../data/types';
 import { useStore } from '../data/store';
@@ -30,6 +33,7 @@ export function TenantDetail() {
   const d = useDo();
   const [pay, setPay] = useState(d === 'pay');
   const [notify, setNotify] = useState<'choose' | 'balance' | null>(null);
+  const [creditBill, setCreditBill] = useState(false);
   const [correct, setCorrect] = useState<Payment | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [statement, setStatement] = useState(d === 'statement');
@@ -60,6 +64,7 @@ export function TenantDetail() {
   const [linesShown, linesMore] = useMore(lines);
   const bal = lease ? leaseBalance(lease, state.payments, today) : 0;
   const owing = useOwing(lease);
+  const bills = lease ? leaseBills(state, lease.id) : [];
   const msgs = state.messages.filter((m) => m.tenantId === t?.id && m.status === 'sent').sort((a, b) => (b.sentAt ?? '').localeCompare(a.sentAt ?? ''));
   const [msgsShown, msgsMore] = useMore(msgs);
   if (!t) return <div className="page"><Empty title="That tenant isn't here." action={<Link to="/rentals" className="btn">Back to Rent</Link>} /></div>;
@@ -101,7 +106,7 @@ export function TenantDetail() {
       <div className="split">
         <div>
           <div className="figures" style={{ marginBottom: 24 }}>
-            <div><div className="label">Balance</div><span className={bal > 0 ? 'urgent' : ''}>{bal > 0 ? <span className="figure sm">{fmt(bal)}</span> : <span className="figure sm">{bal < 0 ? `${fmt(-bal)} cr` : 'Paid up'}</span>}</span></div>
+            <div><div className="label">Balance</div><span className={bal > 0 ? 'urgent' : ''}>{bal > 0 ? <span className="figure sm">{fmt(bal)}</span> : <span className="figure sm">{bal < 0 ? `${fmt(-bal)} cr` : 'Paid up'}</span>}</span>{bal < 0 && lease && <div><button className="btn small" id="td-credit-bill" onClick={() => setCreditBill(true)}>Apply to a bill</button></div>}</div>
             <div><div className="label">Rent</div><span className="figure sm">{fmt(lease?.rent ?? 0)}</span><div className="tiny soft">Due the {ordinal(lease?.dueDay ?? 1)}</div></div>
             <div><div className="label">On time, 12 mo</div><span className="figure sm">{(() => { const l12 = lines.slice(0, 12).filter((l) => l.due < today); const ok = l12.filter((l) => l.payments.length && l.payments[0].date <= l.due).length; return l12.length ? `${ok}/${l12.length}` : '—'; })()}</span></div>
           </div>
@@ -162,6 +167,16 @@ export function TenantDetail() {
           </section>}
 
           <InspectionReports notices={state.notices.filter((n) => n.tenantId === t.id)} />
+          {lease && bills.length > 0 && (
+            <section className="section" id="td-bills">
+              <h2 className="section-title">Bills</h2>
+              <ul className="list sheet">
+                {bills.map((m) => { const st = billStatus(m); return (
+                  <li key={m.id} className="row"><span><span className="title">Bill {m.bill!.number} · {fmt(billTotal(m.bill!))}</span><span className="sub" style={{ display: 'block' }}>{m.bill!.lines.map((l) => l.label).join(' · ')} · due {fmtDate(m.bill!.payBy)}{st === 'Part paid' ? ` · ${fmt(billLeft(m))} left` : ''}</span></span>
+                    <span className="row-act"><Stamp kind={st === 'Paid' ? 'paid' : st === 'Part paid' ? 'partial' : 'due'}>{st}</Stamp></span></li>); })}
+              </ul>
+            </section>
+          )}
           <section className="section">
             <h2 className="section-title">Messages sent</h2>
             <div className="sheet">
@@ -215,6 +230,7 @@ export function TenantDetail() {
         </aside>
       </div>
 
+      {creditBill && lease && <ApplyCreditDrawer lease={lease} onClose={() => setCreditBill(false)} />}
       {notify && lease && <NotifyDrawer lease={lease} kind={notify === 'balance' ? 'balance' : undefined} onClose={() => setNotify(null)} />}
 
       {pay && lease && <MarkRentPaid leaseId={lease.id} onClose={() => setPay(false)} />}

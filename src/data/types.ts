@@ -218,6 +218,12 @@ export interface Income {
   leaseId?: ID;
   /** For a bill share: the bill (an expense) it covers. */
   expenseId?: ID;
+  /** A bill sent to the tenant (an outstanding balance notice) that this payment pays. */
+  billMessageId?: ID;
+  /** A copy of the bill (photo or PDF), kept with the income and sent with the tenant's receipt. */
+  fileId?: string;
+  /** Moved from a rent payment that was more than the rent (the overpayment was for this bill). */
+  fromPaymentId?: ID;
   source: 'manual' | 'bank' | 'statement';
   txnId?: ID;
   note?: string;
@@ -312,6 +318,8 @@ export interface Bill {
   lines: { label: string; amount: Cents }[];
   payBy: ISODate;
   howToPay: string;
+  /** What has been paid toward it (income records), and when it was last paid. */
+  paid?: { amount: Cents; incomeIds: ID[]; at: string };
 }
 
 export interface Message {

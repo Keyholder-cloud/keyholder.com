@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Bill,
+import type { Bill, PayMethod,
   AppState, Applicant, Inspection, Signature, BankConnection, BankName, BankTxn, ExpenseCategory, Income, Listing, Notice, TodoPref, Comparable, Expense, Lease, Mortgage, MortgageChange, Payment, Profile, Property, Tenant, Tone, Unit, Valuation,
 } from './types';
 import { emptyState, seedState, STATE_VERSION, defaultProfile } from './seed';
@@ -454,6 +454,31 @@ function makeActions(mut: Mut, toast: (s: string) => void, get: () => AppState) 
         audit(d, 'Reminder sent', `${tone} to ${tenantName(d, lease.id)} for ${period}`);
       });
       toast(`Reminder sent. It stops the moment the payment is logged.`);
+    },
+    /** Part of a tenant's credit (rent paid beyond what is owed) was for a bill: take it off their latest rent
+     * payments. Returns the payment it came from (its date and method go on the bill's income line). */
+    takeFromCredit(leaseId: string, amount: number): { paymentId: string; date: string; method: PayMethod } | null {
+      let from: { paymentId: string; date: string; method: PayMethod } | null = null;
+      mut((d) => {
+        let left = amount;
+        for (const p of d.payments.filter((x) => x.leaseId === leaseId && !x.voided).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))) {
+          if (left <= 0) break;
+          const take = Math.min(left, p.amount);
+          p.amount -= take; left -= take;
+          if (!from) from = { paymentId: p.id, date: p.date, method: p.method ?? 'etransfer' };
+        }
+        audit(d, 'Credit applied to a bill', `${fmt(amount)} from ${tenantName(d, leaseId)}`);
+      });
+      return from;
+    },
+    /** A payment toward a bill sent to the tenant: the bill shows Paid (or Part paid). */
+    markBillPaid(messageId: string, incomeId: string, amount: number) {
+      mut((d) => {
+        const m = d.messages.find((x) => x.id === messageId);
+        if (!m?.bill) return;
+        const prev = m.bill.paid ?? { amount: 0, incomeIds: [], at: '' };
+        m.bill.paid = { amount: prev.amount + amount, incomeIds: [...prev.incomeIds, incomeId], at: new Date().toISOString() };
+      });
     },
     /** An outstanding balance notice or any other message to everyone on the lease (the landlord is copied). */
     sendTenantMessage(lease: Lease, kind: 'balance' | 'note', subject: string, body: string, bill?: Bill) {

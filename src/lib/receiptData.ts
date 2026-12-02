@@ -53,7 +53,7 @@ function incomeReceiptData(state: AppState, r: Receipt, asOf: string): ReceiptPd
   const owner = state.profile.name || state.profile.account?.name || 'Your landlord';
   const email = state.profile.account?.email || state.profile.email || undefined;
   const room = unit ? (lease?.room ?? (/^[A-Z0-9]{1,3}$/i.test(unit.label) ? `Unit ${unit.label}` : unit.label)) : '';
-  const what = inc.kind === 'deposit' ? "Last month's rent (deposit)" : `${inc.label}${inc.kind === 'bill' ? ' (your share)' : ''}`;
+  const what = inc.kind === 'deposit' ? "Last month's rent (deposit)" : `${inc.label}${inc.kind === 'bill' && !/your share|^Bill /i.test(inc.label) ? ' (your share)' : ''}`;
   return {
     number: r.number, issued: (r.sentAt ?? asOf).slice(0, 10), title: inc.kind === 'deposit' ? 'DEPOSIT RECEIPT' : 'PAYMENT RECEIPT', forWhat: what, kindLabel: inc.kind === 'deposit' ? undefined : incomeKindLabel(inc.kind),
     landlord: { name: owner, email, phone: state.profile.phone },

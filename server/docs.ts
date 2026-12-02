@@ -72,12 +72,15 @@ export function registerDocs(app: FastifyInstance, { db, cfg, fail, ownerAccount
   };
 
   // ---------------- Photos and signature pictures (the landlord's) ----------------
-  const Upload = z.object({ kind: z.enum(['photo', 'signature']), name: z.string().trim().max(160), mime: z.enum(['image/jpeg', 'image/png']), data: z.string().max(7_000_000) });
+  const Upload = z.object({ kind: z.enum(['photo', 'signature', 'bill']), name: z.string().trim().max(160), mime: z.enum(['image/jpeg', 'image/png', 'application/pdf']), data: z.string().max(7_000_000) });
   app.post('/api/docs/files', { bodyLimit: 8 * 1024 * 1024, config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
     const { accountId } = await ownerAccount(req);
     const b = Upload.parse(req.body);
     const bytes = Buffer.from(b.data, 'base64');
-    if (!fileOk(b.mime, bytes) || bytes.length < 100 || bytes.length > 5 * 1024 * 1024) fail(400, `${b.name || 'That file'}: use a photo (JPEG or PNG) up to 5 MB.`);
+    // A copy of a bill can be a PDF too; photos and signatures are pictures only.
+    const pdf = b.mime === 'application/pdf';
+    if ((pdf && (b.kind !== 'bill' || bytes.subarray(0, 4).toString('latin1') !== '%PDF')) || (!pdf && !fileOk(b.mime, bytes)) || bytes.length < 100 || bytes.length > 5 * 1024 * 1024)
+      fail(400, `${b.name || 'That file'}: use a photo (JPEG or PNG)${b.kind === 'bill' ? ' or a PDF' : ''} up to 5 MB.`);
     const id = randomUUID();
     await db.query('insert into doc_files (id, account_id, kind, label, mime, data) values ($1, $2, $3, $4, $5, $6)', [id, accountId, b.kind, b.name || b.kind, b.mime, bytes]);
     return reply.code(201).send({ id });
