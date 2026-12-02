@@ -82,7 +82,7 @@ export function Rentals() {
       <div className="page-head">
         <div><h1 className="title-ic"><span className="tile-ic sky" aria-hidden><Icon name="home" size={22} /></span>Rentals</h1><PageSub>Properties, units, tenants and notices</PageSub></div>
         <div className="btn-row"><UnitMenu id="sheet-menu" label="Spreadsheet" triggerClass="btn" trigger={<><Icon name="paper" size={16} />Spreadsheet<span aria-hidden className="notify-caret">▾</span></>} items={sheetItems} />
-        <button className={`btn${mayAdd ? '' : ' locked'}`} id="add-property" title={mayAdd ? undefined : `The free plan covers ${FREE_PROPERTIES} properties. Upgrade to add more.`} onClick={add}><Icon name={mayAdd ? 'plus' : 'lock'} size={16} />Add property</button></div>
+        <button className={`btn primary${mayAdd ? '' : ' locked'}`} id="add-property" title={mayAdd ? undefined : `The free plan covers ${FREE_PROPERTIES} properties. Upgrade to add more.`} onClick={add}><Icon name={mayAdd ? 'plus' : 'lock'} size={16} />Add property</button></div>
       </div>
       {upgradeScreen}
       {sheetDrawer}

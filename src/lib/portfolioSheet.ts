@@ -124,7 +124,7 @@ export async function workbook(rows: Partial<Record<SheetId, Record<string, stri
   SHEETS.forEach((s, k) => {
     const head = s.columns.map((c) => `${c.header}${c.required ? ' *' : ''}`);
     const data = (rows[s.id] ?? []).map((r) => s.columns.map((c) => r[c.key] ?? ''));
-    const ex = withExamples ? [s.columns.map((c, i) => (i === 0 ? `Example: ${s.example[c.key] ?? ''}` : s.example[c.key] ?? ''))] : [];
+    const ex = withExamples || !(rows[s.id] ?? []).length ? [s.columns.map((c, i) => (i === 0 ? `Example: ${s.example[c.key] ?? ''}` : s.example[c.key] ?? ''))] : [];
     files[`xl/worksheets/sheet${k + 2}.xml`] = strToU8(sheetXml([head, ...ex, ...data], [1, ...ex.map(() => 2)], s.columns.map((c) => Math.max(12, Math.min(34, c.header.length + 6))), s.columns.flatMap((c, i) => (c.options ? [{ col: i, options: c.options }] : []))));
   });
   const names = ['Read me', ...SHEETS.map((s) => s.name)];
