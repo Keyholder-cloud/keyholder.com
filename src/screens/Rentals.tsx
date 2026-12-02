@@ -349,11 +349,39 @@ export function TenantsList({ propertyId }: { propertyId?: string }) {
 }
 
 /** The Tenants page: every tenant at every property. */
+/** What a search result opens for a tenant once one is picked (/tenants?pick=raise → that tenant's Raise rent). */
+const PICK: Record<string, { title: string; all?: boolean }> = {
+  pay: { title: 'Confirm rent' }, lease: { title: 'Lease' }, raise: { title: 'Raise rent' }, inspect: { title: 'Inspection' },
+  notify: { title: 'Notify tenant' }, balance: { title: 'Request payment' }, credit: { title: 'Apply credit to a bill' },
+  forms: { title: 'Forms and notices' }, end: { title: 'End lease' }, ledger: { title: 'Ledger', all: true }, statement: { title: 'Statement', all: true },
+};
+
 export function TenantsPage() {
+  const { state, today } = useStore();
+  const nav = useNavigate();
+  const loc = useLocation();
+  const pick = new URLSearchParams(loc.search).get('pick') ?? '';
+  const what = PICK[pick];
+  const close = () => nav('/tenants', { replace: true });
+  // Search results are per function: this asks which tenant, then opens it for them.
+  const who = what ? state.tenants.flatMap((t) => {
+    const l = state.leases.filter((x) => x.tenantId === t.id).sort((a, b) => b.start.localeCompare(a.start))[0];
+    if (!l || (!what.all && l.end && l.end < today)) return [];
+    const u = state.units.find((x) => x.id === l.unitId); const p = state.properties.find((x) => x.id === u?.propertyId);
+    return [{ t, where: `${l.room ?? (u ? `Unit ${u.label}` : '')}${p ? ` · ${p.nickname}` : ''}${l.end && l.end < today ? ' · past tenant' : ''}` }];
+  }) : [];
   return (
     <div className="page">
       <div className="page-head"><div><h1 className="title-ic"><span className="tile-ic lilac" aria-hidden><Icon name="users" size={22} /></span>Tenants</h1><PageSub>Everyone renting from you, and where</PageSub></div></div>
       <TenantsList />
+      {what && (
+        <Drawer title={what.title} onClose={close}>
+          <p className="soft" style={{ marginTop: 0 }}>Which tenant?</p>
+          {who.length ? <div className="choices" id="pick-tenant">
+            {who.map(({ t, where }) => <button key={t.id} type="button" className="choice" onClick={() => nav(pick === 'ledger' ? `/rent/tenant/${t.id}?ledger=1` : `/rent/tenant/${t.id}?do=${pick}`)}><span className="t">{t.names.join(' & ')}</span><span className="s">{where}</span></button>)}
+          </div> : <p className="small soft">No tenants yet.</p>}
+        </Drawer>
+      )}
     </div>
   );
 }

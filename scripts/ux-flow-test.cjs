@@ -1034,10 +1034,14 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       await find('add expense'); await pg.locator('#action-results .more-item').first().click(); await pg.waitForSelector('.drawer');
       await pg.keyboard.press('Escape');
       await find('send rec'); if (!(await pg.locator('#action-results >> text=Send a receipt').count())) throw new Error('no Send a receipt');
-      await find('prepare lease'); if (!(await pg.locator('#action-results >> text=/^Lease · /').count())) throw new Error('no lease per tenant');
-      await find('raise'); await pg.locator('#action-results .more-item >> text=/^Raise rent · /').first().click(); await pg.waitForSelector('.drawer');
+      // One result per function (not one per tenant); it then asks which tenant.
+      await find('prepare lease'); if (!(await pg.locator('#action-results .more-item strong', { hasText: /^Lease$/ }).count())) throw new Error('no Lease');
+      if (await pg.locator('#action-results >> text=/^Lease · /').count()) throw new Error('lease listed per tenant');
+      await find('raise'); await pg.locator('#action-results .more-item', { hasText: /^Raise rent/ }).first().click(); await pg.waitForSelector('#pick-tenant');
+      await pg.locator('#pick-tenant .choice').first().click(); await pg.waitForSelector('.drawer');
       await pg.keyboard.press('Escape');
-      await find('inspect'); await pg.locator('#action-results .more-item >> text=/^Inspection · /').first().click(); await pg.waitForSelector('#in-rooms');
+      await find('inspect'); await pg.locator('#action-results .more-item', { hasText: /^Inspection/ }).first().click(); await pg.waitForSelector('#pick-tenant');
+      await pg.locator('#pick-tenant .choice').first().click(); await pg.waitForSelector('#in-rooms');
       await pg.keyboard.press('Escape');
       // Computers: the same search sits at the top of the side menu on every page; Enter opens the first result.
       if (pg.viewportSize().width > 860) {

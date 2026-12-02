@@ -7,7 +7,7 @@ import type { AppState } from '../data/types';
 
 export interface Action { label: string; sub?: string; to: string; icon: string; words?: string }
 
-export function allActions(state: AppState, today: string): Action[] {
+export function allActions(state: AppState, _today?: string): Action[] {
   const a: Action[] = [
     { label: 'Add a property', to: '/rentals?do=add-property', icon: 'plus', words: 'new house building condo address' },
     { label: 'Add an expense', to: '/expenses?do=add-expense', icon: 'receipt', words: 'bill cost receipt scan camera spend repair' },
@@ -17,6 +17,15 @@ export function allActions(state: AppState, today: string): Action[] {
     { label: 'Log rent paid', to: '/income?do=log-rent', icon: 'check', words: 'confirm rent mark paid payment received' },
     { label: "Log last month's rent", to: '/income?do=lmr', icon: 'cash', words: 'lmr deposit last month' },
     { label: 'Request payment', sub: 'A bill for a tenant to pay', to: '/income?do=request-bill', icon: 'cash', words: 'request bill payment outstanding balance owing owed arrears invoice charge hydro water gas utility share parking nsf damage key tenant owes outstanding' },
+    { label: 'Confirm rent', sub: 'Pick the tenant', to: '/tenants?pick=pay', icon: 'check', words: 'log rent paid mark payment received' },
+    { label: 'Lease', sub: 'Prepare, view, sign or download · pick the tenant', to: '/tenants?pick=lease', icon: 'paper', words: 'prepare lease view sign signature download pdf' },
+    { label: 'Raise rent', sub: 'Pick the tenant', to: '/tenants?pick=raise', icon: 'trend', words: 'increase n1 rent' },
+    { label: 'Inspection', sub: 'Move-in or move-out · pick the tenant', to: '/tenants?pick=inspect', icon: 'check', words: 'inspect property move in move out condition report photos' },
+    { label: 'Notify tenant', sub: 'A visit, a payment request or a message', to: '/tenants?pick=notify', icon: 'send', words: 'message email tell notice other visit' },
+    { label: 'Apply credit to a bill', sub: 'Pick the tenant', to: '/tenants?pick=credit', icon: 'cash', words: 'overpaid overpayment credit bill' },
+    { label: 'End lease', sub: 'Pick the tenant', to: '/tenants?pick=end', icon: 'door', words: 'move out terminate' },
+    { label: 'Tenant ledger', sub: 'Pick the tenant', to: '/tenants?pick=ledger', icon: 'chart', words: 'history payments balance ledger' },
+    { label: 'Tenant statement', sub: 'Pick the tenant', to: '/tenants?pick=statement', icon: 'print', words: 'print rent statement' },
     { label: 'Edit a payment', sub: 'On Income: what it was for, or add the bill', to: '/income', icon: 'edit', words: 'change income bill copy document label' },
     { label: 'Regular costs you may be missing', sub: 'On Expenses', to: '/expenses', icon: 'receipt', words: 'snow removal lawn cleaning pest junk keys locks batteries stamps driving legal management' },
     { label: 'Add other income', to: '/income?do=other-income', icon: 'cash', words: 'parking laundry bill share utilities' },
@@ -51,26 +60,9 @@ export function allActions(state: AppState, today: string): Action[] {
     );
   }
   for (const t of state.tenants) {
-    const lease = state.leases.filter((l) => l.tenantId === t.id).sort((x, y) => y.start.localeCompare(x.start))[0];
-    const live = !!lease && (!lease.end || lease.end >= today);
     const who = t.names.join(' & ');
     const go = (d?: string) => `/rent/tenant/${t.id}${d ? `?do=${d}` : ''}`;
     a.push({ label: who, sub: 'Tenant', to: go(), icon: 'user', words: `tenant ${t.email ?? ''}` });
-    a.push({ label: `Ledger · ${who}`, to: `/rent/tenant/${t.id}?ledger=1`, icon: 'chart', words: 'history payments balance' });
-    a.push({ label: `Statement · ${who}`, to: go('statement'), icon: 'print', words: 'print rent statement' });
-    if (!live) continue;
-    a.push(
-      { label: `Confirm rent · ${who}`, to: go('pay'), icon: 'check', words: 'log rent paid mark payment' },
-      { label: `Lease · ${who}`, sub: 'Prepare, view, sign or download', to: go('lease'), icon: 'paper', words: 'prepare lease view sign signature download pdf' },
-      { label: `Raise rent · ${who}`, to: go('raise'), icon: 'trend', words: 'increase n1 rent' },
-      { label: `Inspection · ${who}`, sub: 'Move-in or move-out', to: go('inspect'), icon: 'check', words: 'inspect property move in move out condition report photos' },
-      { label: `Notify of a visit · ${who}`, to: `/paperwork/notices?visit=${lease.unitId}`, icon: 'calendar', words: 'inspection maintenance' },
-      { label: `Notify tenant · ${who}`, to: go('notify'), icon: 'send', words: 'message email tell notice other' },
-      { label: `Request payment · ${who}`, to: go('balance'), icon: 'cash', words: 'request bill payment outstanding balance owing owed arrears partial invoice charge hydro water gas utility share parking nsf' },
-      { label: `Apply credit to a bill · ${who}`, to: go('credit'), icon: 'cash', words: 'overpaid overpayment credit bill' },
-      { label: `Forms and notices · ${who}`, to: go('forms'), icon: 'paper', words: 'n4 late notice form' },
-      { label: `End lease · ${who}`, to: go('end'), icon: 'door', words: 'move out terminate' },
-    );
   }
   return a;
 }
