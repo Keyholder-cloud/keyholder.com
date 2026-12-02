@@ -960,10 +960,11 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       const m = (await state(pg)).mortgages[0];
       if ((m.changes || []).length !== 2 || !m.changes.some((c) => c.taxWithPayment === 45000) || !m.changes.some((c) => c.payment === 245000 && c.ratePct === 4.25)) throw new Error(JSON.stringify(m.changes));
     });
-    await step(tag, 'H32 Visit notice: Home unit ⋯ → Notify of a visit opens it for that unit; short notice asks why; sent to everyone in the unit, the landlord copied once', async () => {
+    await step(tag, 'H32 Visit notice: Home unit ⋯ → Notify tenant → A visit opens it for that unit; short notice asks why; sent to everyone in the unit, the landlord copied once', async () => {
       await go(pg, 'today'); await pg.waitForSelector('.rent-row');
       const row = pg.locator('.rent-row').first();
-      await row.locator('button.dots').click(); await pg.locator('text=Notify of a visit').first().click();
+      await row.locator('button.dots').click(); await pg.locator('[role=menuitem]:has-text("Notify tenant")').first().click();
+      await pg.locator('#notify-choices .choice:has-text("A visit")').click();
       await pg.waitForSelector('#vn-unit'); if (!(await pg.locator('#vn-to').count())) throw new Error('no tenants listed');
       if (!(await pg.locator('#vn-send').isDisabled())) throw new Error('sent with no date');
       const tomorrow = await pg.evaluate(() => { const d = new Date(Date.now() + 3 * 3600_000); const z = (n) => String(n).padStart(2, '0'); return { date: `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`, time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }; });
