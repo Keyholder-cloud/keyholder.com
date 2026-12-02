@@ -68,7 +68,7 @@ export function tenantMails(state: AppState, m: Message, accountId: string): Mai
   // An outstanding balance notice: the bill goes with it as a PDF the tenant can pay from.
   if (m.kind === 'balance' && m.bill) {
     const data = billData(state, m, (m.sentAt ?? new Date().toISOString()).slice(0, 10));
-    if (data) attachment = { kind: 'bill', filename: `Bill ${m.bill.number}.pdf`, bill: data };
+    if (data) attachment = { kind: 'bill', filename: `Bill ${m.bill.number}.pdf`, bill: data, ...(m.bill.file?.id && !m.bill.file.id.startsWith('data:') ? { extraFileId: m.bill.file.id } : {}) };
   }
   if (m.kind === 'receipt' && state.receipts.find((x) => x.id === m.receiptId)?.incomeId) {
     // A receipt for other income (a bill share, parking…): the same PDF receipt, saying what it was for.

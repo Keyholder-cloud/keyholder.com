@@ -780,6 +780,12 @@ function makeActions(mut: Mut, toast: (s: string) => void, get: () => AppState) 
       });
       toast(`Filed: ${fmt(e.amount)} at ${e.vendor || 'unknown vendor'}.`);
     },
+    /** Older regular costs kept what they were for ("Snow removal") in Paid to: move it to Paid for, leaving Paid to blank. */
+    movePaidFor(labels: string[]) {
+      const hit = (e: Expense) => !e.note && labels.some((l) => e.vendor.trim().toLowerCase() === l.toLowerCase());
+      if (!get().expenses.some(hit)) return;
+      mut((d) => { for (const e of d.expenses) if (hit(e)) { e.note = e.vendor.trim(); e.vendor = ''; } });
+    },
     deleteExpense(id: string) { mut((d) => { const e = d.expenses.find((x) => x.id === id); d.expenses = d.expenses.filter((x) => x.id !== id); for (const t of d.txns) if (t.expenseId === id) { t.status = 'new'; t.expenseId = undefined; } if (e) audit(d, 'Expense deleted', `${fmt(e.amount)} ${e.vendor}`); }); },
 
     // ---- Phase 2 ----

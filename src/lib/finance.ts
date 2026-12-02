@@ -694,9 +694,9 @@ export function taxPack(state: AppState, prop: Property, year: number, start?: I
 
   // Pre-flight checklist (TX-3)
   const preflight: TaxPack['preflight'] = [];
-  const noReceipt = exps.filter((e) => !e.receiptImage && !e.cashNoReceipt);
+  const noReceipt = exps.filter((e) => !e.receiptImage && !e.receiptFile && !e.cashNoReceipt);
   if (noReceipt.length) preflight.push({ id: 'receipts', text: `${noReceipt.length} expense${noReceipt.length > 1 ? 's have' : ' has'} no receipt photo`, severity: 'fix' });
-  const cash = exps.filter((e) => e.cashNoReceipt && !e.receiptImage);
+  const cash = exps.filter((e) => e.cashNoReceipt && !e.receiptImage && !e.receiptFile);
   if (cash.length) preflight.push({ id: 'cash', text: `${cash.length} cost${cash.length > 1 ? 's' : ''} paid in cash with no receipt. The record is kept; a short signed note from the person you paid is even better.`, severity: 'check' });
   const noClass = exps.filter((e) => e.kind === 'capital' && !e.ccaClass);
   if (noClass.length) preflight.push({ id: 'cca-class', text: `${noClass.length} upgrade${noClass.length > 1 ? 's need' : ' needs'} a depreciation type`, severity: 'fix' });

@@ -303,6 +303,8 @@ export interface Expense {
   /** Shared costs are split by the rental share; direct costs count 100% (PS-6). */
   scope: 'shared' | 'direct' | 'personal';
   receiptImage?: string; // data URL (stage 1 only)
+  /** A receipt kept as a file (PDF or Excel) instead of a photo. */
+  receiptFile?: { id: string; name: string };
   /** Paid in cash with no store receipt: the expense itself is the record (date, who, what, how much). */
   cashNoReceipt?: boolean;
   note?: string;
@@ -320,6 +322,10 @@ export interface Bill {
   lines: { label: string; amount: Cents }[];
   payBy: ISODate;
   howToPay: string;
+  /** What the bill covers, e.g. Oct 1 – Nov 30 (a utility's billing period). */
+  period?: { from: ISODate; to: ISODate };
+  /** A copy of the original bill (photo, PDF or Excel), sent with it. */
+  file?: { id: string; name: string };
   /** What has been paid toward it (income records), and when it was last paid. */
   paid?: { amount: Cents; incomeIds: ID[]; at: string };
 }

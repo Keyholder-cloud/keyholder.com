@@ -25,6 +25,8 @@ type Deps = {
 
 const today = () => new Date().toISOString().slice(0, 10);
 const OFFICIAL_NAME: Record<string, string> = { 'on-lease': "Ontario's Standard Form of Lease", 'bc-1': "BC's Residential Tenancy Agreement" };
+export const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+export const XLS = 'application/vnd.ms-excel';
 const fileOk = (mime: string, b: Buffer) => (mime === 'image/png' ? b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 : b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff);
 const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(s);
 
@@ -72,15 +74,19 @@ export function registerDocs(app: FastifyInstance, { db, cfg, fail, ownerAccount
   };
 
   // ---------------- Photos and signature pictures (the landlord's) ----------------
-  const Upload = z.object({ kind: z.enum(['photo', 'signature', 'bill']), name: z.string().trim().max(160), mime: z.enum(['image/jpeg', 'image/png', 'application/pdf']), data: z.string().max(7_000_000) });
+  const Upload = z.object({ kind: z.enum(['photo', 'signature', 'bill', 'receipt']), name: z.string().trim().max(160), mime: z.enum(['image/jpeg', 'image/png', 'application/pdf', XLSX, XLS]), data: z.string().max(7_000_000) });
   app.post('/api/docs/files', { bodyLimit: 8 * 1024 * 1024, config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
     const { accountId } = await ownerAccount(req);
     const b = Upload.parse(req.body);
     const bytes = Buffer.from(b.data, 'base64');
-    // A copy of a bill can be a PDF too; photos and signatures are pictures only.
-    const pdf = b.mime === 'application/pdf';
-    if ((pdf && (b.kind !== 'bill' || bytes.subarray(0, 4).toString('latin1') !== '%PDF')) || (!pdf && !fileOk(b.mime, bytes)) || bytes.length < 100 || bytes.length > 5 * 1024 * 1024)
-      fail(400, `${b.name || 'That file'}: use a photo (JPEG or PNG)${b.kind === 'bill' ? ' or a PDF' : ''} up to 5 MB.`);
+    // A copy of a bill or a receipt can be a PDF or an Excel file too; photos and signatures are pictures only.
+    const doc = b.kind === 'bill' || b.kind === 'receipt';
+    const okBytes = b.mime === 'application/pdf' ? bytes.subarray(0, 4).toString('latin1') === '%PDF'
+      : b.mime === XLSX ? bytes.subarray(0, 4).toString('hex') === '504b0304'
+      : b.mime === XLS ? bytes.subarray(0, 4).toString('hex') === 'd0cf11e0'
+      : fileOk(b.mime, bytes);
+    if ((!doc && !b.mime.startsWith('image/')) || !okBytes || bytes.length < 100 || bytes.length > 5 * 1024 * 1024)
+      fail(400, `${b.name || 'That file'}: use a photo (JPEG or PNG)${doc ? ', a PDF or an Excel file' : ''} up to 5 MB.`);
     const id = randomUUID();
     await db.query('insert into doc_files (id, account_id, kind, label, mime, data) values ($1, $2, $3, $4, $5, $6)', [id, accountId, b.kind, b.name || b.kind, b.mime, bytes]);
     return reply.code(201).send({ id });

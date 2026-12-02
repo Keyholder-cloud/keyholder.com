@@ -29,7 +29,8 @@ export interface InspectionAttachment { kind: 'inspection'; data: InspectionPdfD
 export interface LeaseSigner { role: 'Landlord' | 'Tenant'; index: number; name: string; email?: string; signed?: { how: 'type' | 'draw' | 'upload'; at: string; fileId?: string; ip?: string } }
 export interface LeaseAttachment { kind: 'lease'; formId: string; values: Record<string, PdfValue>; signers: LeaseSigner[]; filename: string }
 /** A bill sent with an outstanding balance notice. */
-export interface BillAttachment { kind: 'bill'; bill: BillPdfData; filename: string }
+/** `extraFileId`: the original bill (photo, PDF or Excel) sent with it. */
+export interface BillAttachment { kind: 'bill'; bill: BillPdfData; filename: string; extraFileId?: string }
 type Attachment = FormAttachment | ReceiptAttachment | ApplicationAttachment | InspectionAttachment | LeaseAttachment | BillAttachment;
 const isLease = (a: Attachment): a is LeaseAttachment => (a as LeaseAttachment).kind === 'lease';
 const isBill = (a: Attachment): a is BillAttachment => (a as BillAttachment).kind === 'bill';
@@ -41,7 +42,7 @@ const isApplication = (a: Attachment): a is ApplicationAttachment => (a as Appli
 async function withFile(pdf: Uint8Array, fileId: string, db: Q): Promise<Uint8Array> {
   if (!/^[0-9a-f-]{36}$/.test(fileId)) return pdf;
   const f = await db.one<{ mime: string; data: Buffer }>('select mime, data from doc_files where id = $1', [fileId]);
-  if (!f) return pdf;
+  if (!f || !/^(application\/pdf|image\/(png|jpeg))$/.test(f.mime)) return pdf;
   const { PDFDocument } = await import('@cantoo/pdf-lib');
   const doc = await PDFDocument.load(pdf);
   try {
@@ -58,9 +59,20 @@ async function withFile(pdf: Uint8Array, fileId: string, db: Q): Promise<Uint8Ar
   return doc.save();
 }
 
+/** A kept file that cannot be added to the PDF (an Excel file): it goes as its own attachment. */
+async function sideFile(a: Attachment | null, db: Q): Promise<{ filename: string; content: string; mime: string } | null> {
+  const id = a && (isReceipt(a) || isBill(a)) ? a.extraFileId : undefined;
+  if (!id || !/^[0-9a-f-]{36}$/.test(id)) return null;
+  const f = await db.one<{ mime: string; label: string; data: Buffer }>('select mime, label, data from doc_files where id = $1', [id]);
+  if (!f || /^(application\/pdf|image\/)/.test(f.mime)) return null;
+  const ext = f.mime.includes('openxml') ? '.xlsx' : '.xls';
+  const name = (f.label || 'Bill').replace(/[\\/:*?"<>|]/g, '').replace(/\.(xlsx?|csv)$/i, '');
+  return { filename: `${name}${ext}`, content: Buffer.from(f.data).toString('base64'), mime: f.mime };
+}
+
 async function makePdf(a: Attachment, db: Q): Promise<Uint8Array> {
   if (isReceipt(a)) return a.extraFileId ? withFile(await receiptPdf(a.receipt), a.extraFileId, db) : receiptPdf(a.receipt);
-  if (isBill(a)) return billPdf(a.bill);
+  if (isBill(a)) return a.extraFileId ? withFile(await billPdf(a.bill), a.extraFileId, db) : billPdf(a.bill);
   if (isApplication(a)) {
     const files = a.fileIds.length
       ? await db.query<{ id: string; label: string; mime: string; data: Buffer }>('select id, label, mime, data from application_files where id = any($1::uuid[])', [a.fileIds]) : [];
@@ -123,11 +135,12 @@ async function deliver(em: Config['email'], m: Row, appUrl: string, db: Q): Prom
   // An official form or a rent receipt goes as a PDF attachment, made now from the details kept with the email.
   const pdf = m.attachment && em.provider !== 'log'
     ? Buffer.from(await makePdf(m.attachment, db)).toString('base64') : null;
+  const side = pdf ? await sideFile(m.attachment, db) : null;
   if (em.provider === 'resend') {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST', headers: { Authorization: `Bearer ${em.resendKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ from: em.from, to: tos, subject: m.subject, text: m.text_body, html, ...(m.cc ? { cc: [m.cc] } : {}), reply_to: m.reply_to ?? undefined,
-        ...(pdf ? { attachments: [{ filename: m.attachment!.filename, content: pdf }] } : {}) }),
+        ...(pdf ? { attachments: [{ filename: m.attachment!.filename, content: pdf }, ...(side ? [{ filename: side.filename, content: side.content }] : [])] } : {}) }),
     });
     if (!r.ok) throw new Error(`Resend ${r.status}: ${(await r.text()).slice(0, 200)}`);
     return { providerId: ((await r.json()) as { id?: string }).id };
@@ -136,7 +149,7 @@ async function deliver(em: Config['email'], m: Row, appUrl: string, db: Q): Prom
     const r = await fetch('https://api.postmarkapp.com/email', {
       method: 'POST', headers: { 'X-Postmark-Server-Token': em.postmarkToken!, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ From: em.from, To: tos.join(', '), Subject: m.subject, TextBody: m.text_body, HtmlBody: html, ...(m.cc ? { Cc: m.cc } : {}), ReplyTo: m.reply_to ?? undefined, MessageStream: 'outbound',
-        ...(pdf ? { Attachments: [{ Name: m.attachment!.filename, Content: pdf, ContentType: 'application/pdf' }] } : {}) }),
+        ...(pdf ? { Attachments: [{ Name: m.attachment!.filename, Content: pdf, ContentType: 'application/pdf' }, ...(side ? [{ Name: side.filename, Content: side.content, ContentType: side.mime }] : [])] } : {}) }),
     });
     if (!r.ok) throw new Error(`Postmark ${r.status}: ${(await r.text()).slice(0, 200)}`);
     return { providerId: ((await r.json()) as { MessageID?: string }).MessageID };

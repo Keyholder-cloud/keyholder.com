@@ -39,23 +39,32 @@ function monthRent(state: AppState, today: string) {
     if (line.state === 'paid') paid++; else if (pending.has(l.id)) confirm++; else if (line.daysLate > 0) late++; else due++;
     if (!dueDate || line.due < dueDate) dueDate = line.due;
   }
-  return { expected, collected, paid, late, due, confirm, dueDate, period: p };
+  // Bills sent to tenants this month (not rent still owing, which is counted above), and what came in on them.
+  let billsExpected = 0, billsCollected = 0;
+  for (const m of state.messages) {
+    if (m.kind !== 'balance' || !m.bill || m.status !== 'sent' || !(m.sentAt ?? m.createdAt).startsWith(p)) continue;
+    const owed = m.bill.lines.filter((l) => !/^Rent for /.test(l.label)).reduce((a, l) => a + l.amount, 0);
+    billsExpected += owed; billsCollected += Math.min(owed, m.bill.paid?.amount ?? 0);
+  }
+  return { expected, collected, paid, late, due, confirm, dueDate, period: p, billsExpected, billsCollected };
 }
 
 /** The one number landlords check: how much of this month's rent is in. */
 export function RentCard({ headline }: { headline: React.ReactNode }) {
   const { state, today } = useStore();
   const m = useMemo(() => monthRent(state, today), [state, today]);
-  const pctIn = m.expected ? Math.round((m.collected / m.expected) * 100) : 0;
-  const allIn = m.expected > 0 && m.collected >= m.expected;
+  const all = m.expected + m.billsExpected, got = m.collected + m.billsCollected;
+  const pctIn = all ? Math.round((got / all) * 100) : 0;
+  const allIn = all > 0 && got >= all;
   return (
     <section className={`rent-card${allIn ? ' all-in-card' : ''}`} aria-label={`Rent for ${fmtPeriod(m.period)}`}>
       <div className="rent-card-main">
         <p className="rent-card-k">Rent for {fmtPeriod(m.period)}</p>
         <p className="pulse">{headline}</p>
-        <div className="rent-meter" role="img" aria-label={`${fmt0(m.collected)} of ${fmt0(m.expected)} collected`}>
-          <div className="rent-meter-nums"><strong>{fmt0(m.collected)}</strong><span>of {fmt0(m.expected)} collected</span></div>
+        <div className="rent-meter" role="img" aria-label={`${fmt0(got)} of ${fmt0(all)} collected`}>
+          <div className="rent-meter-nums"><strong>{fmt0(got)}</strong><span>of {fmt0(all)} collected</span></div>
           <div className="rent-bar"><i style={{ width: `${pctIn}%` }} /></div>
+          {m.billsExpected > 0 && <p className="tiny soft rent-split" id="home-rent-split">Rent {fmt0(m.collected)} of {fmt0(m.expected)} · Bills {fmt0(m.billsCollected)} of {fmt0(m.billsExpected)}</p>}
         </div>
       </div>
     </section>

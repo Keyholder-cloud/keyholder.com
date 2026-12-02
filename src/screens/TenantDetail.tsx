@@ -4,12 +4,13 @@ import { useDo } from '../lib/actions';
 import { StandingCheck } from '../components/Standing';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { FloatMenu } from '../components/FloatMenu';
-import { NotifyButton, NotifyDrawer, useOwing } from '../components/Notify';
+import { NotifyButton, NotifyDrawer, ViewMessage, useOwing } from '../components/Notify';
 import { ApplyCreditDrawer, billPaymentGroups } from '../components/BillPay';
 import { billLeft, billStatus, leaseBills } from '../lib/bills';
 import { billTotal } from '../lib/billData';
 import { DeleteTenantDrawer, EndLeaseDrawer } from '../components/TenantActions';
-import type { Payment, Person, Receipt } from '../data/types';
+import type { Message, Payment, Person, Receipt } from '../data/types';
+import { fileUrl } from '../data/docs';
 import { useStore } from '../data/store';
 import { fmtDate, fmtPeriod, fmtTime, periodOf } from '../lib/dates';
 import { leaseBalance, leaseLedger, leasePlace } from '../lib/finance';
@@ -34,6 +35,7 @@ export function TenantDetail() {
   const [pay, setPay] = useState(d === 'pay');
   const [notify, setNotify] = useState<'choose' | 'balance' | null>(null);
   const [creditBill, setCreditBill] = useState(false);
+  const [viewing, setViewing] = useState<Message | null>(null);
   const [correct, setCorrect] = useState<Payment | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [statement, setStatement] = useState(d === 'statement');
@@ -171,13 +173,21 @@ export function TenantDetail() {
           {lease && (bills.length > 0 || paidBills.length > 0) && (
             <section className="section" id="td-bills">
               <h2 className="section-title">Bills</h2>
-              <ul className="list sheet">
-                {bills.map((m) => { const st = billStatus(m); return (
-                  <li key={m.id} className="row"><span><span className="title">Bill {m.bill!.number} · {fmt(billTotal(m.bill!))}</span><span className="sub" style={{ display: 'block' }}>{m.bill!.lines.map((l) => l.label).join(' · ')} · due {fmtDate(m.bill!.payBy)}{st === 'Part paid' ? ` · ${fmt(billLeft(m))} left` : ''}</span></span>
-                    <span className="row-act"><Stamp kind={st === 'Paid' ? 'paid' : st === 'Part paid' ? 'partial' : 'due'}>{st}</Stamp></span></li>); })}
+              <ul className="sheet bill-rows">
+                {bills.map((m) => { const st = billStatus(m); const b = m.bill!; const what = b.lines.map((l) => l.label).join(' · '); return (
+                  <li key={m.id} className="bill-row">
+                    <span className="bill-what"><span className="title" title={what}>{what}</span><span className="tiny soft">Bill {b.number}{b.period ? ` · ${fmtDate(b.period.from)} to ${fmtDate(b.period.to)}` : ''}</span></span>
+                    <span className="bill-when small soft">{st === 'Paid' ? `Paid ${fmtDate((b.paid?.at ?? b.payBy).slice(0, 10))}` : `Due ${fmtDate(b.payBy)}`}</span>
+                    <span className="bill-amt"><strong>{fmt(billTotal(b))}</strong>{st === 'Part paid' && <span className="tiny soft">{fmt(billLeft(m))} left</span>}</span>
+                    <span className="bill-act"><Stamp kind={st === 'Paid' ? 'paid' : st === 'Part paid' ? 'partial' : 'due'}>{st}</Stamp><button className="btn small ghost" id={`bill-view-${m.id}`} onClick={() => setViewing(m)}><Icon name="paper" size={14} />View</button></span>
+                  </li>); })}
                 {paidBills.map((g) => (
-                  <li key={g.head.id} className="row"><span><span className="title">{g.head.label} · {fmt(g.total)}</span><span className="sub" style={{ display: 'block' }}>{g.parts.length > 1 ? `Paid in ${g.parts.length} transfers: ${g.parts.map((x) => fmt(x.amount)).join(' + ')}` : `Paid ${fmtDate(g.head.date)}`}{g.head.fileId ? ' · copy of the bill kept' : ''}</span></span>
-                    <span className="row-act"><Stamp kind="paid">Paid</Stamp></span></li>
+                  <li key={g.head.id} className="bill-row">
+                    <span className="bill-what"><span className="title" title={g.head.label}>{g.head.label}</span><span className="tiny soft">{g.parts.length > 1 ? `Paid in ${g.parts.length} transfers: ${g.parts.map((x) => fmt(x.amount)).join(' + ')}` : 'Paid in one transfer'}{g.head.fileId ? ' · copy of the bill kept' : ''}</span></span>
+                    <span className="bill-when small soft">Paid {fmtDate(g.parts.map((x) => x.date).sort().slice(-1)[0] ?? g.head.date)}</span>
+                    <span className="bill-amt"><strong>{fmt(g.total)}</strong></span>
+                    <span className="bill-act"><Stamp kind="paid">Paid</Stamp>{g.head.fileId && <a className="btn small ghost" href={fileUrl(g.head.fileId)} target="_blank" rel="noreferrer"><Icon name="paper" size={14} />View</a>}</span>
+                  </li>
                 ))}
               </ul>
             </section>
@@ -189,7 +199,7 @@ export function TenantDetail() {
                 <><ul className="rows">{msgsShown.map((m) => (
                   <li key={m.id} className="row"><span className="margin">{fmtDate(m.sentAt!.slice(0, 10))}</span>
                     <span><span className="title">{m.kind === 'receipt' ? 'Rent receipt' : m.kind === 'visit' || m.kind === 'balance' || m.kind === 'note' ? m.subject : `${m.tone ?? ''} reminder`}</span><span className="sub" style={{ display: 'block' }}>{m.period ? fmtPeriod(m.period) : ''} · sent {fmtTime(m.sentAt!)}</span></span>
-                    <span className="row-act">{m.kind === 'receipt' && m.receiptId && <ResendReceipt receiptId={m.receiptId} />}<Stamp kind="sent">Sent</Stamp></span></li>
+                    <span className="row-act"><button className="btn small ghost" id={`msg-view-${m.id}`} onClick={() => setViewing(m)}><Icon name="paper" size={14} />View</button>{m.kind === 'receipt' && m.receiptId && <ResendReceipt receiptId={m.receiptId} />}<Stamp kind="sent">Sent</Stamp></span></li>
                 ))}</ul>{msgsMore}</>
               )}
             </div>
@@ -236,6 +246,7 @@ export function TenantDetail() {
       </div>
 
       {creditBill && lease && <ApplyCreditDrawer lease={lease} onClose={() => setCreditBill(false)} />}
+      {viewing && <ViewMessage m={viewing} onClose={() => setViewing(null)} />}
       {notify && lease && <NotifyDrawer lease={lease} kind={notify === 'balance' ? 'balance' : undefined} onClose={() => setNotify(null)} />}
 
       {pay && lease && <MarkRentPaid leaseId={lease.id} onClose={() => setPay(false)} />}

@@ -27,4 +27,14 @@ describe('receipt email for other income', () => {
     expect(mails).toHaveLength(1);
     expect(mails[0]).toMatchObject({ to: 'jordan@tenant-e2e.ca', cc: 'landlord@landlord-e2e.ca', also: [{ email: 'priya@tenant-e2e.ca', name: 'Priya Patel' }] });
   });
+
+  it('a bill request sends the bill PDF with the original bill file and the billing period', () => {
+    const s = seedState(undefined, '2026-11-08');
+    const lease = s.leases.find((l) => l.id === 'l-maya')!;
+    const bill = { number: '261108-1', lines: [{ label: 'Hydro (your share)', amount: 6_240 }], payBy: '2026-11-15', howToPay: 'Interac e-Transfer.',
+      period: { from: '2026-10-01', to: '2026-10-31' }, file: { id: '0b8f9c1e-1111-4222-8333-944455556666', name: 'hydro.xlsx' } };
+    const m = { id: 'm-b', kind: 'balance' as const, bill, tenantId: lease.tenantId, leaseId: lease.id, subject: 'Bill 261108-1', body: 'Here is your bill.', status: 'sent' as const, edited: false, createdAt: '2026-11-08T10:00:00Z', sentAt: '2026-11-08T10:00:00Z' };
+    const mails = tenantMails(s, m, 'acct-1');
+    expect(mails[0].attachment).toMatchObject({ kind: 'bill', filename: 'Bill 261108-1.pdf', extraFileId: bill.file.id, bill: { period: bill.period } });
+  });
 });

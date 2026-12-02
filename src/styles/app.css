@@ -229,6 +229,7 @@ input[type=range] { accent-color: var(--brass); width: 100%; }
 .pulse { font-family: var(--font-display); font-size: clamp(1.75rem, 4vw, 2.6rem); line-height: 1.2; font-weight: 400; max-width: 30ch; margin: 0 0 var(--s-5); letter-spacing: -0.015em; }
 .pulse em { font-style: normal; color: var(--pine); }
 .pulse .bad { color: var(--rust); }
+.pulse .pulse-sub { display: block; margin-top: 6px; font-family: var(--font-body, inherit); font-size: 0.82rem; font-weight: 500; letter-spacing: 0; line-height: 1.4; color: var(--ink-soft, #6b7280); }
 .strip14 { display: grid; grid-template-columns: repeat(14, 1fr); border-top: 1px solid var(--rule); margin-top: var(--s-4); }
 .strip14 > div { border-right: 1px solid var(--rule); padding: 6px 4px; min-height: 64px; font-size: 11px; }
 .strip14 > div:last-child { border-right: 0; }
@@ -905,3 +906,20 @@ a.unit-who:hover strong, .unit-who.as-link:hover strong { text-decoration: under
 .lease-util > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .lease-util > div > .small { min-width: 120px; }
 .mrp-lmr { grid-column: 1 / -1; border-style: dashed; }
+.file-thumb { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--surface-2, #eef1f6); color: var(--ink, #1f2937); }
+.msg-view { white-space: pre-wrap; font: inherit; font-size: 0.95rem; line-height: 1.55; background: var(--surface-2, #f6f7fb); border-radius: 10px; padding: 14px 16px; margin: 0; }
+/* Bills on the tenant page: what, when, how much, status — spread across the row, at most 2 lines. */
+.bill-rows { list-style: none; margin: 0; padding: 0; }
+.bill-row { display: grid; grid-template-columns: minmax(0, 1fr) 120px 110px auto; align-items: center; gap: 14px; padding: 12px 16px; border-top: 1px solid var(--line, #e5e7eb); }
+.bill-row:first-child { border-top: 0; }
+.bill-what { display: flex; flex-direction: column; min-width: 0; }
+.bill-what .title { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.bill-what .tiny { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bill-amt { display: flex; flex-direction: column; text-align: right; }
+.bill-act { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+@media (max-width: 640px) {
+  .bill-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }
+  .bill-when { grid-column: 1; grid-row: 2; }
+  .bill-amt { grid-column: 2; grid-row: 1; }
+  .bill-act { grid-column: 2; grid-row: 2; }
+}

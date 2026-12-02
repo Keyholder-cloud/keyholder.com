@@ -12,6 +12,8 @@ export interface BillPdfData {
   lines: { label: string; amount: string }[];
   total: string;
   payBy: string; // YYYY-MM-DD
+  /** What the bill covers: "October 1, 2026 to November 30, 2026". */
+  period?: { from: string; to: string };
   howToPay: string;
 }
 
@@ -58,6 +60,7 @@ export async function billPdf(d: BillPdfData): Promise<Uint8Array> {
   y = Math.min(ly, top - (tw.length - 1) * 16) - 30;
   text('RENTAL', L, y, bold, 9, SOFT); y -= 18;
   const rw = wrap(d.rental, reg, 12, R - L); rw.forEach((l, i) => text(l, L, y - i * 15, reg, 12)); y -= (rw.length - 1) * 15;
+  if (d.period) { y -= 30; text('BILLING PERIOD', L, y, bold, 9, SOFT); y -= 18; text(`${day(d.period.from)} to ${day(d.period.to)}`, L, y, reg, 12); }
 
   // Amount due box
   y -= 40;

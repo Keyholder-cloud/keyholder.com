@@ -15,7 +15,7 @@ export function billData(state: AppState, m: Message, issued: string): BillPdfDa
     number: m.bill.number, issued,
     landlord: { name: state.profile.name || state.profile.account?.name || 'Your landlord', email: state.profile.account?.email || state.profile.email || undefined, phone: state.profile.phone },
     tenant: tenant?.names.join(' & ') ?? '—', rental: rentalAddress(prop, room),
-    lines: m.bill.lines.map((l) => ({ label: l.label, amount: fmt(l.amount) })), total: fmt(billTotal(m.bill)), payBy: m.bill.payBy, howToPay: m.bill.howToPay,
+    lines: m.bill.lines.map((l) => ({ label: l.label, amount: fmt(l.amount) })), total: fmt(billTotal(m.bill)), payBy: m.bill.payBy, howToPay: m.bill.howToPay, ...(m.bill.period ? { period: m.bill.period } : {}),
   };
 }
 

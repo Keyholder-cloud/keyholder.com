@@ -177,6 +177,7 @@ function RentLine({ unit, lease, card, free, room }: { unit: Unit; lease?: Lease
   // ⋯ Notify tenant: a visit, the balance owing, or any other message.
   const [notifyItems, notifyDrawer] = useNotifyItem(lease);
   const visitItem: MenuItem = notifyItems[0] ?? { label: 'Notify of a visit', icon: 'calendar', onClick: () => nav(`/paperwork/notices?visit=${unit.id}`) };
+  const billItems: MenuItem[] = notifyItems.slice(1);
   // A new tenancy's lease and move-in inspection can be skipped for this property only.
   const newSteps = visible && lease && (visible.stepKey === 'lease' || visible.stepKey === 'move-in-inspection');
   const skipItems: MenuItem[] = newSteps && lease ? [
@@ -207,8 +208,8 @@ function RentLine({ unit, lease, card, free, room }: { unit: Unit; lease?: Lease
         {visible ? <StepButton c={visible} noAdd={room} /> : fallback}
         {inspectBeside && <button className="btn inspect-beside" onClick={() => setInspect(true)}>Inspect property</button>}
         {/* ⋯ on every rented unit: notify everyone of a visit; plus hide this step, or resend the receipt. */}
-        {visible ? <RowMenu k={prefKey(visible)} extra={lease ? [...inspectItems, ...skipItems, visitItem] : []} />
-          : lease && <FloatMenu label="More for this unit" items={[...inspectItems, ...(doneReceipt ? [{ label: 'Resend receipt', icon: 'send' as const, onClick: () => act.resendReceipt(doneReceipt.id) }] : []), visitItem]} />}
+        {visible ? <RowMenu k={prefKey(visible)} extra={lease ? [...inspectItems, ...skipItems, visitItem, ...billItems] : []} />
+          : lease && <FloatMenu label="More for this unit" items={[...inspectItems, ...(doneReceipt ? [{ label: 'Resend receipt', icon: 'send' as const, onClick: () => act.resendReceipt(doneReceipt.id) }] : []), visitItem, ...billItems]} />}
       </span>
       {inspect && lease && <SituationPicker lease={lease} only="inspection" onClose={() => setInspect(false)} />}
       {notifyDrawer}

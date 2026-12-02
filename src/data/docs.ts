@@ -47,11 +47,21 @@ export const sendLease = (noticeId: string) => api<{ queued: number; to: string[
 export const completeLease = (noticeId: string) => api<{ to: string[] }>('POST', `/api/notices/${encodeURIComponent(noticeId)}/lease/complete`);
 
 /** A copy of a bill the tenant pays (a photo or a PDF): kept on the server, sent with the tenant's receipt. */
-export async function saveBillFile(file: File): Promise<string> {
-  const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
-  if (!pdf) return savePhoto(file, file.name, 'photo').then((id) => id);
-  if (file.size > 4.5 * 1024 * 1024) throw new Error('That PDF is over 4.5 MB. Take a photo of the bill instead.');
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+/** Files a bill or a receipt can be: photos, PDFs and Excel files. */
+export const DOC_ACCEPT = 'image/*,application/pdf,.pdf,.xlsx,.xls,application/vnd.ms-excel,' + XLSX;
+
+/** A copy of a bill or a receipt: a photo, a PDF or an Excel file. Returns its id (a data: URL on the sample app). */
+export async function saveBillFile(file: File, kind: 'bill' | 'receipt' = 'bill'): Promise<string> {
+  const mime = file.type === 'application/pdf' || /\.pdf$/i.test(file.name) ? 'application/pdf'
+    : /\.xlsx$/i.test(file.name) || file.type === XLSX ? XLSX
+    : /\.xls$/i.test(file.name) || file.type === 'application/vnd.ms-excel' ? 'application/vnd.ms-excel' : null;
+  if (!mime) return savePhoto(file, file.name, 'photo').then((id) => id);
+  if (file.size > 4.5 * 1024 * 1024) throw new Error(`${file.name} is over 4.5 MB. Use a smaller file or a photo.`);
   const data = await new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = () => bad(r.error); r.readAsDataURL(file); });
-  if (!serverMode()) return `data:application/pdf;base64,${data}`;
-  return (await api<{ id: string }>('POST', '/api/docs/files', { kind: 'bill', name: file.name, mime: 'application/pdf', data })).id;
+  if (!serverMode()) return `data:${mime};base64,${data}`;
+  return (await api<{ id: string }>('POST', '/api/docs/files', { kind, name: file.name, mime, data })).id;
 }
+
+/** Open a kept file (a bill or receipt copy) in a new tab, or download it (Excel). */
+export function fileUrl(id: string) { return id.startsWith('data:') ? id : `/api/docs/files/${encodeURIComponent(id)}`; }

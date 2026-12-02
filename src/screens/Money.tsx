@@ -10,6 +10,7 @@ import { Link, NavLink, useLocation, useParams } from 'react-router-dom';
 import type { BankName, BankTxn, Expense, ExpenseCategory, Property } from '../data/types';
 import { bankToSort, readWithdrawal } from '../lib/bankrules';
 import { useStore } from '../data/store';
+import { fileUrl } from '../data/docs';
 import { propertyLevel } from '../lib/levels';
 import { addDays, addPeriods, fmtDate, fmtMonthShort, periodOf } from '../lib/dates';
 import { improvements, improvementsCsv, paidUpRent, picture, rentalPortion, taxPack } from '../lib/finance';
@@ -182,8 +183,8 @@ export function Expenses() {
                   return (
                     <tr key={e.id} className="click" onClick={() => setForm(e)} tabIndex={0} onKeyDown={(k) => k.key === 'Enter' && setForm(e)}>
                       <td className="date">{fmtDate(e.date)}</td>
-                      <td className="ex-thumb" style={{ width: 48 }}>{e.receiptImage ? <img src={e.receiptImage} alt="" className="thumb" /> : e.cashNoReceipt ? <span className="tiny soft" title="Paid in cash, no receipt: this entry is the record">cash</span> : <span className="no-photo" title="No receipt photo yet" aria-label="No receipt photo"><Icon name="camera" size={14} /></span>}</td>
-                      <td className="ex-what"><span className="exp-cell"><CategoryIcon id={e.category} /><span><strong>{e.vendor || 'Unknown vendor'}</strong><span className="tiny soft" style={{ display: 'block' }}>{category(e.category).label} · {p?.nickname}{e.unitId ? ` · Unit ${state.units.find((u) => u.id === e.unitId)?.label}` : ''}{e.note ? ` · ${e.note}` : ''}</span></span></span></td>
+                      <td className="ex-thumb" style={{ width: 48 }}>{e.receiptImage ? <img src={e.receiptImage} alt="" className="thumb" /> : e.receiptFile ? <a href={fileUrl(e.receiptFile.id)} target="_blank" rel="noreferrer" className="file-thumb" title={e.receiptFile.name} aria-label={`Open ${e.receiptFile.name}`} onClick={(x) => x.stopPropagation()}><Icon name="paper" size={16} /></a> : e.cashNoReceipt ? <span className="tiny soft" title="Paid in cash, no receipt: this entry is the record">cash</span> : <span className="no-photo" title="No receipt photo yet" aria-label="No receipt photo"><Icon name="camera" size={14} /></span>}</td>
+                      <td className="ex-what"><span className="exp-cell"><CategoryIcon id={e.category} /><span><strong>{e.vendor || e.note || 'Who was paid?'}</strong><span className="tiny soft" style={{ display: 'block' }}>{category(e.category).label} · {p?.nickname}{e.unitId ? ` · Unit ${state.units.find((u) => u.id === e.unitId)?.label}` : ''}{e.note && e.vendor ? ` · ${e.note}` : ''}</span></span></span></td>
                       <td className="ex-tags">{e.kind === 'capital' && <span className="pill" style={{ borderColor: 'var(--brass)', color: 'var(--brass)' }}>Improvement</span>}{e.scope === 'personal' && <span className="pill">Personal</span>}</td>
                       <td className="num ex-amt">{fmt(e.amount)}{portion !== e.amount && <div className="tiny soft">{fmt(portion)} rental</div>}</td>
                     </tr>
@@ -423,6 +424,7 @@ export function RegularCosts({ prop, year }: { prop: Property; year: number }) {
   const { state, act, today } = useStore();
   const [add, setAdd] = useState<(typeof REGULAR)[number] | null>(null);
   const [showDone, setShowDone] = useState(false);
+  useEffect(() => { act.movePaidFor(REGULAR.filter((r) => r.cat !== 'other').map((r) => r.label)); }, [act]);
   const [all, setAll] = useState(false);
   const mine = state.expenses.filter((e) => e.propertyId === prop.id && e.date.startsWith(String(year)));
   const key = (r: (typeof REGULAR)[number]) => `rc:${prop.id}:${year}:${r.label}`;
@@ -640,7 +642,7 @@ export function TaxPackPage() {
     for (const e of state.expenses.filter((x) => x.propertyId === p.id && x.kind !== 'capital' && x.date >= from && x.date <= yearEnd).sort((a, b) => a.date.localeCompare(b.date))) {
       const c = category(e.category);
       rows.push([e.date, e.vendor, c.label, c.t776, e.kind, (e.amount / 100).toFixed(2), (rentalPortion(e, p.rentalSharePct) / 100).toFixed(2),
-        e.receiptImage ? 'Receipt photo' : e.cashNoReceipt ? 'Paid in cash, no receipt (this entry is the record)' : 'No receipt yet']);
+        e.receiptImage ? 'Receipt photo' : e.receiptFile ? `Receipt file (${e.receiptFile.name})` : e.cashNoReceipt ? 'Paid in cash, no receipt (this entry is the record)' : 'No receipt yet']);
     }
     const blob = new Blob([rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `keyholder-tax-${p.nickname.replace(/\W+/g, '-')}-${from}-to-${until}.csv`; a.click();

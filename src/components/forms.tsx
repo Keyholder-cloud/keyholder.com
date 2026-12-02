@@ -1,3 +1,4 @@
+import { DOC_ACCEPT, saveBillFile } from '../data/docs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AddressField, addressLookupOn, type PickedAddress } from './AddressField';
 import type {
@@ -339,7 +340,9 @@ export function ExpenseForm({ onClose, expense, prefill, fromTxn }: { onClose: (
   const [filled, setFilled] = useState<string[]>([]);
   const [readNote, setReadNote] = useState<'none' | null>(null);
   const readRun = useRef(0);
-  const [more, setMore] = useState(!!expense?.unitId || !!(expense ?? prefill)?.note);
+  const [more, setMore] = useState(!!expense?.unitId);
+  const [fileBusy, setFileBusy] = useState(false);
+  const [fileErr, setFileErr] = useState('');
   const set = (p: Partial<Expense>) => setE((x) => ({ ...x, ...p }));
   const prop = props.find((p) => p.id === e.propertyId);
   const units = state.units.filter((u) => u.propertyId === e.propertyId);
@@ -428,9 +431,15 @@ export function ExpenseForm({ onClose, expense, prefill, fromTxn }: { onClose: (
       ) : (
         <div className="cash-row">
           <label className="btn" title={canReadReceipts() ? 'Keyholder reads it and fills in the form' : undefined}><Icon name="camera" size={16} />Add receipt photo<input id="ex-photo" type="file" accept="image/*" capture="environment" className="sr-only" onChange={(ev) => onPhoto(ev.target.files?.[0])} /></label>
+          {e.receiptFile ? <span className="chip on" id="ex-file-name"><Icon name="paper" size={14} />{e.receiptFile.name}<button type="button" className="btn ghost small" aria-label="Remove the receipt file" onClick={() => set({ receiptFile: undefined })}><Icon name="close" size={12} /></button></span>
+            : <label className="btn" htmlFor="ex-file"><Icon name="paper" size={16} />{fileBusy ? 'Saving…' : 'Add a PDF or Excel'}<input id="ex-file" type="file" accept={DOC_ACCEPT} className="sr-only" onChange={async (ev) => {
+              const f = ev.target.files?.[0]; ev.target.value = ''; if (!f) return; setFileBusy(true); setFileErr('');
+              try { set({ receiptFile: { id: await saveBillFile(f, 'receipt'), name: f.name.slice(0, 120) }, cashNoReceipt: undefined }); } catch (x) { setFileErr((x as Error).message); } finally { setFileBusy(false); }
+            }} /></label>}
           <label className="check"><input id="ex-cash" type="checkbox" checked={!!e.cashNoReceipt} onChange={(x) => set({ cashNoReceipt: x.target.checked || undefined })} /> <span>Paid in cash, no receipt</span></label>
         </div>
       )}
+      {fileErr && <p className="small acct-error" role="alert">{fileErr}</p>}
       {e.cashNoReceipt && !e.receiptImage && (
         <p className="callout cash-note"><strong>That's OK.</strong> You can still count it if you keep a record: the date, who you paid, what for and how much. Keyholder saves this as your record. A short signed note from the person you paid is even better (you can add a photo of it).</p>
       )}
@@ -440,14 +449,17 @@ export function ExpenseForm({ onClose, expense, prefill, fromTxn }: { onClose: (
         <Field label="Amount" htmlFor="ex-amt"><span className={`af${auto('amount')}`}><MoneyInput id="ex-amt" value={e.amount || undefined} onChange={(c) => set({ amount: c ?? 0 })} autoFocus /></span></Field>
         <Field label="Date" htmlFor="ex-date"><input id="ex-date" type="date" className={`input${auto('date')}`} value={e.date} onChange={(x) => set({ date: x.target.value })} /></Field>
       </div>
-      <Field label="Paid to" htmlFor="ex-vendor"><input id="ex-vendor" className={`input${auto('store')}`} value={e.vendor} onChange={(x) => set({ vendor: x.target.value })} placeholder={e.cashNoReceipt ? 'Name of the person you paid' : 'Home Depot, plumber, city…'} /></Field>
+      <div className="grid2">
+        <Field label="Paid to" htmlFor="ex-vendor"><input id="ex-vendor" className={`input${auto('store')}`} value={e.vendor} onChange={(x) => set({ vendor: x.target.value })} placeholder={e.cashNoReceipt ? 'The person or business you paid' : 'Home Depot, a plumber, the city…'} /></Field>
+        <Field label="Paid for" htmlFor="ex-note"><input id="ex-note" className="input" value={e.note ?? ''} onChange={(x) => set({ note: x.target.value || undefined })} placeholder="Snow removal, a new tap…" /></Field>
+      </div>
       <div className="grid2">
         <Field label="Property" htmlFor="ex-prop">
           <select id="ex-prop" className="input" value={e.propertyId} onChange={(x) => set({ propertyId: x.target.value, unitId: undefined })}>
             {props.map((p) => <option key={p.id} value={p.id}>{p.nickname}</option>)}
           </select>
         </Field>
-        <Field label="What for?" htmlFor="ex-cat">
+        <Field label="Category" htmlFor="ex-cat">
           <select id="ex-cat" className={`input${auto('type')}`} value={e.category} onChange={(x) => { const c = x.target.value as ExpenseCategory; set({ category: c, scope: part ? (category(c).sharedByDefault ? 'shared' : 'direct') : e.scope }); }}>
             {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
           </select>
@@ -493,7 +505,6 @@ export function ExpenseForm({ onClose, expense, prefill, fromTxn }: { onClose: (
               {units.map((u) => <option key={u.id} value={u.id}>Unit {u.label}</option>)}
             </select>
           </Field>
-          <Field label="Note" htmlFor="ex-note"><input id="ex-note" className="input" value={e.note ?? ''} onChange={(x) => set({ note: x.target.value })} /></Field>
           <label className="check"><input type="checkbox" checked={!!e.recurring} onChange={(x) => set({ recurring: x.target.checked })} /> <span>This bill repeats</span></label>
         </>
       ) : <button className="btn ghost small" onClick={() => setMore(true)}>More details</button>}

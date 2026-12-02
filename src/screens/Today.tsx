@@ -14,6 +14,8 @@ import { BankStatus } from '../components/domain';
 import { Greeting, YearToDate, NextStep, RentCard } from '../components/HomeCards';
 import type { Lease, Tenant, Unit } from '../data/types';
 import type { LedgerLine } from '../lib/finance';
+import { billLeft } from '../lib/bills';
+import { fmt } from '../lib/money';
 
 // Home answers one question first: "Am I okay this month?" Then: what to do next, and what's coming.
 
@@ -76,12 +78,15 @@ export function Today() {
   const late = occupied.filter((r) => !pending.has(r.lease.id) && (r.line.state === 'late' || (r.line.state === 'partial' && r.line.daysLate > 0)));
   const notDue = occupied.length > 0 && occupied.every((r) => r.line.due > today);
 
+  // Bills sent to tenants and not paid in full yet (a utility share, an NSF charge…).
+  const billsOpen = state.messages.filter((m) => m.kind === 'balance' && m.bill && m.status === 'sent' && billLeft(m) > 0);
   let headline: React.ReactNode;
   if (notDue) headline = <>Rent is due {fmtDay(occupied[0].line.due)}.</>;
   else if (!late.length && pending.size) headline = <>{paid} of {occupied.length} paid. Please confirm {pending.size === 1 ? 'one payment' : `${pending.size} payments`}.</>;
   // Everyone has paid: the celebration. Some rent is still due (not late yet): say how many have paid.
   else if (!late.length && paid < occupied.length) headline = <>{paid} of {occupied.length} paid.</>;
-  else if (!late.length) headline = <><em className="all-in"><span className="all-in-ic" aria-hidden><Icon name="home" size={16} /></span>All rent is in.</em> Nice work.</>;
+  else if (!late.length) headline = <><em className="all-in"><span className="all-in-ic" aria-hidden><Icon name="home" size={16} /></span>All rent is in.</em>{billsOpen.length ? '' : ' Nice work.'}
+    {billsOpen.length > 0 && <span className="pulse-sub" id="home-bill-wait">Waiting for {billsOpen.length === 1 ? 'a bill payment' : `${billsOpen.length} bill payments`}: {fmt(billsOpen.reduce((a, m) => a + billLeft(m), 0))}</span>}</>;
   else headline = <>{paid} of {occupied.length} paid. <span className="bad">{late.length === 1 ? `${firstName(late[0])} is late.` : `${late.length} tenants are late.`}</span></>;
 
   return (

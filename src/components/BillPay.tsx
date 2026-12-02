@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '../data/store';
 import type { IncomeKind, Lease, PayMethod } from '../data/types';
-import { saveBillFile } from '../data/docs';
+import { DOC_ACCEPT, saveBillFile } from '../data/docs';
 import { BILL_TYPES, billLabel, billLeft, openBills } from '../lib/bills';
 import { leaseBalance } from '../lib/finance';
 import { fmt } from '../lib/money';
@@ -50,10 +50,10 @@ export function BillPayFields({ lease, value, onChange, idp = 'bp' }: { lease: L
           <span className="label">A copy of the bill (optional)</span>
           <label className={`apply-drop${value.fileId ? ' done' : ''}`} htmlFor={`${idp}-file`}>
             <Icon name={value.fileId ? 'check' : 'camera'} size={18} />
-            <span>{busy ? 'Saving…' : value.fileId ? value.fileName ?? 'Bill added' : 'Take a photo or choose a PDF'}</span>
+            <span>{busy ? 'Saving…' : value.fileId ? value.fileName ?? 'Bill added' : 'Take a photo, or choose a PDF or Excel file'}</span>
             {value.fileId && <button type="button" className="btn ghost small" onClick={(e) => { e.preventDefault(); onChange({ ...value, fileId: undefined, fileName: undefined }); }}>Remove</button>}
           </label>
-          <input id={`${idp}-file`} className="apply-file" type="file" accept="image/*,application/pdf" onChange={async (e) => {
+          <input id={`${idp}-file`} className="apply-file" type="file" accept={DOC_ACCEPT} onChange={async (e) => {
             const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
             setErr(''); setBusy(true);
             try { onChange({ ...value, fileId: await saveBillFile(f), fileName: f.name }); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
@@ -149,10 +149,10 @@ export function EditIncomeDrawer({ incomeId, onClose }: { incomeId: string; onCl
       <div className="field">
         <span className="label">A copy of the bill</span>
         <label className={`apply-drop${file?.id ? ' done' : ''}`} htmlFor="inc-file">
-          <Icon name={file?.id ? 'check' : 'camera'} size={18} /><span>{busy ? 'Saving…' : file?.id ? file.name ?? 'Bill added' : 'Take a photo or choose a PDF'}</span>
+          <Icon name={file?.id ? 'check' : 'camera'} size={18} /><span>{busy ? 'Saving…' : file?.id ? file.name ?? 'Bill added' : 'Take a photo, or choose a PDF or Excel file'}</span>
           {file?.id && <button type="button" className="btn ghost small" onClick={(e) => { e.preventDefault(); setFile(null); }}>Remove</button>}
         </label>
-        <input id="inc-file" className="apply-file" type="file" accept="image/*,application/pdf" onChange={async (e) => {
+        <input id="inc-file" className="apply-file" type="file" accept={DOC_ACCEPT} onChange={async (e) => {
           const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
           setErr(''); setBusy(true);
           try { setFile({ id: await saveBillFile(f), name: f.name }); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }

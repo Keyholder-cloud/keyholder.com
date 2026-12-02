@@ -100,7 +100,7 @@ export function scoreItems(state: AppState, today: string, banks = true, twoStep
     add({ id: `${p.id}-taxins-${year}`, stage: 4, text: `Add ${year} property tax and insurance for ${p.nickname}`, points: 4, done: !n('property-tax') && !n('insurance'), propertyId: p.id, to: '/expenses' });
     const exps = state.expenses.filter((e) => e.propertyId === p.id && e.date.startsWith(String(year)));
     if (exps.length) {
-      const withPhoto = exps.filter((e) => e.receiptImage || e.cashNoReceipt).length;
+      const withPhoto = exps.filter((e) => e.receiptImage || e.receiptFile || e.cashNoReceipt).length;
       add({ id: `${p.id}-photos`, stage: 4, text: `Add photos to ${exps.length - withPhoto} receipt${exps.length - withPhoto === 1 ? '' : 's'} at ${p.nickname}`, points: 3, done: withPhoto / exps.length, propertyId: p.id, to: '/expenses' });
       const typed = exps.filter((e) => e.category !== 'other').length;
       add({ id: `${p.id}-types`, stage: 4, text: `Pick a type for ${exps.length - typed} expense${exps.length - typed === 1 ? '' : 's'} at ${p.nickname}`, points: 2, done: typed / exps.length, propertyId: p.id, to: '/expenses' });
