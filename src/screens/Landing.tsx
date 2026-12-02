@@ -270,15 +270,15 @@ function Overview({ start }: { start: () => void }) {
 
       <section className="lp-sec lp-video" id="video" aria-label="Keyholder in under two minutes">
         <div className="lp-wrap">
-          <SecHead kicker="See it in action" title="Keyholder, in under two minutes.">A real walk through the app: finding a tenant, the lease, rent and receipts, expenses, official forms and taxes.</SecHead>
+          <SecHead kicker="See it in action" title="Keyholder, in under two minutes.">A real walk through the app: finding a tenant, the lease, rent and receipts, expenses and your bank, official forms and taxes.</SecHead>
           <div className="lp-video-frame reveal">
             {/* The browser shows its own controls; nothing plays until the visitor presses play. */}
-            <video controls preload="none" playsInline poster="/video/why-keyholder.jpg" width={1920} height={1080} aria-label="Keyholder, in under two minutes (1:43)">
+            <video controls preload="none" playsInline poster="/video/why-keyholder.jpg" width={1920} height={1080} aria-label="Keyholder, in under two minutes (1:55)">
               <source src="/video/why-keyholder.mp4" type="video/mp4" />
               <track kind="captions" src="/video/why-keyholder.vtt" srcLang="en" label="English" />
             </video>
           </div>
-          <div className="lp-video-foot"><span className="small soft">1:43 · with captions</span><VideoShare className="btn small" /></div>
+          <div className="lp-video-foot"><span className="small soft">1:55 · with captions</span><VideoShare className="btn small" /></div>
         </div>
       </section>
 

@@ -15,9 +15,9 @@ export function WatchPage() {
       <main className="watch-main">
         <p className="lp-kicker">See it in action</p>
         <h1>Keyholder, in under two minutes.</h1>
-        <p className="watch-lede">A real walk through the app: finding a tenant, the lease, rent and receipts, expenses, official forms and taxes.</p>
+        <p className="watch-lede">A real walk through the app: finding a tenant, the lease, rent and receipts, expenses and your bank, official forms and taxes.</p>
         <div className="lp-video-frame">
-          <video controls preload="metadata" playsInline poster="/video/why-keyholder.jpg" width={1920} height={1080} aria-label="Keyholder, in under two minutes (1:43)">
+          <video controls preload="metadata" playsInline poster="/video/why-keyholder.jpg" width={1920} height={1080} aria-label="Keyholder, in under two minutes (1:55)">
             <source src="/video/why-keyholder.mp4" type="video/mp4" />
             <track kind="captions" src="/video/why-keyholder.vtt" srcLang="en" label="English" />
           </video>
