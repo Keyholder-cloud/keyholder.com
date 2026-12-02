@@ -46,6 +46,13 @@ function monthRent(state: AppState, today: string) {
     const owed = m.bill.lines.filter((l) => !/^Rent for /.test(l.label)).reduce((a, l) => a + l.amount, 0);
     billsExpected += owed; billsCollected += Math.min(owed, m.bill.paid?.amount ?? 0);
   }
+  // Bill money received this month with no request sent this month (logged from Confirm rent, Apply credit or Add
+  // other income, or paying an older request): it was never asked for on this card, so it counts as billed and received.
+  const sentNow = new Set(state.messages.filter((m) => m.kind === 'balance' && m.bill && m.status === 'sent' && (m.sentAt ?? m.createdAt).startsWith(p)).map((m) => m.id));
+  for (const i of state.income ?? []) {
+    if (i.voided || i.kind === 'deposit' || !i.leaseId || !i.date.startsWith(p) || (i.billMessageId && sentNow.has(i.billMessageId))) continue;
+    billsExpected += i.amount; billsCollected += i.amount;
+  }
   return { expected, collected, paid, late, due, confirm, dueDate, period: p, billsExpected, billsCollected };
 }
 
