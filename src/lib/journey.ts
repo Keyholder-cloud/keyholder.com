@@ -1,7 +1,7 @@
 import type { AppState, BankTxn, ISODate, Lease, Message, Mortgage, Tone, Unit } from '../data/types';
 import { inspectionWindowOpen } from './inspection';
-import { addDays, daysBetween, fmtDate, periodOf } from './dates';
-import { activeLease, activeLeases, byRoom, currentLeases, leaseLedger, leasePlace, openRooms, roomLabels, roomsLine } from './finance';
+import { addDays, daysBetween, fmtDate, fmtPeriod, periodOf } from './dates';
+import { activeLease, activeLeases, byRoom, currentLeases, leaseBalance, leaseLedger, leasePlace, openRooms, roomLabels, roomsLine } from './finance';
 import { markedCandidates } from './matching';
 import { hasOfficialForm } from './ltbForms';
 import { formById, formsFor } from './forms';
@@ -39,7 +39,9 @@ export type Step =
   | { kind: 'review'; unit: Unit; count: number }
   | { kind: 'make-tenant'; unit: Unit; applicantId: string; name: string }
   | { kind: 'mortgage'; mortgage: Mortgage }
-  | { kind: 'not-rent'; txn: BankTxn };
+  | { kind: 'not-rent'; txn: BankTxn }
+  | { kind: 'credit-bill'; lease: Lease; amount: number }
+  | { kind: 'request-payment'; lease: Lease; amount: number };
 
 export interface JourneyCard {
   /** Stable per tenant / unit / property. */
@@ -100,6 +102,22 @@ function tenantCard(state: AppState, lease: Lease, today: ISODate): JourneyCard 
       const f = formsFor(prop.province, 'inspection')[0];
       return { ...base, stepKey: 'move-in-inspection', stage: 'moved-in', text: `Do the move-in inspection with ${who}`, detail: 'Record each room, both of you sign', priority: 3.5, step: { kind: 'form', lease, formId: f.id, text: 'Start inspection' }, progress: 'Step 2 of 2' };
     }
+  }
+
+  const cad = (c: number) => (c / 100).toLocaleString('en-CA', { style: 'currency', currency: 'CAD' });
+  // Paid more than the rent: say what the extra was for (a bill), or Ignore to keep it as credit.
+  const bal = leaseBalance(lease, state.payments, today);
+  if (bal < 0) {
+    return { ...base, stepKey: `credit-${-bal}`, stage: 'paying', text: `${who} paid ${cad(-bal)} more than the rent. Is it for a bill?`, detail: 'Apply it to a bill, or Ignore (in ⋯) to keep it as credit', priority: 2, step: { kind: 'credit-bill', lease, amount: -bal }, progress: 'Paid more' };
+  }
+  // Paid less than the rent: request what is still owed (unless a payment request for it is already out).
+  const short = leaseLedger(lease, state.payments, today).filter((l) => !l.before && l.due <= today && l.paid > 0 && l.paid < l.charge);
+  const asked = (period: string) => state.messages.some((m) => m.kind === 'balance' && m.status === 'sent' && m.leaseId === lease.id && m.bill
+    && m.bill.lines.some((x) => x.label.startsWith(`Rent for ${fmtPeriod(period)}`)));
+  const notAsked = short.filter((l) => !asked(l.period));
+  if (notAsked.length) {
+    const rest = notAsked.reduce((a, l) => a + l.charge - l.paid, 0), got = notAsked.reduce((a, l) => a + l.paid, 0), due = notAsked.reduce((a, l) => a + l.charge, 0);
+    return { ...base, stepKey: `short-${notAsked.map((l) => l.period).join('-')}`, stage: 'paying', text: `${who} paid ${cad(got)} of ${cad(due)}. Request the ${cad(rest)} still owed`, detail: 'Send a payment request they can pay from', priority: 2.5, step: { kind: 'request-payment', lease, amount: rest }, progress: 'Paid less' };
   }
 
   // Paying rent: payment came in → receipt; or late → reminder → notice → tribunal

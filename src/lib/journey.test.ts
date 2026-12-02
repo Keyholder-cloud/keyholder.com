@@ -64,4 +64,22 @@ describe('setup steps', () => {
     expect(after.todo.length).toBeGreaterThan(0);
     expect(after.todo.every((i) => i.stage > before.stage)).toBe(true);
   });
+
+  it('paid more than the rent: a to-do to apply it to a bill; paid less: a to-do to request the rest', () => {
+    const s = seedState(undefined, today);
+    const lease = s.leases.find((l) => l.id === 'l-maya')!;
+    const now = new Date().toISOString();
+    s.payments = s.payments.filter((p) => !(p.leaseId === lease.id && p.period === '2026-11'));
+    s.messages = s.messages.filter((m) => !(m.leaseId === lease.id && m.kind === 'receipt' && m.status === 'draft')); // a receipt to send comes first
+    s.payments.push({ id: 'p-over', leaseId: lease.id, period: '2026-11', date: '2026-11-01', amount: lease.rent + 31_200, method: 'etransfer', source: 'manual', createdAt: now });
+    let c = allJourneyCards(s, today).find((x) => x.id === `lease-${lease.id}`)!;
+    expect(c.step.kind).toBe('credit-bill');
+    expect(c.text).toContain('$312.00 more than the rent');
+    s.payments = s.payments.filter((p) => p.id !== 'p-over');
+    s.payments.push({ id: 'p-less', leaseId: lease.id, period: '2026-11', date: '2026-11-01', amount: lease.rent - 45_000, method: 'etransfer', source: 'manual', createdAt: now });
+    c = allJourneyCards(s, today).find((x) => x.id === `lease-${lease.id}`)!;
+    expect(c.step.kind).toBe('request-payment');
+    expect(c.text).toContain('Request the $450.00 still owed');
+  });
 });
+

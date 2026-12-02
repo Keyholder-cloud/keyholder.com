@@ -52,6 +52,8 @@ const shortLabel = (c: JourneyCard): string => {
     case 'make-tenant': return 'Set up tenant';
     case 'mortgage': return 'See mortgage';
     case 'not-rent': return 'Not rent';
+    case 'credit-bill': return 'Apply to a bill';
+    case 'request-payment': return 'Request payment';
   }
 };
 
@@ -72,6 +74,8 @@ export function StepButton({ c, noAdd }: { c: JourneyCard; noAdd?: boolean }) {
       case 'deposit': act.markDepositReturned(s.lease.id); break;
       case 'list-unit': case 'send-form': case 'review': case 'make-tenant': nav(`/rent/property/${s.unit.propertyId}/find`); break;
       case 'mortgage': nav(`/rent/property/${s.mortgage.propertyId}/mortgage`); break;
+      case 'credit-bill': nav(`/rent/tenant/${s.lease.tenantId}?do=credit`); break;
+      case 'request-payment': nav(`/rent/tenant/${s.lease.tenantId}?do=balance`); break;
     }
   };
   return (
