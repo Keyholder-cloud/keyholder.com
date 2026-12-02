@@ -171,7 +171,7 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       await pg.locator('.drawer-foot >> text=Save').click(); await pg.waitForTimeout(400);
       await pg.waitForSelector('text=Still owed'); const st = await state(pg); return `stage: ${st.properties[0].closingCosts !== undefined && st.mortgages.length ? 'Gold' : 'not gold'}`;
     });
-    await step(tag, 'A14 Portfolio shows net worth and the property card', async () => { await go(pg, 'portfolio'); await pg.waitForSelector('text=Your net worth in property'); await pg.waitForSelector('.pcard:has-text("Oak house")'); });
+    await step(tag, 'A14 Portfolio shows net worth and the property card', async () => { await go(pg, 'portfolio'); await pg.waitForSelector('#pf-card[data-view="worth"] >> text=Net worth in property'); await pg.waitForSelector('.pcard:has-text("Oak house")'); });
     await step(tag, 'A15 Paperwork → Taxes shows the property', async () => { await go(pg, 'paperwork/taxes'); await pg.waitForSelector('text=rental income · Oak house'); });
     await step(tag, 'A16 Settings → connect a bank → "Check now"', async () => {
       await go(pg, 'settings/preferences'); await pg.click('#rt-bank'); await pg.locator('.drawer .choice:has-text("TD")').click(); await pg.locator('text=Connect TD').click(); await pg.waitForTimeout(1400);
@@ -1013,7 +1013,7 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       await pg.fill('#uf-l', 'Z9'); await pg.fill('#uf-r', '1500'); await pg.locator('.drawer .seg >> text=Occupied').click(); await pg.click('#uf-save');
       await pg.waitForSelector('.drawer >> text=Add a tenant');
     });
-    await step(tag, 'H36 Fixes: long tenant names wrap on Leases; setup points are whole numbers; Earned last 12 months says what it counts', async () => {
+    await step(tag, 'H36 Fixes: long tenant names wrap on Leases; setup points are whole numbers; Returns says what it counts', async () => {
       await pg.evaluate(() => { const k = 'keyholder:v1'; const s = JSON.parse(localStorage.getItem(k)); const t = s.tenants.find((x) => x.id === 't-maya'); t.names = ['Maximiliana Alexandrovna Konstantinopoulou-Featherstonehaugh']; if (t.people) t.people[0].name = t.names[0]; localStorage.setItem(k, JSON.stringify(s)); });
       await pg.reload(); await go(pg, 'paperwork/leases'); await pg.waitForSelector('.leases-table');
       const over = await pg.evaluate(() => { const c = document.querySelector('.leases-table td.st-title'); return getComputedStyle(c).whiteSpace; });
@@ -1022,7 +1022,7 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       await go(pg, 'today'); await pg.locator('.setup-circle:visible').first().click(); await pg.waitForSelector('#score');
       const pts = await pg.locator('#score .pts').allTextContents(); if (pts.some((x) => /\./.test(x))) throw new Error('decimals: ' + pts.join(','));
       await pg.keyboard.press('Escape');
-      await go(pg, 'portfolio'); await pg.waitForSelector('#earned-label >> text=/Rent.*–/');
+      await go(pg, 'portfolio/returns'); await pg.waitForSelector('#pf-card[data-view="returns"] .pf-side >> text=Rent received');
     });
     await step(tag, 'H37 Search on More finds actions as you type and opens the right form', async () => {
       const find = async (q) => { await go(pg, 'more'); await pg.fill('#action-search', q); await pg.waitForSelector('#action-results'); };

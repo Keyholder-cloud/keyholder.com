@@ -1,0 +1,285 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import type { AppState, Property } from '../data/types';
+import { addDays, addMonths } from '../lib/dates';
+import { netWorthMonthly, picture, portfolio, projectNetWorth } from '../lib/finance';
+import { fmt0, fmtShort } from '../lib/money';
+import { portfolioReturn } from '../lib/silver';
+
+// Portfolio charts: one card (chart on the left two-thirds, what explains it on the right), for Net worth or
+// Returns, and the Returns tab's month by month and where the rent goes. `s` is the records for the properties picked.
+
+export type PfView = 'worth' | 'returns';
+type Range = '6M' | '1Y' | '5Y' | 'MAX' | '+10Y';
+const GROWTH = [3, 5, 7];
+const BASE = 5;
+const YEARS_AHEAD = 10;
+
+const monthEnd = (d: string) => addDays(addMonths(`${d.slice(0, 7)}-01`, 1), -1);
+const k = (c: number) => { const n = c / 100; return Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(n >= 1e7 ? 0 : 2).replace(/\.?0+$/, '')}M` : `$${Math.round(n / 1000).toLocaleString('en-CA')}k`; };
+const monShort = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-CA', { month: 'short' });
+const monLong = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-CA', { month: 'long', year: 'numeric' });
+
+/**
+ * Where MAX starts. Net worth: the first purchase (values and mortgages go back that far). Returns: the first rent
+ * recorded, since months before Keyholder have mortgage payments but no rent and would read as losses.
+ */
+function earliest(s: AppState, today: string, kind: PfView = 'worth') {
+  const ds = (kind === 'worth' ? s.properties.map((p) => p.purchaseDate ?? '') : [...s.payments.filter((p) => !p.voided).map((p) => p.date), ...(s.income ?? []).filter((i) => !i.voided).map((i) => i.date)])
+    .filter((d) => d && d <= today).sort();
+  const floor = addMonths(today, -12 * 15);
+  return ds[0] && ds[0] > floor ? ds[0] : floor;
+}
+function rangeFrom(r: Range, s: AppState, today: string, kind: PfView) {
+  // Exact rolling periods (the day after the same date 6, 12 or 60 months ago), as everywhere else in the app.
+  if (r === '6M') return addDays(addMonths(today, -6), 1);
+  if (r === '1Y') return addDays(addMonths(today, -12), 1);
+  if (r === '5Y') return addDays(addMonths(today, -60), 1);
+  return earliest(s, today, kind);
+}
+
+/** Money kept each month (rent left over after costs and mortgage payments, plus the mortgage paid off), added up. */
+function returnsSeries(s: AppState, from: string, today: string) {
+  const pts: { date: string; month: number; total: number }[] = [];
+  let total = 0;
+  for (let m = `${from.slice(0, 7)}-01`; m <= today; m = addMonths(m, 1)) {
+    const to = monthEnd(m) > today ? today : monthEnd(m);
+    const p = picture(s, m < from ? from : m, to);
+    const v = p.kept + p.mortgagePrincipal;
+    total += v; pts.push({ date: to, month: v, total });
+  }
+  return pts;
+}
+
+// ---------------------------------------------------------------- A line chart with hover, and an optional projection
+
+type Pt = { date: string; v: number };
+function LineChart({ pts, ahead, band, color, label, fmtTip }: { pts: Pt[]; ahead?: Pt[]; band?: [Pt[], Pt[]]; color: string; label: string; fmtTip: (p: Pt, i: number) => string }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const W = 700, H = 250, L = 56, R = 16, T = 14, B = 28;
+  const all = [...pts, ...(ahead ?? []), ...(band ? band[1] : [])];
+  if (pts.length < 2) return <p className="small soft" style={{ padding: '40px 0', textAlign: 'center' }}>Not enough records yet to draw this. It fills in as rent, costs and mortgage payments are recorded.</p>;
+  const t0 = Date.parse(pts[0].date), t1 = Date.parse(all.reduce((a, p) => (p.date > a ? p.date : a), pts[pts.length - 1].date));
+  const vmax = Math.max(...all.map((p) => p.v), 0) * 1.08 || 1, vmin = Math.min(0, ...all.map((p) => p.v));
+  const x = (d: string) => L + ((Date.parse(d) - t0) / (t1 - t0 || 1)) * (W - L - R);
+  const y = (v: number) => T + (1 - (v - vmin) / (vmax - vmin)) * (H - T - B);
+  const path = (ps: Pt[]) => ps.map((p, i) => `${i ? 'L' : 'M'}${x(p.date).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
+  const now = pts[pts.length - 1];
+  const ticks = [vmin < 0 ? vmin : 0, (vmax + Math.min(0, vmin)) / 2, vmax];
+  const years = (t1 - t0) / (365 * 86400_000);
+  const lab = (d: string) => (years > 2.5 ? d.slice(0, 4) : monShort(d));
+  const every = Math.max(1, Math.ceil(pts.length / (ahead ? 4 : 7)));
+  const xLabels = pts.filter((_, i) => i % every === 0 && i < pts.length - Math.ceil(every / 2)).map((p) => p.date);
+  const aheadLabels = ahead ? ahead.filter((_, i) => i > 0 && i % Math.max(1, Math.ceil(ahead.length / 3)) === 0).map((p) => p.date) : [];
+  const h = hover !== null ? pts[hover] : null;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={label} style={{ display: 'block', touchAction: 'pan-y' }}
+      onMouseMove={(e) => { const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * W; let best = 0; pts.forEach((p, i) => { if (Math.abs(x(p.date) - px) < Math.abs(x(pts[best].date) - px)) best = i; }); setHover(best); }}
+      onMouseLeave={() => setHover(null)}>
+      <defs><linearGradient id={`g-${color.slice(1)}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={color} stopOpacity=".22" /><stop offset="1" stopColor={color} stopOpacity="0" /></linearGradient></defs>
+      {ticks.map((t, i) => <g key={i}><line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="var(--rule)" /><text x={L - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="var(--ink-soft)">{k(t)}</text></g>)}
+      {ahead && <rect x={x(now.date)} y={T} width={W - R - x(now.date)} height={H - T - B} fill="var(--paper-sunk)" opacity=".6" />}
+      {band && <path d={`${path(band[1])} ${band[0].slice().reverse().map((p) => `L${x(p.date).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ')} Z`} fill="#4F46E5" fillOpacity=".09" />}
+      <path d={`${path(pts)} L${x(now.date)},${y(Math.max(vmin, 0))} L${x(pts[0].date)},${y(Math.max(vmin, 0))} Z`} fill={`url(#g-${color.slice(1)})`} />
+      <path d={path(pts)} fill="none" stroke={color} strokeWidth="2.5" strokeLinejoin="round" />
+      {ahead && <><line x1={x(now.date)} x2={x(now.date)} y1={T} y2={y(Math.max(vmin, 0))} stroke="var(--ink-faint)" strokeDasharray="2 3" />
+        <path d={path(ahead)} fill="none" stroke="#4F46E5" strokeWidth="2.5" strokeDasharray="6 4" />
+        <text x={W - R - 2} y={y(ahead[ahead.length - 1].v) + 16} textAnchor="end" fontSize="11" fontWeight="700" fill="#4F46E5">{k(ahead[ahead.length - 1].v)}</text></>}
+      <circle cx={x(now.date)} cy={y(now.v)} r="4.5" fill={color} />
+      {xLabels.map((d) => <text key={d} x={x(d)} y={H - 8} textAnchor="middle" fontSize="11" fill="var(--ink-soft)">{lab(d)}</text>)}
+      <text x={x(now.date)} y={H - 8} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--ink)">Now</text>
+      {aheadLabels.map((d) => <text key={d} x={x(d)} y={H - 8} textAnchor="middle" fontSize="11" fill="var(--ink-soft)">{d.slice(0, 4)}</text>)}
+      {h && hover !== null && <g pointerEvents="none">
+        <line x1={x(h.date)} x2={x(h.date)} y1={T} y2={y(Math.max(vmin, 0))} stroke="var(--ink-faint)" strokeDasharray="3 3" />
+        <circle cx={x(h.date)} cy={y(h.v)} r="5" fill="var(--paper-raised)" stroke={color} strokeWidth="2.5" />
+        <g transform={`translate(${Math.min(Math.max(x(h.date) - 120, L), W - R - 240)},${Math.max(T, y(h.v) - 56)})`}><rect width="240" height="42" rx="8" fill="#111827" />
+          <text x="10" y="17" fontSize="11" fill="#D1D5DB">{monLong(h.date)}</text><text x="10" y="33" fontSize="12.5" fontWeight="700" fill="#fff">{fmtTip(h, hover)}</text></g></g>}
+    </svg>
+  );
+}
+
+function Pills({ items, value, onChange, label }: { items: Range[]; value: Range; onChange: (r: Range) => void; label: string }) {
+  return (
+    <div className="pf-pills" role="radiogroup" aria-label={label}>
+      {items.map((r) => <button key={r} type="button" role="radio" aria-checked={value === r} id={`pf-range-${r.replace('+', 'p')}`} onClick={() => onChange(r)}>{r}</button>)}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- The card
+
+export function PortfolioCard({ view, s, today }: { view: PfView; s: AppState; today: string }) {
+  const [range, setRange] = useState<Range>(view === 'worth' ? '+10Y' : '1Y');
+  const pf = useMemo(() => portfolio(s, today), [s, today]);
+  const pr = useMemo(() => portfolioReturn(s, today), [s, today]);
+  const from0 = rangeFrom(range, s, today, view);
+  // Returns never reach back before the first rent recorded (those months would show the mortgage but no rent).
+  const first = view === 'returns' ? earliest(s, today, 'returns') : from0;
+  const from = from0 < first ? first : from0;
+  const notCounted = [...pf.noValue, ...pf.notCounted];
+  const missing = notCounted.length > 0 && <div className="tiny soft pf-side-foot">Not counted yet: {notCounted.map((p: Property, i) => <span key={p.id}>{i ? ', ' : ''}<Link to={`/rent/property/${p.id}/${pf.noValue.includes(p) ? 'value' : 'mortgage'}`}>{p.nickname}</Link></span>)} ({pf.noValue.length ? 'add what you paid' : 'add the mortgage'}).</div>;
+
+  if (view === 'returns') {
+    const series = returnsSeries(s, from, today);
+    const p = picture(s, from, today);
+    const inc = p.rentCollected + p.otherIncome;
+    const ret = p.kept + p.mortgagePrincipal;
+    const gic = pr.rows.find((r) => r.key === 'gic'), idx = pr.rows.find((r) => r.key === 'index');
+    const span = range === 'MAX' || from > from0 ? `since ${monLong(from)}` : `past ${range === '6M' ? '6 months' : range === '1Y' ? '12 months' : '5 years'}`;
+    return (
+      <section className="sheet pf-card" id="pf-card" data-view="returns">
+        <div className="pf-main">
+          <div className="pf-head"><div>
+            <div className="small soft">Rent left over + mortgage paid off, added up</div>
+            <div className="pf-big" id="pf-total">{fmt0(ret)}</div>
+            {pr.pct !== null && <div className="pf-sub"><span className={pr.pct >= 0 ? 'up' : 'down'}>{pr.pct >= 0 ? '▲' : '▼'} {pr.pct.toFixed(1)}% a year</span> <span className="soft">on your money · past 12 months</span></div>}
+          </div><Pills items={['6M', '1Y', '5Y', 'MAX']} value={range} onChange={setRange} label="Period" /></div>
+          <LineChart pts={series.map((x) => ({ date: x.date, v: x.total }))} color="#039855" label={`Return ${span}: ${fmt0(ret)}`}
+            fmtTip={(pt, i) => `${fmt0(pt.v)} so far · ${series[i].month >= 0 ? '+' : '−'}${fmt0(Math.abs(series[i].month))} that month`} />
+          <div className="tiny soft">Hover a month to see it.</div>
+        </div>
+        <aside className="pf-side">
+          <div className="pf-side-h">{span[0].toUpperCase() + span.slice(1)}</div>
+          <table className="pf-kv"><tbody>
+            <tr><td>Rent received</td><td>{fmt0(inc)}</td></tr>
+            <tr><td>Costs and mortgage payments</td><td>−{fmt0(inc - p.kept)}</td></tr>
+            <tr className="sep"><td>Rent left over</td><td>{fmt0(p.kept)}</td></tr>
+            <tr><td>Mortgage paid off</td><td>+{fmt0(p.mortgagePrincipal)}</td></tr>
+            <tr className="sep total"><td>Your return</td><td className={ret >= 0 ? 'up' : 'down'}>{fmt0(ret)}</td></tr>
+          </tbody></table>
+          {(p.arrearsLoss > 0 || p.capital > 0) && <div className="tiny soft" style={{ marginTop: 6 }}>Not counted: {[p.arrearsLoss > 0 && `${fmt0(p.arrearsLoss)} rent still owing (until it arrives)`, p.capital > 0 && `${fmt0(p.capital)} of improvements (they add to the value)`].filter(Boolean).join(' and ')}.</div>}
+          <div className="pf-side-h" style={{ marginTop: 16 }}>Compared</div>
+          <div className="small soft" style={{ lineHeight: 1.6 }}>Your money: <strong className="up">{pr.pct === null ? '—' : `${pr.pct.toFixed(1)}% a year`}</strong><br />{gic?.label}: {gic?.pct.toFixed(1)}% · {idx?.label}: {idx?.pct.toFixed(1)}%</div>
+          <div className="tiny soft" style={{ marginTop: 12, lineHeight: 1.6 }}>Counted each month: rent received, less running costs and mortgage payments, plus the mortgage paid off. "On your money" divides the past 12 months by what you paid (or your estimate) less what is owed.</div>
+          {missing}
+        </aside>
+      </section>
+    );
+  }
+
+  // Net worth: so far, and 10 years ahead (prices +3/5/7% a year, the mortgage paid as now).
+  const hist = netWorthMonthly(s, today, range === '+10Y' ? earliest(s, today) : from);
+  const proj = range === '+10Y' ? GROWTH.map((g) => projectNetWorth(s, today, YEARS_AHEAD, g)) : null;
+  const base = proj?.[GROWTH.indexOf(BASE)];
+  const end = base?.[base.length - 1];
+  const now = { value: pf.value, owed: pf.owed, yours: pf.yours };
+  return (
+    <section className="sheet pf-card" id="pf-card" data-view="worth">
+      <div className="pf-main">
+        <div className="pf-head"><div>
+          <div className="small soft">Net worth in property</div>
+          <div className="pf-big" id="pf-total">{fmt0(now.yours)}</div>
+          {end ? <div className="pf-sub"><span className="ahead">→ {k(end.yours)} by {end.date.slice(0, 4)}</span> <span className="soft">if you keep paying the mortgage</span></div>
+            : <div className="pf-sub soft">Worth {fmtShort(now.value)} − owed {fmtShort(now.owed)}</div>}
+        </div><Pills items={['6M', '1Y', '5Y', 'MAX', '+10Y']} value={range} onChange={setRange} label="Period" /></div>
+        <LineChart pts={hist.map((x) => ({ date: x.date, v: x.yours }))} color="#039855" label={`Net worth ${fmt0(now.yours)}${end ? `, ${k(end.yours)} by ${end.date.slice(0, 4)} at ${BASE}% a year` : ''}`}
+          ahead={base?.map((x) => ({ date: x.date, v: x.yours }))} band={proj ? [proj[0].map((x) => ({ date: x.date, v: x.yours })), proj[2].map((x) => ({ date: x.date, v: x.yours }))] : undefined}
+          fmtTip={(pt) => `${fmt0(pt.v)} net worth`} />
+        <div className="tiny soft pf-legend"><span><i className="so-far" />So far</span>{proj && <><span><i className="proj" />Projection</span><span><i className="range" />Range</span></>}<span>Hover a month to see it.</span></div>
+      </div>
+      <aside className="pf-side">
+        <table className="pf-kv"><thead><tr><th /><th>Today</th>{end && <th className="ahead">{end.date.slice(0, 4)}</th>}</tr></thead><tbody>
+          <tr><td>Worth</td><td>{k(now.value)}</td>{end && <td>{k(end.value)}</td>}</tr>
+          <tr><td>Mortgage owed</td><td>−{k(now.owed)}</td>{end && <td>−{k(end.owed)}</td>}</tr>
+          <tr className="sep total"><td>Net worth</td><td>{k(now.yours)}</td>{end && <td className="ahead">{k(end.yours)}</td>}</tr>
+        </tbody></table>
+        {proj && end && <div className="tiny soft" style={{ marginTop: 4 }}>At {GROWTH[0]}% to {GROWTH[2]}% a year: {k(proj[0][proj[0].length - 1].yours)} to {k(proj[2][proj[2].length - 1].yours)} in {end.date.slice(0, 4)}.</div>}
+        <div className="pf-side-h" style={{ marginTop: 16 }}>Assumptions</div>
+        <ul className="tiny soft pf-assume">
+          <li><strong>Prices rise {BASE}% a year</strong> in the projection (shaded: {GROWTH[0]}% to {GROWTH[2]}%). Prices can also fall.</li>
+          <li><strong>Starting value</strong>: what you paid, or your own estimate.</li>
+          <li><strong>Mortgage</strong> paid as now, renewed at the same rate, no new borrowing.</li>
+          <li><strong>Not included</strong>: rent left over, selling costs, taxes, inflation.</li>
+        </ul>
+        <div className="tiny soft" style={{ marginTop: 8 }}>An illustration, not a forecast or advice.</div>
+        {missing}
+      </aside>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- Returns tab: month by month, and where the rent goes
+
+export function ReturnsBelow({ s, today }: { s: AppState; today: string }) {
+  const [table, setTable] = useState(false);
+  const months = useMemo(() => {
+    const out: { m: string; inn: number; out: number }[] = [];
+    for (let m = `${addMonths(today, -11).slice(0, 7)}-01`; m <= today; m = addMonths(m, 1)) {
+      const to = monthEnd(m) > today ? today : monthEnd(m);
+      const p = picture(s, m, to); const inn = p.rentCollected + p.otherIncome;
+      out.push({ m, inn, out: inn - p.kept });
+    }
+    return out;
+  }, [s, today]);
+  const p = useMemo(() => picture(s, addDays(addMonths(today, -12), 1), today), [s, today]);
+  const inc = p.rentCollected + p.otherIncome;
+  const W = 1000, H = 230, L = 46, B = 26, T = 22;
+  const max = Math.max(...months.flatMap((x) => [x.inn, x.out]), 1) * 1.1;
+  const y = (v: number) => T + (1 - Math.max(0, v) / max) * (H - T - B);
+  const step = (W - L - 10) / months.length, bw = Math.min(26, step / 2 - 4);
+  const parts = [
+    { label: 'Running costs', v: p.opex, c: '#F79009' }, { label: 'Mortgage interest', v: p.mortgageInterest, c: '#98A2B3' },
+    { label: 'Mortgage paid off', v: p.mortgagePrincipal, c: '#6CE9A6' }, { label: 'Left over', v: Math.max(0, p.kept), c: '#039855' },
+  ].filter((x) => x.v > 0);
+  const mortgage = p.mortgageInterest + p.mortgagePrincipal;
+  const cover = mortgage > 0 ? (inc - p.opex) / mortgage : null;
+  return (
+    <>
+      <section className="sheet pf-sec" id="pf-months">
+        <div className="pf-sec-h"><h2>Month by month</h2><span className="small soft"><i className="sw in" /> Rent in &nbsp; <i className="sw out" /> Money out &nbsp; <strong className="up">+$</strong> left over</span></div>
+        {inc === 0 && months.every((x) => !x.out) ? <p className="small soft">Nothing recorded in the past 12 months yet.</p> : (
+          <div className="table-scroll"><svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Rent in and money out, each month of the past 12 months" style={{ display: 'block', marginTop: 10, minWidth: 640 }}>
+            {[0, max / 2, max / 1.1].map((v, i) => <g key={i}><line x1={L} x2={W - 10} y1={y(v)} y2={y(v)} stroke="var(--rule)" /><text x={L - 8} y={y(v) + 4} textAnchor="end" fontSize="11" fill="var(--ink-soft)">{k(v)}</text></g>)}
+            {months.map((x, i) => { const cx = L + i * step + step / 2; const left = x.inn - x.out; return (
+              <g key={x.m}>
+                <rect x={cx - bw - 2} y={y(x.inn)} width={bw} height={y(0) - y(x.inn)} rx="5" fill="#12B76A" />
+                <rect x={cx + 2} y={y(x.out)} width={bw} height={y(0) - y(x.out)} rx="5" fill="#CBD5E1" />
+                <text x={cx} y={H - 8} textAnchor="middle" fontSize="12" fill="var(--ink-soft)">{monShort(x.m)}</text>
+                {(x.inn || x.out) ? <text x={cx} y={y(Math.max(x.inn, x.out)) - 6} textAnchor="middle" fontSize="11" fontWeight="700" fill={left >= 0 ? '#039855' : '#B42318'}>{left >= 0 ? '+' : '−'}{fmtShort(Math.abs(left)).replace('.00', '')}</text> : null}
+              </g>); })}
+          </svg></div>
+        )}
+        <button type="button" className="linkish small" id="pf-months-table" onClick={() => setTable((t) => !t)}>{table ? 'Hide the table' : 'Show as a table'}</button>
+        {table && <div className="table-scroll"><table className="ledger" style={{ marginTop: 8 }}><thead><tr><th>Month</th><th className="num">Rent in</th><th className="num">Money out</th><th className="num">Left over</th></tr></thead>
+          <tbody>{months.map((x) => <tr key={x.m}><td>{monLong(x.m)}</td><td className="num">{fmt0(x.inn)}</td><td className="num">{fmt0(x.out)}</td><td className="num">{fmt0(x.inn - x.out)}</td></tr>)}</tbody></table></div>}
+      </section>
+      {inc > 0 && (
+        <section className="sheet pf-sec" id="pf-where">
+          <h2 style={{ margin: '0 0 4px' }}>Where your rent goes</h2><p className="small soft" style={{ margin: '0 0 14px' }}>Of every $100 of rent in the past 12 months</p>
+          <div className="pf-where-bar">{parts.map((x) => <span key={x.label} style={{ width: `${(x.v / inc) * 100}%`, background: x.c }} />)}</div>
+          <div className="pf-where-grid">{parts.map((x) => <div key={x.label}><div className="small"><i className="sw" style={{ background: x.c }} />{x.label}</div><div className="pf-where-n">${Math.round((x.v / inc) * 100)}</div><div className="tiny soft">{fmt0(x.v)} in all</div></div>)}</div>
+          <div className="pf-chips">
+            {cover !== null && <span className={`pf-chip${cover >= 1.2 ? ' good' : ''}`}>Rent covers the mortgage <strong>{cover.toFixed(1)}×</strong> · banks like 1.2× or more</span>}
+            <span className="pf-chip">Running costs take <strong>{Math.round((p.opex / inc) * 100)}%</strong> of the rent</span>
+            {p.kept < 0 && <span className="pf-chip bad">Costs and the mortgage were <strong>{fmt0(-p.kept)}</strong> more than the rent</span>}
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- The property picker (one, several, or all)
+
+export function PropertyPicker({ props, units, picked, onChange }: { props: Property[]; units: { propertyId: string }[]; picked: string[]; onChange: (ids: string[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<string[]>(picked);
+  if (props.length < 2) return null;
+  const label = !picked.length ? 'Whole portfolio' : picked.length === 1 ? props.find((p) => p.id === picked[0])?.nickname ?? 'Whole portfolio' : `${picked.length} properties`;
+  const toggle = (id: string) => setDraft((d) => (d.includes(id) ? d.filter((x) => x !== id) : [...d, id]));
+  return (
+    <div className="pf-picker">
+      <button type="button" className="btn" id="pf-picker" aria-haspopup="listbox" aria-expanded={open} onClick={() => { setDraft(picked); setOpen((o) => !o); }}>
+        <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" /></svg>{label}</span><span aria-hidden>▾</span>
+      </button>
+      {open && (
+        <div className="pf-picker-pop" role="listbox" aria-multiselectable="true">
+          <label className={`pf-opt all${!draft.length ? ' on' : ''}`}><input type="checkbox" checked={!draft.length} onChange={() => setDraft([])} /><span><strong>Whole portfolio</strong><span>All {props.length} properties</span></span></label>
+          {props.map((p) => { const n = units.filter((u) => u.propertyId === p.id).length; return (
+            <label key={p.id} className={`pf-opt${draft.includes(p.id) ? ' on' : ''}`}><input type="checkbox" checked={draft.includes(p.id)} onChange={() => toggle(p.id)} /><span><strong>{p.nickname}</strong><span>{p.city}{n ? ` · ${n} unit${n > 1 ? 's' : ''}` : ''}</span></span></label>); })}
+          <div className="pf-picker-foot"><span className="tiny soft">Pick one or more</span><button type="button" className="btn small primary" id="pf-picker-show" onClick={() => { onChange(draft.length === props.length ? [] : draft); setOpen(false); }}>Show</button></div>
+        </div>
+      )}
+    </div>
+  );
+}

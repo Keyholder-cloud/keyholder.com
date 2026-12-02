@@ -183,8 +183,8 @@ function Shell() {
             <Route path="/paperwork/expenses" element={<Navigate to="/expenses" replace />} />
             <Route path="/paperwork/income" element={<Navigate to="/income" replace />} />
             <Route path="/paperwork/receipts" element={<Navigate to="/income" replace />} />
-            <Route path="/money/cash-flow" element={<Navigate to="/portfolio/cash-flow" replace />} />
-            <Route path="/money/summary" element={<Navigate to="/portfolio/cash-flow" replace />} />
+            <Route path="/money/cash-flow" element={<Navigate to="/portfolio/returns" replace />} />
+            <Route path="/money/summary" element={<Navigate to="/portfolio/returns" replace />} />
             <Route path="/paperwork" element={<Paperwork />} />
             <Route path="/paperwork/:tab" element={<Paperwork />} />
             <Route path="/todo" element={<Navigate to="/today" replace />} />

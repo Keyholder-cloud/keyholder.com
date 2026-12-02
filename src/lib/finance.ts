@@ -798,3 +798,60 @@ export function improvementsCsv(state: AppState, prop: Property): string {
   ];
   return out.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
 }
+
+/**
+ * Net worth at the end of each month from `from` to today (what you paid or your estimate, less what is owed), for
+ * properties with a value and a known mortgage at that date. For the Portfolio chart.
+ */
+export function netWorthMonthly(state: AppState, today: ISODate, from: ISODate): { date: ISODate; yours: Cents; value: Cents; owed: Cents }[] {
+  const props = state.properties.filter((p) => !p.archived);
+  const out: { date: ISODate; yours: Cents; value: Cents; owed: Cents }[] = [];
+  for (let d = addDays(addMonths(`${from.slice(0, 7)}-01`, 1), -1); ; d = addDays(addMonths(`${d.slice(0, 7)}-01`, 2), -1)) {
+    const at = d > today ? today : d;
+    let value = 0, owed = 0;
+    for (const p of props) {
+      const v = at === today ? propertyValue(state, p, today).value : valueAt(state, p, at);
+      if (!v) continue;
+      const o = owedAt(state, p, at, today);
+      if (!o.known && at !== today) continue;
+      const own = p.ownershipPct / 100;
+      value += Math.round(v * own); owed += Math.round(o.owed * own);
+    }
+    if (value > 0) out.push({ date: at, value, owed, yours: value - owed });
+    if (at === today) break;
+  }
+  return out;
+}
+
+/**
+ * Net worth ahead if the mortgage is paid as scheduled (renewed at the same rate) and home values rise `growthPct`
+ * a year from today's value. One point a year, today first. Properties without a value are left out.
+ */
+export function projectNetWorth(state: AppState, today: ISODate, years: number, growthPct: number): { date: ISODate; value: Cents; owed: Cents; yours: Cents }[] {
+  const props = state.properties.filter((p) => !p.archived && propertyValue(state, p, today).basis !== 'none');
+  const out: { date: ISODate; value: Cents; owed: Cents; yours: Cents }[] = [];
+  for (let t = 0; t <= years; t++) {
+    const d = addMonths(today, t * 12);
+    let value = 0, owed = 0;
+    for (const p of props) {
+      const own = p.ownershipPct / 100;
+      value += Math.round(propertyValue(state, p, today).value * Math.pow(1 + growthPct / 100, t) * own);
+      const m = state.mortgages.find((x) => x.propertyId === p.id);
+      owed += Math.round((m ? mortgageBalanceAt(m, d) : t === 0 ? owedAt(state, p, today).owed : p.approxMortgageBalance ?? 0) * own);
+    }
+    out.push({ date: d, value, owed, yours: value - owed });
+  }
+  return out;
+}
+
+/** The part of the records for some properties only (the Portfolio picker): everything else works on it unchanged. */
+export function scopeState(state: AppState, ids: string[] | null): AppState {
+  if (!ids?.length) return state;
+  const P = new Set(ids);
+  const units = state.units.filter((u) => P.has(u.propertyId)); const U = new Set(units.map((u) => u.id));
+  const leases = state.leases.filter((l) => U.has(l.unitId)); const L = new Set(leases.map((l) => l.id));
+  return { ...state, properties: state.properties.filter((p) => P.has(p.id)), units, leases,
+    payments: state.payments.filter((x) => L.has(x.leaseId)), expenses: state.expenses.filter((e) => P.has(e.propertyId)),
+    income: (state.income ?? []).filter((i) => (i.leaseId ? L.has(i.leaseId) : !!i.propertyId && P.has(i.propertyId))),
+    mortgages: state.mortgages.filter((m) => P.has(m.propertyId)), valuations: state.valuations.filter((v) => P.has(v.propertyId)) };
+}
