@@ -14,6 +14,7 @@ import { fileUrl } from '../data/docs';
 import { propertyLevel } from '../lib/levels';
 import { addDays, addPeriods, fmtDate, fmtMonthShort, periodOf } from '../lib/dates';
 import { improvements, improvementsCsv, paidUpRent, picture, rentalPortion, taxPack } from '../lib/finance';
+import { billsVsCosts } from '../lib/billSummary';
 import { incomeKindLabel } from '../lib/receiptData';
 import { CATEGORIES, CCA_CLASSES, OTHER_BANKS, POPULAR_BANKS, category } from '../lib/jurisdiction';
 import { banksOn, paidPlan, serverMode } from '../data/api';
@@ -587,6 +588,28 @@ function CloseTheYear({ p, year, onYear }: { p: Property; year: number; onYear: 
 // =====================================================================================
 // Phase 3 — Tax Pack (T776)
 // =====================================================================================
+/**
+ * Taxes: the bills you pay against what tenants paid back, by type. Repayments are income (T776 line 8230), not taken
+ * off the expense; bills still owed are not income until they are received.
+ */
+function BillsVsCosts({ propertyId, from, to, year }: { propertyId: string; from: string; to: string; year: number }) {
+  const { state } = useStore();
+  const b = useMemo(() => billsVsCosts(state, propertyId, from, to), [state, propertyId, from, to]);
+  if (!b.rows.length) return null;
+  return (
+    <section className="sheet print-me" id="bills-vs-costs" aria-labelledby="bvc-title">
+      <h2 id="bvc-title" style={{ marginBottom: 4 }}>Bills: what you paid vs what tenants paid back · {year}</h2>
+      <p className="small soft" style={{ marginTop: 0 }}>What tenants pay back is reported as income (line 8230); what you pay stays an expense (Utilities, line 9220). Bills still owed are not income until they are paid.</p>
+      <div className="table-scroll"><table className="ledger tax-totals bvc">
+        <thead><tr><th>Bill</th><th className="num">Paid by you</th><th className="num">Paid back by tenants</th><th className="num">Still owed</th><th className="num">Your net cost</th></tr></thead>
+        <tbody>{b.rows.map((r) => <tr key={r.type}><td>{r.type}</td><td className="num">{fmt(r.paidByYou)}</td><td className="num">{fmt(r.paidBack)}</td><td className="num">{r.owed ? fmt(r.owed) : '—'}</td><td className={`num${r.net < 0 ? ' pos' : ''}`}>{fmt(r.net)}</td></tr>)}</tbody>
+        <tfoot><tr><td>Total</td><td className="num">{fmt(b.total.paidByYou)}</td><td className="num">{fmt(b.total.paidBack)}</td><td className="num">{b.total.owed ? fmt(b.total.owed) : '—'}</td><td className="num">{fmt(b.total.net)}</td></tr></tfoot>
+      </table></div>
+      <p className="tiny soft" style={{ marginBottom: 0 }}>Paid by you counts the rental share of each utility bill. <Link to="/income/bills">See all bills</Link></p>
+    </section>
+  );
+}
+
 export function TaxPackPage() {
   const { state, act, today } = useStore();
   const props = state.properties.filter((p) => !p.archived);
@@ -684,6 +707,8 @@ export function TaxPackPage() {
       </div>
 
       <RegularCosts prop={p} year={year} />
+
+      <BillsVsCosts propertyId={p.id} from={from} to={until} year={year} />
 
       <CapitalImprovements p={p} year={year} />
 

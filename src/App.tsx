@@ -168,6 +168,7 @@ function Shell() {
             <Route path="/find" element={<FindTenantPage />} />
             <Route path="/rent" element={<Navigate to="/rentals" replace />} />
             <Route path="/income" element={<IncomePage />} />
+            <Route path="/income/bills" element={<IncomePage />} />
             <Route path="/expenses" element={<ExpensesPage />} />
             <Route path="/taxes" element={<Navigate to="/paperwork/taxes" replace />} />
             <Route path="/money/tax" element={<Navigate to="/paperwork/taxes" replace />} />

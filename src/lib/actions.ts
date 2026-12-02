@@ -26,6 +26,7 @@ export function allActions(state: AppState, _today?: string): Action[] {
     { label: 'End lease', sub: 'Pick the tenant', to: '/tenants?pick=end', icon: 'door', words: 'move out terminate' },
     { label: 'Tenant ledger', sub: 'Pick the tenant', to: '/tenants?pick=ledger', icon: 'chart', words: 'history payments balance ledger' },
     { label: 'Tenant statement', sub: 'Pick the tenant', to: '/tenants?pick=statement', icon: 'print', words: 'print rent statement' },
+    { label: 'Bills summary', sub: 'Owed and paid, by tenant', to: '/income/bills', icon: 'receipt', words: 'bills owed paid outstanding summary utilities hydro water gas tenant' },
     { label: 'Edit a payment', sub: 'On Income: what it was for, or add the bill', to: '/income', icon: 'edit', words: 'change income bill copy document label' },
     { label: 'Regular costs you may be missing', sub: 'On Expenses', to: '/expenses', icon: 'receipt', words: 'snow removal lawn cleaning pest junk keys locks batteries stamps driving legal management' },
     { label: 'Add other income', to: '/income?do=other-income', icon: 'cash', words: 'parking laundry bill share utilities' },

@@ -925,3 +925,14 @@ a.unit-who:hover strong, .unit-who.as-link:hover strong { text-decoration: under
   .bill-amt { grid-column: 2; grid-row: 1; }
   .bill-act { grid-column: 2; grid-row: 2; }
 }
+/* Income → Bills */
+.bills-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 4px 0 14px; }
+.bills-filters select.input { width: auto; min-width: 160px; }
+.bills-tools { display: inline-flex; gap: 8px; margin-left: auto; }
+.bills-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.bills-totals > div { background: var(--paper-raised); border: 1px solid var(--rule); border-radius: 14px; padding: 14px 18px; display: flex; flex-direction: column; gap: 4px; }
+.bills-totals span { font-size: 13px; color: var(--ink-soft); }
+.bills-totals strong { font-size: 22px; font-family: var(--font-display, inherit); }
+.bills-row { grid-template-columns: minmax(0, 1fr) 130px 110px auto; }
+.bvc th, .bvc td { white-space: nowrap; }
+@media (max-width: 640px) { .bills-tools { margin-left: 0; width: 100%; } .bills-totals { grid-template-columns: 1fr 1fr 1fr; gap: 8px; } .bills-totals > div { padding: 10px 12px; } .bills-totals strong { font-size: 17px; } }

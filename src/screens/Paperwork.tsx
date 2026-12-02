@@ -1,5 +1,6 @@
 import { EditIncomeDrawer } from '../components/BillPay';
 import { NotifyDrawer } from '../components/Notify';
+import { BillsSummary } from '../components/BillsSummary';
 import { BackToMore, PageSub } from '../components/Guide';
 import { OfficialPdfButton } from '../components/OfficialForm';
 import { useState } from 'react';
@@ -66,6 +67,7 @@ export function IncomePage() {
   const liveLeases = state.leases.filter((l) => !l.end || l.end >= new Date().toISOString().slice(0, 10));
   const billLease = billFor ? liveLeases.find((l) => l.id === billFor) : undefined;
   const live = state.leases.some((l) => !l.end || l.end >= new Date().toISOString().slice(0, 10));
+  const onBills = useLocation().pathname.startsWith('/income/bills');
   return (
     <div className="page">
       <div className="page-head"><div><h1 className="title-ic"><span className="tile-ic mint" aria-hidden><Icon name="cash" size={22} /></span>Income</h1><PageSub>Rent and other money in</PageSub></div>
@@ -76,7 +78,11 @@ export function IncomePage() {
             <button className="btn" id="income-other" onClick={() => setOther(true)}><Icon name="plus" size={18} />Add other income</button>
             <LinkBankButton />
           </MoreActions></div></div>
-      <Income />
+      <nav className="tabs" aria-label="Income sections">
+        <NavLink to="/income" end className={!onBills ? 'active' : ''}>Rent and payments</NavLink>
+        <NavLink to="/income/bills" id="tab-bills" className={onBills ? 'active' : ''}>Bills</NavLink>
+      </nav>
+      {onBills ? <BillsSummary onRequest={() => setBillFor('')} /> : <Income />}
       {choose && (
         <Drawer title="Add income" onClose={() => setChoose(false)}>
           <div className="choices" role="radiogroup" aria-label="What came in">

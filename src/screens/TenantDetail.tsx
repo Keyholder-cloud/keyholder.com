@@ -170,7 +170,7 @@ export function TenantDetail() {
           <InspectionReports notices={state.notices.filter((n) => n.tenantId === t.id)} />
           {lease && (bills.length > 0 || paidBills.length > 0) && (
             <section className="section" id="td-bills">
-              <h2 className="section-title">Bills</h2>
+              <div className="spread"><h2 className="section-title">Bills</h2><Link className="small" id="td-all-bills" to={`/income/bills?tenant=${t.id}`}>See all bills</Link></div>
               <ul className="sheet bill-rows">
                 {bills.map((m) => { const st = billStatus(m); const b = m.bill!; const what = b.lines.map((l) => l.label).join(' · '); return (
                   <li key={m.id} className="bill-row">
