@@ -1015,3 +1015,4 @@ a.unit-who:hover strong, .unit-who.as-link:hover strong { text-decoration: under
 .pf-chip.bad { background: #FEF3F2; color: #B42318; }
 @media (max-width: 900px) { .pf-card { grid-template-columns: 1fr; } .pf-side { border-left: 0; padding-left: 0; border-top: 1px solid var(--rule); padding-top: 16px; } .pf-where-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .pf-tabs-row { flex-wrap: wrap; } .pf-picker { width: 100%; } .pf-picker > .btn { width: 100%; } .pf-big { font-size: 32px; } }
+.pf-legend i.est { border-top: 2px dashed #039855; opacity: .6; }
