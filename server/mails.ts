@@ -2,8 +2,9 @@ import { tenantPeople } from '../src/lib/people';
 import type { AppState, Message } from '../src/data/types';
 import { fmt } from '../src/lib/money';
 import { fmtPeriod } from '../src/lib/dates';
-import type { Mail, ReceiptAttachment } from './email';
-import { receiptData } from '../src/lib/receiptData';
+import type { BillAttachment, Mail, ReceiptAttachment } from './email';
+import { receiptData, rentalAddress } from '../src/lib/receiptData';
+import { billData } from '../src/lib/billData';
 
 // The words in every email Keyholder sends. Written as plain text (the fallback for text-only mail apps); the designed
 // HTML version is made from it when the email is sent (server/emailHtml.ts).
@@ -63,7 +64,12 @@ export function tenantMails(state: AppState, m: Message, accountId: string): Mai
   const replyTo = state.profile.account?.email || state.profile.email || undefined;
   let subject = m.subject || 'A message from your landlord';
   let text = m.body;
-  let attachment: ReceiptAttachment | undefined;
+  let attachment: ReceiptAttachment | BillAttachment | undefined;
+  // An outstanding balance notice: the bill goes with it as a PDF the tenant can pay from.
+  if (m.kind === 'balance' && m.bill) {
+    const data = billData(state, m, (m.sentAt ?? new Date().toISOString()).slice(0, 10));
+    if (data) attachment = { kind: 'bill', filename: `Bill ${m.bill.number}.pdf`, bill: data };
+  }
   if (m.kind === 'receipt' && state.receipts.find((x) => x.id === m.receiptId)?.incomeId) {
     // A receipt for other income (a bill share, parking…): the same PDF receipt, saying what it was for.
     const r = state.receipts.find((x) => x.id === m.receiptId)!;
@@ -104,7 +110,7 @@ export function tenantMails(state: AppState, m: Message, accountId: string): Mai
       `Amount: ${fmt(pay.amount)}`,
       `For rent of: ${pay.period ? fmtPeriod(pay.period) : '—'}`,
       `Paid on: ${new Date(`${pay.date}T12:00:00`).toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' })}${pay.method ? ` (${pay.method === 'etransfer' ? 'e-Transfer' : pay.method})` : ''}`,
-      prop ? `Rental: ${prop.address}${unit ? `, ${lease?.room ?? (/^[A-Z0-9]{1,3}$/i.test(unit.label) ? `Unit ${unit.label}` : unit.label)}` : ''}` : '',
+      prop ? `Rental: ${rentalAddress(prop, unit ? (lease?.room ?? (/^[A-Z0-9]{1,3}$/i.test(unit.label) ? `Unit ${unit.label}` : unit.label)) : '')}` : '',
       r.note ? `Note: ${r.note}` : '', '',
       `Your receipt is attached as a PDF. Keep it for your records.`, '', owner,
     ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');

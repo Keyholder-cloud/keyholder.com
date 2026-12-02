@@ -1087,3 +1087,16 @@ html body .score-ring[style*="--ring"] { background: conic-gradient(from 0deg, #
 .rail-results .more-item span span { font-size: 13px; }
 
 .ap-doc-who { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; font-size: 14px; font-weight: 600; }
+/* Notify tenant ▾ */
+.notify-caret { margin-left: 2px; font-size: 12px; opacity: .75; }
+#notify-choices { display: grid; gap: 10px; }
+#notify-choices .choice { text-align: left; }
+
+/* The bill in "Outstanding balance" */
+.bill-ed { border: 1px solid var(--rule); border-radius: 14px; padding: 12px 14px; margin: 0 0 16px; }
+.bill-ed .in-h { margin-top: 0; }
+.bill-lines { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.bill-lines li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; }
+.bill-lines li.bill-extra { grid-template-columns: 1fr 120px auto; }
+.bill-total { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--ink, #111827); padding-top: 8px; margin: 12px 0; }
+.bill-total strong { font-size: 18px; }

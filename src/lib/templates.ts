@@ -102,3 +102,25 @@ export function messageBody(state: AppState, msg: Message, today: string): { sub
     body: `Hi ${f.first},\n\nThank you — your rent payment has been received. Your receipt is attached.\n\n${f.owner}`,
   };
 }
+
+/** What is still owing, month by month (rent not paid in full, already due). */
+export function owedLines(state: AppState, lease: Lease, today: string) {
+  return leaseLedger(lease, state.payments, today).filter((l) => !l.before && l.paid < l.charge && l.due <= today);
+}
+
+/** An outstanding balance notice: each month not paid in full, what was received and what is left. */
+export function balanceDraft(state: AppState, lease: Lease, today: string): { subject: string; body: string; total: number } {
+  const f = mergeFields(state, lease, today.slice(0, 7), today);
+  const lines = owedLines(state, lease, today);
+  const total = lines.reduce((a, l) => a + (l.charge - l.paid), 0);
+  const unit = state.units.find((u) => u.id === lease.unitId);
+  const prop = state.properties.find((p) => p.id === unit?.propertyId);
+  const place = prop ? `${lease.room ?? (unit ? (/^[A-Z0-9]{1,3}$/i.test(unit.label) ? `Unit ${unit.label}` : unit.label) : '')}${unit ? ', ' : ''}${prop.address}` : 'your rental';
+  const rows = lines.map((l) => `${fmtPeriod(l.period)}: rent ${fmt(l.charge)}, received ${fmt(l.paid)}, still owing ${fmt(l.charge - l.paid)}`);
+  return {
+    total,
+    subject: `Outstanding balance on your rent: ${fmt(total)}`,
+    body: [`Hi ${f.first},`, '', `This is a note about the balance on your rent for ${place}.`, '', ...rows, '', `Total outstanding: ${fmt(total)}`, '',
+      `Please send the balance as soon as you can.${f.instructions ? ` ${f.instructions}` : ''} If you have already sent it, thank you, and please ignore this note.`, '', f.owner].join('\n'),
+  };
+}

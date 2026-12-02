@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type {
+import type { Bill,
   AppState, Applicant, Inspection, Signature, BankConnection, BankName, BankTxn, ExpenseCategory, Income, Listing, Notice, TodoPref, Comparable, Expense, Lease, Mortgage, MortgageChange, Payment, Profile, Property, Tenant, Tone, Unit, Valuation,
 } from './types';
 import { emptyState, seedState, STATE_VERSION, defaultProfile } from './seed';
@@ -454,6 +454,17 @@ function makeActions(mut: Mut, toast: (s: string) => void, get: () => AppState) 
         audit(d, 'Reminder sent', `${tone} to ${tenantName(d, lease.id)} for ${period}`);
       });
       toast(`Reminder sent. It stops the moment the payment is logged.`);
+    },
+    /** An outstanding balance notice or any other message to everyone on the lease (the landlord is copied). */
+    sendTenantMessage(lease: Lease, kind: 'balance' | 'note', subject: string, body: string, bill?: Bill) {
+      let who = 'the tenant';
+      mut((d) => {
+        const now = new Date().toISOString();
+        who = tenantName(d, lease.id);
+        d.messages.push({ id: uid('msg'), kind, tenantId: lease.tenantId, leaseId: lease.id, period: today().slice(0, 7), subject, body, ...(bill ? { bill } : {}), status: 'sent', edited: true, createdAt: now, sentAt: now });
+        audit(d, kind === 'balance' ? 'Outstanding balance notice sent' : 'Message sent', `${tenantName(d, lease.id)}: ${subject}`);
+      });
+      toast(`${kind === 'balance' ? 'Balance notice' : 'Message'} sent to ${who}. You are copied.`);
     },
     skipReminder(lease: Lease, period: string, tone: Tone) {
       mut((d) => { d.messages.push({ id: uid('msg'), kind: 'reminder', tenantId: lease.tenantId, leaseId: lease.id, period, tone, subject: '', body: '', status: 'cancelled', edited: false, createdAt: new Date().toISOString() }); });

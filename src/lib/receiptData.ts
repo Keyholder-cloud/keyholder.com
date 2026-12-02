@@ -36,7 +36,7 @@ export function receiptData(state: AppState, r: Receipt, asOf: string): ReceiptP
   return {
     number: r.number, issued: (r.sentAt ?? asOf).slice(0, 10),
     landlord: { name: owner, email, phone: state.profile.phone },
-    tenant: tenant?.names.join(' & ') ?? '—', rental: prop ? `${prop.address}${room ? `, ${room}` : ''}` : (room || '—'),
+    tenant: tenant?.names.join(' & ') ?? '—', rental: rentalAddress(prop, room),
     period: pay.period ? fmtPeriod(pay.period) : '—', amount: fmt(pay.amount), paidOn: pay.date, method: receiptMethod(pay.method),
     balance: line && line.paid < line.charge ? fmt(line.charge - line.paid) : undefined, note: r.note,
   };
@@ -57,7 +57,14 @@ function incomeReceiptData(state: AppState, r: Receipt, asOf: string): ReceiptPd
   return {
     number: r.number, issued: (r.sentAt ?? asOf).slice(0, 10), title: inc.kind === 'deposit' ? 'DEPOSIT RECEIPT' : 'PAYMENT RECEIPT', forWhat: what, kindLabel: inc.kind === 'deposit' ? undefined : incomeKindLabel(inc.kind),
     landlord: { name: owner, email, phone: state.profile.phone },
-    tenant: tenant?.names.join(' & ') ?? '—', rental: prop ? `${prop.address}${room ? `, ${room}` : ''}` : (room || '—'),
+    tenant: tenant?.names.join(' & ') ?? '—', rental: rentalAddress(prop, room),
     period: what, amount: fmt(inc.amount), paidOn: inc.date, method: receiptMethod(inc.method), note: inc.note || r.note,
   };
+}
+
+/** The full rental address on a receipt: "Unit B, 48 Maple Ave, Hamilton, ON L8L 4R2". */
+export function rentalAddress(prop: { address: string; city?: string; province?: string; postalCode?: string } | undefined, room: string): string {
+  if (!prop) return room || '—';
+  const region = [prop.province, prop.postalCode].filter(Boolean).join(' ');
+  return [room, prop.address, prop.city, region].map((x) => (x ?? '').trim()).filter(Boolean).join(', ');
 }

@@ -4,6 +4,7 @@ import { useDo } from '../lib/actions';
 import { StandingCheck } from '../components/Standing';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { FloatMenu } from '../components/FloatMenu';
+import { NotifyButton, NotifyDrawer, useOwing } from '../components/Notify';
 import { DeleteTenantDrawer, EndLeaseDrawer } from '../components/TenantActions';
 import type { Payment, Person, Receipt } from '../data/types';
 import { useStore } from '../data/store';
@@ -28,6 +29,7 @@ export function TenantDetail() {
   const { state, act, today } = useStore();
   const d = useDo();
   const [pay, setPay] = useState(d === 'pay');
+  const [notify, setNotify] = useState<'choose' | 'balance' | null>(null);
   const [correct, setCorrect] = useState<Payment | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [statement, setStatement] = useState(d === 'statement');
@@ -57,6 +59,7 @@ export function TenantDetail() {
   const lines = lease ? leaseLedger(lease, state.payments, today, through).reverse() : [];
   const [linesShown, linesMore] = useMore(lines);
   const bal = lease ? leaseBalance(lease, state.payments, today) : 0;
+  const owing = useOwing(lease);
   const msgs = state.messages.filter((m) => m.tenantId === t?.id && m.status === 'sent').sort((a, b) => (b.sentAt ?? '').localeCompare(a.sentAt ?? ''));
   const [msgsShown, msgsMore] = useMore(msgs);
   if (!t) return <div className="page"><Empty title="That tenant isn't here." action={<Link to="/rentals" className="btn">Back to Rent</Link>} /></div>;
@@ -73,7 +76,7 @@ export function TenantDetail() {
             <FloatMenu id="td-menu" label={`More for ${t.names[0]}`} items={[
               ...(lease ? [{ label: leaseNotice?.official ? 'View lease' : 'Prepare lease', icon: 'paper', onClick: () => (leaseNotice?.official || hasLeasePdf(leaseFormFor(prop?.province ?? 'ON')) ? setViewLease(true) : setLeaseForm(true)) }] : []),
               ...(lease ? [{ label: 'Inspection', icon: 'check', onClick: () => setInspect(true) }] : []),
-              ...(lease ? [{ label: 'Notify tenant of a visit', icon: 'calendar', onClick: () => nav(`/paperwork/notices?visit=${lease.unitId}`) }] : []),
+              ...(lease ? [{ label: 'Notify tenant', icon: 'send', onClick: () => setNotify('choose') }] : []),
               { label: 'Ledger', icon: 'chart', onClick: () => { setShowLedger(true); setTimeout(() => document.getElementById('ledger')?.scrollIntoView({ behavior: 'smooth' }), 50); } },
               { label: 'Statement', icon: 'print', onClick: () => setStatement(true) },
               ...(lease && !lease.end ? [{ label: 'Raise rent', icon: 'trend', onClick: () => setRaise(true) }] : []),
@@ -88,6 +91,9 @@ export function TenantDetail() {
         {/* Confirm rent is the one button; everything else is in ⋯ beside the name. */}
         <div className="btn-row">
           {lease && !lease.end && <button className="btn primary" onClick={() => setPay(true)}><Icon name="check" size={16} />Confirm rent</button>}
+          {/* Rent not paid in full: the balance notice, one tap, beside Notify tenant. */}
+          {lease && owing > 0 && <button className="btn" id="td-balance" onClick={() => setNotify('balance')}><Icon name="cash" size={16} />Outstanding balance</button>}
+          {lease && <NotifyButton lease={lease} />}
         </div>
       </div>
 
@@ -162,7 +168,7 @@ export function TenantDetail() {
               {msgs.length === 0 ? <p className="soft small">Nothing sent yet. Receipts and reminders appear here.</p> : (
                 <><ul className="rows">{msgsShown.map((m) => (
                   <li key={m.id} className="row"><span className="margin">{fmtDate(m.sentAt!.slice(0, 10))}</span>
-                    <span><span className="title">{m.kind === 'receipt' ? 'Rent receipt' : m.kind === 'visit' ? m.subject : `${m.tone ?? ''} reminder`}</span><span className="sub" style={{ display: 'block' }}>{m.period ? fmtPeriod(m.period) : ''} · sent {fmtTime(m.sentAt!)}</span></span>
+                    <span><span className="title">{m.kind === 'receipt' ? 'Rent receipt' : m.kind === 'visit' || m.kind === 'balance' || m.kind === 'note' ? m.subject : `${m.tone ?? ''} reminder`}</span><span className="sub" style={{ display: 'block' }}>{m.period ? fmtPeriod(m.period) : ''} · sent {fmtTime(m.sentAt!)}</span></span>
                     <span className="row-act">{m.kind === 'receipt' && m.receiptId && <ResendReceipt receiptId={m.receiptId} />}<Stamp kind="sent">Sent</Stamp></span></li>
                 ))}</ul>{msgsMore}</>
               )}
@@ -208,6 +214,8 @@ export function TenantDetail() {
           )}
         </aside>
       </div>
+
+      {notify && lease && <NotifyDrawer lease={lease} kind={notify === 'balance' ? 'balance' : undefined} onClose={() => setNotify(null)} />}
 
       {pay && lease && <MarkRentPaid leaseId={lease.id} onClose={() => setPay(false)} />}
       {correct && <PaymentForm correct={correct} onClose={() => setCorrect(null)} />}

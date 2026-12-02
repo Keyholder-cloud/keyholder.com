@@ -5,6 +5,7 @@ import type { Keys } from './keys';
 import type { PdfValue } from '../src/lib/ltbForms';
 import { fillOfficial } from './officialForms';
 import { receiptPdf, type ReceiptPdfData } from './receiptPdf';
+import { billPdf, type BillPdfData } from '../src/lib/billPdf';
 import { applicationPdf, type ApplicationPdfData } from './applicationPdf';
 import { inspectionPdf, type InspectionPdfData, type InspectionPhoto } from './inspectionPdf';
 import { leasePdf, type Signer } from './leasePdf';
@@ -26,14 +27,18 @@ export interface InspectionAttachment { kind: 'inspection'; data: InspectionPdfD
 /** A lease with its signatures so far (pictures from doc_files), made when the email is sent. */
 export interface LeaseSigner { role: 'Landlord' | 'Tenant'; index: number; name: string; email?: string; signed?: { how: 'type' | 'draw' | 'upload'; at: string; fileId?: string; ip?: string } }
 export interface LeaseAttachment { kind: 'lease'; formId: string; values: Record<string, PdfValue>; signers: LeaseSigner[]; filename: string }
-type Attachment = FormAttachment | ReceiptAttachment | ApplicationAttachment | InspectionAttachment | LeaseAttachment;
+/** A bill sent with an outstanding balance notice. */
+export interface BillAttachment { kind: 'bill'; bill: BillPdfData; filename: string }
+type Attachment = FormAttachment | ReceiptAttachment | ApplicationAttachment | InspectionAttachment | LeaseAttachment | BillAttachment;
 const isLease = (a: Attachment): a is LeaseAttachment => (a as LeaseAttachment).kind === 'lease';
+const isBill = (a: Attachment): a is BillAttachment => (a as BillAttachment).kind === 'bill';
 const isInspection = (a: Attachment): a is InspectionAttachment => (a as InspectionAttachment).kind === 'inspection';
 const isReceipt = (a: Attachment): a is ReceiptAttachment => (a as ReceiptAttachment).kind === 'receipt';
 const isApplication = (a: Attachment): a is ApplicationAttachment => (a as ApplicationAttachment).kind === 'application';
 
 async function makePdf(a: Attachment, db: Q): Promise<Uint8Array> {
   if (isReceipt(a)) return receiptPdf(a.receipt);
+  if (isBill(a)) return billPdf(a.bill);
   if (isApplication(a)) {
     const files = a.fileIds.length
       ? await db.query<{ id: string; label: string; mime: string; data: Buffer }>('select id, label, mime, data from application_files where id = any($1::uuid[])', [a.fileIds]) : [];

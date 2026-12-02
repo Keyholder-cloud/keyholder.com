@@ -33,6 +33,20 @@ export async function receiptPdf(d: ReceiptPdfData): Promise<Uint8Array> {
   const L = 56, R = 556;
   const text = (p: PDFPage, s: string, x: number, y: number, f: PDFFont, size: number, color = INK) => p.drawText(s, { x, y, font: f, size, color });
   const right = (s: string, y: number, f: PDFFont, size: number, color = INK, end = R) => text(page, s, end - f.widthOfTextAtSize(s, size), y, f, size, color);
+  // Long names and addresses go onto more lines instead of running off the page.
+  const wrap = (s: string, f: PDFFont, size: number, max: number): string[] => {
+    const out: string[] = []; let cur = '';
+    for (const w of s.split(/\s+/).filter(Boolean)) {
+      const next = cur ? `${cur} ${w}` : w;
+      if (f.widthOfTextAtSize(next, size) <= max) { cur = next; continue; }
+      if (cur) out.push(cur);
+      // A single word longer than the line: cut it.
+      let word = w; while (f.widthOfTextAtSize(word, size) > max) { let k = word.length - 1; while (k > 1 && f.widthOfTextAtSize(word.slice(0, k), size) > max) k--; out.push(word.slice(0, k)); word = word.slice(k); }
+      cur = word;
+    }
+    if (cur) out.push(cur);
+    return out.length ? out : [''];
+  };
 
   // Header band
   page.drawRectangle({ x: 0, y: 712, width: 612, height: 80, color: BRAND });
@@ -46,11 +60,21 @@ export async function receiptPdf(d: ReceiptPdfData): Promise<Uint8Array> {
   // From / To
   let y = 676;
   text(page, 'FROM (LANDLORD)', L, y, bold, 9, SOFT); text(page, 'RECEIVED FROM (TENANT)', 316, y, bold, 9, SOFT);
-  y -= 18; text(page, d.landlord.name, L, y, bold, 13); text(page, d.tenant, 316, y, bold, 13);
-  y -= 16; if (d.landlord.email) text(page, d.landlord.email, L, y, reg, 10, SOFT);
-  y -= 14; if (d.landlord.phone) text(page, d.landlord.phone, L, y, reg, 10, SOFT);
-  y -= 30;
-  text(page, 'RENTAL', L, y, bold, 9, SOFT); y -= 18; text(page, d.rental, L, y, reg, 12);
+  y -= 18;
+  const top = y;
+  // The landlord on the left, the tenants on the right (wrapped to the column), whichever is longer sets the height.
+  const lw = wrap(d.landlord.name, bold, 13, 240);
+  lw.forEach((l, i) => text(page, l, L, top - i * 16, bold, 13));
+  let ly = top - (lw.length - 1) * 16;
+  ly -= 16; if (d.landlord.email) text(page, d.landlord.email, L, ly, reg, 10, SOFT);
+  ly -= 14; if (d.landlord.phone) text(page, d.landlord.phone, L, ly, reg, 10, SOFT);
+  const tw = wrap(d.tenant, bold, 13, R - 316);
+  tw.forEach((l, i) => text(page, l, 316, top - i * 16, bold, 13));
+  const ty = top - (tw.length - 1) * 16;
+  y = Math.min(ly, ty) - 30;
+  text(page, 'RENTAL', L, y, bold, 9, SOFT); y -= 18;
+  const rw = wrap(d.rental, reg, 12, R - L);
+  rw.forEach((l, i) => text(page, l, L, y - i * 15, reg, 12)); y -= (rw.length - 1) * 15;
 
   // Amount box
   y -= 40;
@@ -67,8 +91,10 @@ export async function receiptPdf(d: ReceiptPdfData): Promise<Uint8Array> {
   for (const [k, v] of rows) {
     page.drawLine({ start: { x: L, y: y + 14 }, end: { x: R, y: y + 14 }, thickness: 0.6, color: RULE });
     text(page, k, L, y, reg, 11, SOFT);
-    right(v.length > 60 ? `${v.slice(0, 58)}…` : v, y, reg, 11);
-    y -= 26;
+    // The value, right-aligned, on as many lines as it needs.
+    const vw = wrap(v, reg, 11, R - L - 150);
+    vw.forEach((l, i) => right(l, y - i * 14, reg, 11));
+    y -= 26 + (vw.length - 1) * 14;
   }
   page.drawLine({ start: { x: L, y: y + 14 }, end: { x: R, y: y + 14 }, thickness: 0.6, color: RULE });
 

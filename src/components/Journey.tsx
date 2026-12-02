@@ -18,6 +18,7 @@ import { LevelUpForm, ScoreRing } from './levels';
 import { MarkRentPaid } from './forms';
 import { Icon } from './Icon';
 import { FloatMenu, type MenuItem } from './FloatMenu';
+import { useNotifyItem } from './Notify';
 import { MatchDrawer } from '../screens/Tray';
 import { LateRentDrawer } from '../screens/Rentals';
 
@@ -173,7 +174,9 @@ function RentLine({ unit, lease, card, free, room }: { unit: Unit; lease?: Lease
   // Paid and nothing left to do (the receipt is sent): the pill says so, with the day it was paid.
   const done = line?.state === 'paid' && !visible && !receiptToSend(state, line);
   const doneReceipt = line?.state === 'paid' ? line.payments.map((p) => state.receipts.find((r) => r.paymentId === p.id && r.status !== 'superseded')).find(Boolean) : undefined;
-  const visitItem: MenuItem = { label: 'Notify of a visit', icon: 'calendar', onClick: () => nav(`/paperwork/notices?visit=${unit.id}`) };
+  // ⋯ Notify tenant: a visit, the balance owing, or any other message.
+  const [notifyItems, notifyDrawer] = useNotifyItem(lease);
+  const visitItem: MenuItem = notifyItems[0] ?? { label: 'Notify of a visit', icon: 'calendar', onClick: () => nav(`/paperwork/notices?visit=${unit.id}`) };
   // A new tenancy's lease and move-in inspection can be skipped for this property only.
   const newSteps = visible && lease && (visible.stepKey === 'lease' || visible.stepKey === 'move-in-inspection');
   const skipItems: MenuItem[] = newSteps && lease ? [
@@ -208,6 +211,7 @@ function RentLine({ unit, lease, card, free, room }: { unit: Unit; lease?: Lease
           : lease && <FloatMenu label="More for this unit" items={[...inspectItems, ...(doneReceipt ? [{ label: 'Resend receipt', icon: 'send' as const, onClick: () => act.resendReceipt(doneReceipt.id) }] : []), visitItem]} />}
       </span>
       {inspect && lease && <SituationPicker lease={lease} only="inspection" onClose={() => setInspect(false)} />}
+      {notifyDrawer}
       {pay && lease && <MarkRentPaid leaseId={lease.id} onClose={() => setPay(false)} />}
       {late && lease && <LateRentDrawer lease={lease} onClose={() => setLate(false)} />}
     </li>

@@ -173,7 +173,7 @@ function Letters() {
           <li key={m.id} className="row link" onClick={() => setOpen(m)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setOpen(m)}>
             <span className="margin">{fmtDate(m.sentAt!.slice(0, 10))}</span>
             <span><span className="title">{messageBody(state, m, today).subject}</span><span className="sub" style={{ display: 'block' }}>To {t?.names.join(' & ')} · {fmtTime(m.sentAt!)}</span></span>
-            <span className="row-act">{m.kind === 'receipt' && m.receiptId && <ResendReceipt receiptId={m.receiptId} />}<Stamp kind="sent">{m.kind}</Stamp></span>
+            <span className="row-act">{m.kind === 'receipt' && m.receiptId && <ResendReceipt receiptId={m.receiptId} />}<Stamp kind="sent">{m.kind === 'note' ? 'message' : m.kind}</Stamp></span>
           </li>
         );
       })}</ul>{msMore}</div>

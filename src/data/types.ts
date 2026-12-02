@@ -303,11 +303,22 @@ export interface Expense {
   createdAt: string;
 }
 
-export type MessageKind = 'receipt' | 'reminder' | 'visit';
+/** 'balance': what is still owing after a partial payment; 'note': any other message the landlord writes. */
+export type MessageKind = 'receipt' | 'reminder' | 'visit' | 'balance' | 'note';
+
+/** A bill sent with an outstanding balance notice: what is owed (rent shortfalls and other charges), by when, and how to pay. */
+export interface Bill {
+  number: string;
+  lines: { label: string; amount: Cents }[];
+  payBy: ISODate;
+  howToPay: string;
+}
 
 export interface Message {
   id: ID;
   kind: MessageKind;
+  /** Outstanding balance notices: the bill (sent as a PDF the tenant can pay from). */
+  bill?: Bill;
   tenantId: ID;
   leaseId: ID;
   period?: Period;

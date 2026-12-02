@@ -27,6 +27,7 @@ import { Drawer, Empty, Field, MoneyInput, Seg, Stamp } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { MatchDrawer, ReminderDrawer } from './Tray';
 import { FloatMenu as UnitMenu, type MenuItem } from '../components/FloatMenu';
+import { useNotifyItem } from '../components/Notify';
 import { SceneEmptyHome } from '../components/Art';
 
 // Rentals: every property and unit, and everything about running them.
@@ -224,6 +225,7 @@ function LeaseRow({ unit, lease, tenant, room, place }: { unit: Unit; lease: Lea
   const [ending, setEnding] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [editUnit, setEditUnit] = useState(false);
+  const [notifyItems, notifyDrawer] = useNotifyItem(lease);
   const line = currentLine(state, lease, today)!;
   // A deposit waiting to be confirmed for this tenant: show it instead of "late".
   const found = trayItems(state, today).some((t) => t.kind === 'match' && t.suggestion?.leaseId === lease.id);
@@ -247,6 +249,7 @@ function LeaseRow({ unit, lease, tenant, room, place }: { unit: Unit; lease: Lea
         {toSend ? <button className="btn primary" onClick={() => act.resendReceipt(toSend.id)}>Send receipt</button> : found && line.state !== 'paid' ? <button className="btn primary" onClick={() => nav('/today')}>Confirm</button> : isLate ? <button className="btn primary" onClick={() => setLate(lease)}>Late rent options</button>
           : line.state !== 'paid' ? <button className="btn" onClick={() => setPay(true)}>Mark paid</button> : null}
         <UnitMenu items={[
+          ...notifyItems,
           { label: 'View lease', onClick: () => setViewLease(true) },
           { label: 'Raise rent', onClick: () => setRaise(true) },
           ...(lease.end ? [] : [{ label: 'End lease', onClick: () => setEnding(true) }]),
@@ -255,6 +258,7 @@ function LeaseRow({ unit, lease, tenant, room, place }: { unit: Unit; lease: Lea
         ]} />
       </span>
       {ending && <EndLeaseDrawer lease={lease} onClose={() => setEnding(false)} />}
+      {notifyDrawer}
       {editUnit && <UnitForm propertyId={unit.propertyId} unit={unit} onClose={() => setEditUnit(false)} />}
       {deleting && <DeleteTenantDrawer tenant={tenant} onClose={() => setDeleting(false)} onEndInstead={() => { setDeleting(false); setEnding(true); }} />}
       {raise && <RaiseRent lease={lease} onClose={() => setRaise(false)} />}
