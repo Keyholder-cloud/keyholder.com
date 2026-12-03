@@ -4,7 +4,7 @@ import { Link, NavLink, useParams } from 'react-router-dom';
 import { useStore } from '../data/store';
 import { portfolio, scopeState, worthIt } from '../lib/finance';
 import type { AppState } from '../data/types';
-import { PortfolioCard, PropertyPicker, ReturnsBelow, WorthBelow } from '../components/PortfolioCharts';
+import { PortfolioCard, PropertyPicker, ReturnsBelow } from '../components/PortfolioCharts';
 import { fmt0 } from '../lib/money';
 import { PropertyCard } from '../components/levels';
 import { PropertyForm } from '../components/forms';
@@ -39,7 +39,7 @@ export function Portfolio() {
         <PropertyPicker props={props} units={state.units} picked={picked} onChange={setPick} />
       </div>
       {!props.length ? <Overview s={s} /> : returns ? <><PortfolioCard key="returns" view="returns" s={s} today={today} /><ReturnsBelow s={s} today={today} /></>
-        : <><PortfolioCard key="worth" view="worth" s={s} today={today} /><WorthBelow s={s} today={today} /><Overview s={s} /></>}
+        : <><PortfolioCard key="worth" view="worth" s={s} today={today} /><Overview s={s} /></>}
     </div>
   );
 }

@@ -93,7 +93,7 @@ function notScheduled(s: AppState, to: string) {
 // ---------------------------------------------------------------- A line chart with hover, and an optional projection
 
 type Pt = { date: string; v: number };
-export function LineChart({ pts, ahead, band, color, label, fmtTip, estCount = 0 }: { pts: Pt[]; ahead?: Pt[]; band?: [Pt[], Pt[]]; color: string; label: string; fmtTip: (p: Pt, i: number) => string; estCount?: number }) {
+export function LineChart({ pts, ahead, band, color, label, fmtTip, fmtAhead, estCount = 0 }: { pts: Pt[]; ahead?: Pt[]; band?: [Pt[], Pt[]]; color: string; label: string; fmtTip: (p: Pt, i: number) => string; fmtAhead?: (p: Pt, i: number) => string; estCount?: number }) {
   const [hover, setHover] = useState<number | null>(null);
   const uid = useId().replace(/:/g, '');
   const W = 700, H = 250, L = 56, R = 16, T = 14, B = 28;
@@ -124,10 +124,16 @@ export function LineChart({ pts, ahead, band, color, label, fmtTip, estCount = 0
   }
   const near = (d: string) => Math.abs(x(d) - x(now.date)) < 34;
   const aheadLabels = ahead ? ahead.filter((_, i) => i > 0 && i % Math.max(1, Math.ceil(ahead.length / 3)) === 0).map((p) => p.date) : [];
-  const h = hover !== null ? pts[hover] : null;
+  // Hover covers the history and, after today, each projected year (ahead[0] is today).
+  const hov = [...pts, ...(ahead ? ahead.slice(1) : [])];
+  const h = hover !== null ? hov[hover] : null;
+  const hAhead = hover !== null && hover >= pts.length;
+  const tip = h && hover !== null ? (hAhead ? (fmtAhead ?? fmtTip)(h, hover - pts.length + 1) : fmtTip(h, hover)) : '';
+  // One point a year: each December on long histories, and each projected year.
+  const yearDots = years > 2.5 ? pts.filter((p, i) => i < pts.length - 1 && p.date.slice(5, 7) === '12') : [];
   return (
     <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={label} style={{ display: 'block', touchAction: 'pan-y' }}
-      onMouseMove={(e) => { const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * W; let best = 0; pts.forEach((p, i) => { if (Math.abs(x(p.date) - px) < Math.abs(x(pts[best].date) - px)) best = i; }); setHover(best); }}
+      onMouseMove={(e) => { const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * W; let best = 0; hov.forEach((p, i) => { if (Math.abs(x(p.date) - px) < Math.abs(x(hov[best].date) - px)) best = i; }); setHover(best); }}
       onMouseLeave={() => setHover(null)}>
       <defs>
         <linearGradient id={`gu-${uid}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={color} stopOpacity=".22" /><stop offset="1" stopColor={color} stopOpacity=".02" /></linearGradient>
@@ -146,16 +152,18 @@ export function LineChart({ pts, ahead, band, color, label, fmtTip, estCount = 0
         </g>); })}
       {ahead && <><line x1={x(now.date)} x2={x(now.date)} y1={T} y2={y(vmin)} stroke="var(--ink-faint)" strokeDasharray="2 3" />
         <path d={path(ahead)} fill="none" stroke="#4F46E5" strokeWidth="2.5" strokeDasharray="6 4" />
-        <text x={W - R - 2} y={y(ahead[ahead.length - 1].v) + 16} textAnchor="end" fontSize="11" fontWeight="700" fill="#4F46E5">{k(ahead[ahead.length - 1].v)}</text></>}
+        {ahead.slice(1).map((p) => <circle key={p.date} cx={x(p.date)} cy={y(p.v)} r="3.5" fill="var(--paper-raised)" stroke="#4F46E5" strokeWidth="2" />)}
+        <text x={W - R - 2} y={y(ahead[ahead.length - 1].v) + 18} textAnchor="end" fontSize="11" fontWeight="700" fill="#4F46E5">{k(ahead[ahead.length - 1].v)}</text></>}
+      {yearDots.map((p) => <circle key={p.date} cx={x(p.date)} cy={y(p.v)} r="3" fill="var(--paper-raised)" stroke={sign(p.v)} strokeWidth="2" />)}
       <circle cx={x(now.date)} cy={y(now.v)} r="4.5" fill={sign(now.v)} />
       {xLabels.filter((d) => !near(d)).map((d) => <text key={d} x={x(d)} y={H - 8} textAnchor="middle" fontSize="11" fill="var(--ink-soft)">{lab(d)}</text>)}
       <text x={x(now.date)} y={H - 8} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--ink)">Now</text>
       {aheadLabels.map((d) => <text key={d} x={x(d)} y={H - 8} textAnchor="middle" fontSize="11" fill="var(--ink-soft)">{d.slice(0, 4)}</text>)}
       {h && hover !== null && <g pointerEvents="none">
         <line x1={x(h.date)} x2={x(h.date)} y1={T} y2={y(vmin)} stroke="var(--ink-faint)" strokeDasharray="3 3" />
-        <circle cx={x(h.date)} cy={y(h.v)} r="5" fill="var(--paper-raised)" stroke={sign(h.v)} strokeWidth="2.5" />
-        <g transform={`translate(${Math.min(Math.max(x(h.date) - 120, L), W - R - 240)},${Math.max(T, y(h.v) - 56)})`}><rect width="240" height="42" rx="8" fill="#111827" />
-          <text x="10" y="17" fontSize="11" fill="#D1D5DB">{monLong(h.date)}</text><text x="10" y="33" fontSize="12.5" fontWeight="700" fill="#fff">{fmtTip(h, hover)}</text></g></g>}
+        <circle cx={x(h.date)} cy={y(h.v)} r="5" fill="var(--paper-raised)" stroke={hAhead ? '#4F46E5' : sign(h.v)} strokeWidth="2.5" />
+        <g transform={`translate(${Math.min(Math.max(x(h.date) - 135, L), W - R - 270)},${Math.max(T, y(h.v) - 56)})`}><rect width="270" height="42" rx="8" fill="#111827" />
+          <text x="10" y="17" fontSize="11" fill="#D1D5DB">{monLong(h.date)}{hAhead ? ' · projection' : ''}</text><text x="10" y="33" fontSize="12.5" fontWeight="700" fill="#fff">{tip}</text></g></g>}
     </svg>
   );
 }
@@ -243,8 +251,9 @@ export function PortfolioCard({ view, s, today }: { view: PfView; s: AppState; t
         </div><Pills items={['6M', '1Y', '5Y', 'MAX', '+10Y']} value={range} onChange={setRange} label="Period" /></div>
         <LineChart pts={hist.map((x) => ({ date: x.date, v: x.yours }))} color="#039855" label={`Net worth ${fmt0(now.yours)}${end ? `, ${k(end.yours)} by ${end.date.slice(0, 4)} at ${BASE}% a year` : ''}`}
           ahead={base?.map((x) => ({ date: x.date, v: x.yours }))} band={proj ? [proj[0].map((x) => ({ date: x.date, v: x.yours })), proj[2].map((x) => ({ date: x.date, v: x.yours }))] : undefined}
-          estCount={hEst} fmtTip={(pt, i) => `${fmt0(pt.v)} net worth${hist[i]?.est ? ' (estimate)' : ''}`} />
-        <div className="tiny soft pf-legend">{hEst > 0 && <span><i className="est" />Estimated</span>}<span><i className="so-far" />{hEst > 0 ? 'From what you entered' : 'So far'}</span>{proj && <><span><i className="proj" />Projection</span><span><i className="range" />Range</span></>}<span>Hover a month to see it.</span></div>
+          estCount={hEst} fmtTip={(pt, i) => `${fmt0(pt.v)} net worth${hist[i]?.est ? ' (estimate)' : ''}`}
+          fmtAhead={(pt, j) => `${fmt0(pt.v)} at ${BASE}% · ${k(proj![0][j].yours)} to ${k(proj![2][j].yours)}`} />
+        <div className="tiny soft pf-legend">{hEst > 0 && <span><i className="est" />Estimated</span>}<span><i className="so-far" />{hEst > 0 ? 'From what you entered' : 'So far'}</span>{proj && <><span><i className="proj" />Projection</span><span><i className="range" />Range</span></>}<span>{proj ? 'Hover a month or a year to see it.' : 'Hover a month to see it.'}</span></div>
       </div>
       <aside className="pf-side">
         <table className="pf-kv"><thead><tr><th /><th>Today</th>{end && <th className="ahead">{end.date.slice(0, 4)}</th>}</tr></thead><tbody>
@@ -264,33 +273,6 @@ export function PortfolioCard({ view, s, today }: { view: PfView; s: AppState; t
         <div className="tiny soft" style={{ marginTop: 8 }}>An illustration, not a forecast or advice.</div>
         {missing}
       </aside>
-    </section>
-  );
-}
-
-// ---------------------------------------------------------------- Net worth tab: the projection, year by year
-
-/** Each year ahead (today first): worth, mortgage owed and net worth at the middle growth rate, with the low-high range. */
-export function WorthBelow({ s, today }: { s: AppState; today: string }) {
-  const proj = useMemo(() => GROWTH.map((g) => projectNetWorth(s, today, YEARS_AHEAD, g)), [s, today]);
-  const base = proj[GROWTH.indexOf(BASE)];
-  if (!base.length || !base[0].value) return null;
-  return (
-    <section className="sheet pf-sec" id="pf-years">
-      <div className="pf-sec-h"><h2>Year by year</h2><span className="small soft">Prices rising {BASE}% a year · range at {GROWTH[0]}% to {GROWTH[2]}%</span></div>
-      <div className="table-scroll"><table className="ledger" style={{ marginTop: 8 }}>
-        <thead><tr><th>Year</th><th className="num">Worth</th><th className="num">Mortgage owed</th><th className="num">Net worth</th><th className="num">Gain from today</th><th className="num">Range ({GROWTH[0]}%–{GROWTH[2]}%)</th></tr></thead>
-        <tbody>{base.map((x, i) => (
-          <tr key={x.date} className={i === 0 ? 'pf-now' : ''}>
-            <td>{i === 0 ? 'Today' : `${monShort(x.date)} ${x.date.slice(0, 4)}`}</td>
-            <td className="num">{fmt0(x.value)}</td>
-            <td className="num">{fmt0(x.owed)}</td>
-            <td className="num"><strong>{fmt0(x.yours)}</strong></td>
-            <td className="num">{i === 0 ? '—' : `+${fmt0(x.yours - base[0].yours)}`}</td>
-            <td className="num soft">{i === 0 ? '—' : `${k(proj[0][i].yours)} to ${k(proj[2][i].yours)}`}</td>
-          </tr>))}</tbody>
-      </table></div>
-      <p className="tiny soft" style={{ marginBottom: 0 }}>Starts from today's value (what you paid, or your latest estimate). The mortgage is paid as now and renewed at the same rate, with no new borrowing. Rent left over, selling costs, taxes and inflation are not included. An illustration, not a forecast or advice.</p>
     </section>
   );
 }
