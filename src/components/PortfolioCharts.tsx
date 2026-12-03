@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { AppState, Lease, Property } from '../data/types';
 import { addDays, addMonths } from '../lib/dates';
@@ -96,7 +96,16 @@ type Pt = { date: string; v: number };
 export function LineChart({ pts, ahead, band, color, label, fmtTip, fmtAhead, estCount = 0 }: { pts: Pt[]; ahead?: Pt[]; band?: [Pt[], Pt[]]; color: string; label: string; fmtTip: (p: Pt, i: number) => string; fmtAhead?: (p: Pt, i: number) => string; estCount?: number }) {
   const [hover, setHover] = useState<number | null>(null);
   const uid = useId().replace(/:/g, '');
-  const W = 700, H = 250, L = 56, R = 16, T = 14, B = 28;
+  // The chart fills the height of its card (the side panel can be taller): the drawing is re-proportioned to the
+  // box, so text stays the same size instead of stretching.
+  const box = useRef<HTMLDivElement>(null);
+  const [H, setH] = useState(250);
+  useEffect(() => {
+    const el = box.current; if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => { const r = el.getBoundingClientRect(); if (r.width > 0 && r.height > 0) setH(Math.max(200, Math.min(560, Math.round((700 * r.height) / r.width)))); });
+    ro.observe(el); return () => ro.disconnect();
+  }, []);
+  const W = 700, L = 56, R = 16, T = 14, B = 28;
   const all = [...pts, ...(ahead ?? []), ...(band ? band[1] : [])];
   if (pts.length < 2) return <p className="small soft" style={{ padding: '40px 0', textAlign: 'center' }}>Not enough records yet to draw this. It fills in as rent, costs and mortgage payments are recorded.</p>;
   const t0 = Date.parse(pts[0].date), t1 = Date.parse(all.reduce((a, p) => (p.date > a ? p.date : a), pts[pts.length - 1].date));
@@ -132,7 +141,8 @@ export function LineChart({ pts, ahead, band, color, label, fmtTip, fmtAhead, es
   // One point a year: each December on long histories, and each projected year.
   const yearDots = years > 2.5 ? pts.filter((p, i) => i < pts.length - 1 && p.date.slice(5, 7) === '12') : [];
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={label} style={{ display: 'block', touchAction: 'pan-y' }}
+    <div className="pf-plot" ref={box}>
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" height="100%" role="img" aria-label={label} style={{ display: 'block', touchAction: 'pan-y' }}
       onMouseMove={(e) => { const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * W; let best = 0; hov.forEach((p, i) => { if (Math.abs(x(p.date) - px) < Math.abs(x(hov[best].date) - px)) best = i; }); setHover(best); }}
       onMouseLeave={() => setHover(null)}>
       <defs>
@@ -153,7 +163,7 @@ export function LineChart({ pts, ahead, band, color, label, fmtTip, fmtAhead, es
       {ahead && <><line x1={x(now.date)} x2={x(now.date)} y1={T} y2={y(vmin)} stroke="var(--ink-faint)" strokeDasharray="2 3" />
         <path d={path(ahead)} fill="none" stroke="#4F46E5" strokeWidth="2.5" strokeDasharray="6 4" />
         {ahead.slice(1).map((p) => <circle key={p.date} cx={x(p.date)} cy={y(p.v)} r="3.5" fill="var(--paper-raised)" stroke="#4F46E5" strokeWidth="2" />)}
-        <text x={W - R - 2} y={y(ahead[ahead.length - 1].v) + 18} textAnchor="end" fontSize="11" fontWeight="700" fill="#4F46E5">{k(ahead[ahead.length - 1].v)}</text></>}
+        <text x={W - R - 10} y={y(ahead[ahead.length - 1].v) - 10} textAnchor="end" fontSize="11" fontWeight="700" fill="#4F46E5">{k(ahead[ahead.length - 1].v)}</text></>}
       {yearDots.map((p) => <circle key={p.date} cx={x(p.date)} cy={y(p.v)} r="3" fill="var(--paper-raised)" stroke={sign(p.v)} strokeWidth="2" />)}
       <circle cx={x(now.date)} cy={y(now.v)} r="4.5" fill={sign(now.v)} />
       {xLabels.filter((d) => !near(d)).map((d) => <text key={d} x={x(d)} y={H - 8} textAnchor="middle" fontSize="11" fill="var(--ink-soft)">{lab(d)}</text>)}
@@ -165,6 +175,7 @@ export function LineChart({ pts, ahead, band, color, label, fmtTip, fmtAhead, es
         <g transform={`translate(${Math.min(Math.max(x(h.date) - 135, L), W - R - 270)},${Math.max(T, y(h.v) - 56)})`}><rect width="270" height="42" rx="8" fill="#111827" />
           <text x="10" y="17" fontSize="11" fill="#D1D5DB">{monLong(h.date)}{hAhead ? ' · projection' : ''}</text><text x="10" y="33" fontSize="12.5" fontWeight="700" fill="#fff">{tip}</text></g></g>}
     </svg>
+    </div>
   );
 }
 
