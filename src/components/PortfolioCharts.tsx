@@ -2,7 +2,7 @@ import { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { AppState, Lease, Property } from '../data/types';
 import { addDays, addMonths } from '../lib/dates';
-import { monthlyDue, netWorthMonthly, picture, portfolio, projectNetWorth } from '../lib/finance';
+import { ROUGH_RATE, monthlyDue, netWorthMonthly, picture, portfolio, projectNetWorth } from '../lib/finance';
 import { fmt0, fmtShort } from '../lib/money';
 import { portfolioReturn } from '../lib/silver';
 
@@ -267,7 +267,7 @@ export function PortfolioCard({ view, s, today }: { view: PfView; s: AppState; t
         <ul className="tiny soft pf-assume">
           <li><strong>Prices rise {BASE}% a year</strong> in the projection (shaded: {GROWTH[0]}% to {GROWTH[2]}%). Prices can also fall.</li>
           <li><strong>Starting value</strong>: what you paid, or your own estimate.</li>
-          <li><strong>Mortgage</strong> paid as now, renewed at the same rate, no new borrowing.</li>
+          <li><strong>Mortgage</strong> paid as now, renewed at the same rate, no new borrowing.{s.properties.some((p) => !p.archived && !p.mortgageFree && p.approxMortgageBalance !== undefined && !s.mortgages.some((m) => m.propertyId === p.id)) ? ` A rough balance is paid down by your monthly payment at ${ROUGH_RATE}% (25 years if no payment is given); add the mortgage details for an exact schedule.` : ''}</li>
           <li><strong>Not included</strong>: rent left over, selling costs, taxes, inflation.</li>
         </ul>
         <div className="tiny soft" style={{ marginTop: 8 }}>An illustration, not a forecast or advice.</div>

@@ -875,6 +875,19 @@ function balanceBefore(balance: Cents, ratePct: number, payment: Cents, months: 
   for (let k = Math.round((months * perYear) / 12); k > 0; k--) b = (b + payment) / (1 + i);
   return Math.round(b);
 }
+/**
+ * A rough balance paid down: what is left after `months` monthly payments at `ratePct`. With no payment given, the
+ * payment that clears it in 25 years is assumed.
+ */
+export function roughBalanceAfter(balance: Cents, monthlyPayment: Cents | undefined, months: number, ratePct = ROUGH_RATE): Cents {
+  const i = periodicRate(ratePct, 12);
+  const pay = monthlyPayment || mortgagePayment(balance, ratePct, 25, 'monthly');
+  let b = balance;
+  for (let k = 0; k < Math.round(months) && b > 0; k++) b = Math.max(0, b * (1 + i) - pay);
+  return Math.round(b);
+}
+/** The rate assumed for a rough mortgage (a balance and maybe a monthly payment, no schedule). */
+export const ROUGH_RATE = 4.5;
 const monthsBetween = (a: ISODate, b: ISODate) => (Date.parse(b) - Date.parse(a)) / (30.4375 * 86400_000);
 
 /**
@@ -899,7 +912,7 @@ function owedOn(state: AppState, prop: Property, date: ISODate, today: ISODate):
   }
   if (prop.approxMortgageBalance !== undefined) {
     if (date >= today || !prop.approxMortgagePayment) return { owed: prop.approxMortgageBalance, est: date < today, ok: true };
-    return { owed: balanceBefore(prop.approxMortgageBalance, 4.5, prop.approxMortgagePayment, monthsBetween(date, today)), est: true, ok: true };
+    return { owed: balanceBefore(prop.approxMortgageBalance, ROUGH_RATE, prop.approxMortgagePayment, monthsBetween(date, today)), est: true, ok: true };
   }
   return { owed: 0, est: false, ok: false };
 }
@@ -934,7 +947,8 @@ export function netWorthMonthly(state: AppState, today: ISODate, from: ISODate):
  * a year from today's value. One point a year, today first. Properties without a value are left out.
  */
 export function projectNetWorth(state: AppState, today: ISODate, years: number, growthPct: number): { date: ISODate; value: Cents; owed: Cents; yours: Cents }[] {
-  const props = state.properties.filter((p) => !p.archived && propertyValue(state, p, today).basis !== 'none');
+  // The same properties as today's net worth: a value, and a mortgage that is known (or none).
+  const props = state.properties.filter((p) => !p.archived && propertyValue(state, p, today).basis !== 'none' && owedAt(state, p, today).known);
   const out: { date: ISODate; value: Cents; owed: Cents; yours: Cents }[] = [];
   for (let t = 0; t <= years; t++) {
     const d = addMonths(today, t * 12);
@@ -943,7 +957,9 @@ export function projectNetWorth(state: AppState, today: ISODate, years: number, 
       const own = p.ownershipPct / 100;
       value += Math.round(propertyValue(state, p, today).value * Math.pow(1 + growthPct / 100, t) * own);
       const m = state.mortgages.find((x) => x.propertyId === p.id);
-      owed += Math.round((m ? mortgageBalanceAt(m, d) : t === 0 ? owedAt(state, p, today).owed : p.approxMortgageBalance ?? 0) * own);
+      // The mortgage keeps being paid: by its schedule, or a rough balance paid down by the monthly payment.
+      const rough = !m && !p.mortgageFree && p.approxMortgageBalance !== undefined;
+      owed += Math.round((m ? mortgageBalanceAt(m, d) : rough ? roughBalanceAfter(p.approxMortgageBalance!, p.approxMortgagePayment, t * 12) : owedAt(state, p, today).owed) * own);
     }
     out.push({ date: d, value, owed, yours: value - owed });
   }

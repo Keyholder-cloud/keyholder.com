@@ -78,4 +78,18 @@ describe('portfolio charts', () => {
     const monthly = { ...one, expenses: [0, 1, 2].map((k) => ({ ...one.expenses[0], id: `m${k}`, date: `2026-0${k + 1}-10`, amount: 10_000 })) };
     expect(spreadBill(monthly, monthly.expenses[0])).toBeNull();
   });
+  it('projection: a rough mortgage (balance and monthly payment, no schedule) goes down each year as it is paid', () => {
+    const s = seedState(undefined, today);
+    const p = { ...s.properties[0], approxMortgageBalance: 40_000_000, approxMortgagePayment: 250_000, mortgageFree: false };
+    const one = { ...s, properties: [p], mortgages: [] };
+    const pr = projectNetWorth(one, today, 10, 5);
+    expect(pr[0].owed).toBe(40_000_000);
+    expect(pr[0].yours).toBe(portfolio(one, today).yours);
+    for (let t = 1; t <= 10; t++) expect(pr[t].owed).toBeLessThan(pr[t - 1].owed);
+    // $2,500 a month at 4.5% on $400,000: about $18,000 interest, so about $12,000-$12,500 off the first year.
+    expect(40_000_000 - pr[1].owed).toBeGreaterThan(1_200_000); expect(40_000_000 - pr[1].owed).toBeLessThan(1_250_000);
+    // No payment given: assumed paid off over 25 years, still going down.
+    const noPay = projectNetWorth({ ...one, properties: [{ ...p, approxMortgagePayment: undefined }] }, today, 10, 5);
+    expect(noPay[10].owed).toBeLessThan(noPay[0].owed);
+  });
 });
