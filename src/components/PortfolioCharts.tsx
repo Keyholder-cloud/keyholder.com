@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { AppState, Lease, Property } from '../data/types';
 import { addDays, addMonths } from '../lib/dates';
@@ -16,7 +16,7 @@ const BASE = 5;
 const YEARS_AHEAD = 10;
 
 const monthEnd = (d: string) => addDays(addMonths(`${d.slice(0, 7)}-01`, 1), -1);
-const k = (c: number) => { const n = c / 100; return Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(n >= 1e7 ? 0 : 2).replace(/\.?0+$/, '')}M` : `$${Math.round(n / 1000).toLocaleString('en-CA')}k`; };
+const k = (c: number): string => { if (c < 0) return `−${k(-c)}`; const n = c / 100; return n >= 1e6 ? `$${(n / 1e6).toFixed(n >= 1e7 ? 0 : 2).replace(/\.?0+$/, '')}M` : `$${Math.round(n / 1000).toLocaleString('en-CA')}k`; };
 const monShort = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-CA', { month: 'short' });
 const monLong = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-CA', { month: 'long', year: 'numeric' });
 
@@ -93,18 +93,23 @@ function notScheduled(s: AppState, to: string) {
 // ---------------------------------------------------------------- A line chart with hover, and an optional projection
 
 type Pt = { date: string; v: number };
-function LineChart({ pts, ahead, band, color, label, fmtTip, estCount = 0 }: { pts: Pt[]; ahead?: Pt[]; band?: [Pt[], Pt[]]; color: string; label: string; fmtTip: (p: Pt, i: number) => string; estCount?: number }) {
+export function LineChart({ pts, ahead, band, color, label, fmtTip, estCount = 0 }: { pts: Pt[]; ahead?: Pt[]; band?: [Pt[], Pt[]]; color: string; label: string; fmtTip: (p: Pt, i: number) => string; estCount?: number }) {
   const [hover, setHover] = useState<number | null>(null);
+  const uid = useId().replace(/:/g, '');
   const W = 700, H = 250, L = 56, R = 16, T = 14, B = 28;
   const all = [...pts, ...(ahead ?? []), ...(band ? band[1] : [])];
   if (pts.length < 2) return <p className="small soft" style={{ padding: '40px 0', textAlign: 'center' }}>Not enough records yet to draw this. It fills in as rent, costs and mortgage payments are recorded.</p>;
   const t0 = Date.parse(pts[0].date), t1 = Date.parse(all.reduce((a, p) => (p.date > a ? p.date : a), pts[pts.length - 1].date));
-  const vmax = Math.max(...all.map((p) => p.v), 0) * 1.08 || 1, vmin = Math.min(0, ...all.map((p) => p.v));
+  const vmin = Math.min(0, ...all.map((p) => p.v)) * 1.08, vmax = Math.max(...all.map((p) => p.v), 0) * 1.08 || Math.max(1, -vmin * 0.1);
   const x = (d: string) => L + ((Date.parse(d) - t0) / (t1 - t0 || 1)) * (W - L - R);
   const y = (v: number) => T + (1 - (v - vmin) / (vmax - vmin)) * (H - T - B);
   const path = (ps: Pt[]) => ps.map((p, i) => `${i ? 'L' : 'M'}${x(p.date).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
   const now = pts[pts.length - 1];
-  const ticks = [vmin < 0 ? vmin : 0, (vmax + Math.min(0, vmin)) / 2, vmax];
+  // A datum at 0: above it the line and shading are green, below it red.
+  const ticks = vmin < 0 ? [vmin, 0, vmax] : [0, vmax / 2, vmax];
+  const RED = '#D92D20';
+  const sign = (v: number) => (v < 0 ? RED : color);
+  const y0 = y(0);
   const years = (t1 - t0) / (365 * 86400_000);
   // Labels on the calendar, not on the points: each New Year (every few years on long spans), or each month (every
   // few months) on short ones, with January shown as its year. None too close to "Now".
@@ -124,23 +129,31 @@ function LineChart({ pts, ahead, band, color, label, fmtTip, estCount = 0 }: { p
     <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={label} style={{ display: 'block', touchAction: 'pan-y' }}
       onMouseMove={(e) => { const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * W; let best = 0; pts.forEach((p, i) => { if (Math.abs(x(p.date) - px) < Math.abs(x(pts[best].date) - px)) best = i; }); setHover(best); }}
       onMouseLeave={() => setHover(null)}>
-      <defs><linearGradient id={`g-${color.slice(1)}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={color} stopOpacity=".22" /><stop offset="1" stopColor={color} stopOpacity="0" /></linearGradient></defs>
-      {ticks.map((t, i) => <g key={i}><line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke="var(--rule)" /><text x={L - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="var(--ink-soft)">{k(t)}</text></g>)}
+      <defs>
+        <linearGradient id={`gu-${uid}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={color} stopOpacity=".22" /><stop offset="1" stopColor={color} stopOpacity=".02" /></linearGradient>
+        <linearGradient id={`gd-${uid}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={RED} stopOpacity=".02" /><stop offset="1" stopColor={RED} stopOpacity=".22" /></linearGradient>
+        <clipPath id={`up-${uid}`}><rect x="0" y="0" width={W} height={y0} /></clipPath>
+        <clipPath id={`dn-${uid}`}><rect x="0" y={y0} width={W} height={H - y0} /></clipPath>
+      </defs>
+      {ticks.map((t, i) => <g key={i}><line x1={L} x2={W - R} y1={y(t)} y2={y(t)} stroke={t === 0 ? 'var(--ink-faint)' : 'var(--rule)'} strokeWidth={t === 0 ? 1.5 : 1} /><text x={L - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fontWeight={t === 0 ? 700 : 400} fill="var(--ink-soft)">{t === 0 ? '$0' : k(t)}</text></g>)}
       {ahead && <rect x={x(now.date)} y={T} width={W - R - x(now.date)} height={H - T - B} fill="var(--paper-sunk)" opacity=".6" />}
       {band && <path d={`${path(band[1])} ${band[0].slice().reverse().map((p) => `L${x(p.date).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ')} Z`} fill="#4F46E5" fillOpacity=".09" />}
-      <path d={`${path(pts)} L${x(now.date)},${y(Math.max(vmin, 0))} L${x(pts[0].date)},${y(Math.max(vmin, 0))} Z`} fill={`url(#g-${color.slice(1)})`} />
-      {estCount > 0 && <path d={path(pts.slice(0, estCount + 1))} fill="none" stroke={color} strokeOpacity=".55" strokeWidth="2.5" strokeDasharray="5 4" strokeLinejoin="round" />}
-      <path d={path(pts.slice(estCount))} fill="none" stroke={color} strokeWidth="2.5" strokeLinejoin="round" />
-      {ahead && <><line x1={x(now.date)} x2={x(now.date)} y1={T} y2={y(Math.max(vmin, 0))} stroke="var(--ink-faint)" strokeDasharray="2 3" />
+      {(['up', 'dn'] as const).map((side) => { const c = side === 'up' ? color : RED; return (
+        <g key={side} clipPath={`url(#${side}-${uid})`}>
+          <path d={`${path(pts)} L${x(now.date)},${y0} L${x(pts[0].date)},${y0} Z`} fill={`url(#g${side === 'up' ? 'u' : 'd'}-${uid})`} />
+          {estCount > 0 && <path d={path(pts.slice(0, estCount + 1))} fill="none" stroke={c} strokeOpacity=".55" strokeWidth="2.5" strokeDasharray="5 4" strokeLinejoin="round" />}
+          <path d={path(pts.slice(estCount))} fill="none" stroke={c} strokeWidth="2.5" strokeLinejoin="round" />
+        </g>); })}
+      {ahead && <><line x1={x(now.date)} x2={x(now.date)} y1={T} y2={y(vmin)} stroke="var(--ink-faint)" strokeDasharray="2 3" />
         <path d={path(ahead)} fill="none" stroke="#4F46E5" strokeWidth="2.5" strokeDasharray="6 4" />
         <text x={W - R - 2} y={y(ahead[ahead.length - 1].v) + 16} textAnchor="end" fontSize="11" fontWeight="700" fill="#4F46E5">{k(ahead[ahead.length - 1].v)}</text></>}
-      <circle cx={x(now.date)} cy={y(now.v)} r="4.5" fill={color} />
+      <circle cx={x(now.date)} cy={y(now.v)} r="4.5" fill={sign(now.v)} />
       {xLabels.filter((d) => !near(d)).map((d) => <text key={d} x={x(d)} y={H - 8} textAnchor="middle" fontSize="11" fill="var(--ink-soft)">{lab(d)}</text>)}
       <text x={x(now.date)} y={H - 8} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--ink)">Now</text>
       {aheadLabels.map((d) => <text key={d} x={x(d)} y={H - 8} textAnchor="middle" fontSize="11" fill="var(--ink-soft)">{d.slice(0, 4)}</text>)}
       {h && hover !== null && <g pointerEvents="none">
-        <line x1={x(h.date)} x2={x(h.date)} y1={T} y2={y(Math.max(vmin, 0))} stroke="var(--ink-faint)" strokeDasharray="3 3" />
-        <circle cx={x(h.date)} cy={y(h.v)} r="5" fill="var(--paper-raised)" stroke={color} strokeWidth="2.5" />
+        <line x1={x(h.date)} x2={x(h.date)} y1={T} y2={y(vmin)} stroke="var(--ink-faint)" strokeDasharray="3 3" />
+        <circle cx={x(h.date)} cy={y(h.v)} r="5" fill="var(--paper-raised)" stroke={sign(h.v)} strokeWidth="2.5" />
         <g transform={`translate(${Math.min(Math.max(x(h.date) - 120, L), W - R - 240)},${Math.max(T, y(h.v) - 56)})`}><rect width="240" height="42" rx="8" fill="#111827" />
           <text x="10" y="17" fontSize="11" fill="#D1D5DB">{monLong(h.date)}</text><text x="10" y="33" fontSize="12.5" fontWeight="700" fill="#fff">{fmtTip(h, hover)}</text></g></g>}
     </svg>
@@ -251,6 +264,33 @@ export function PortfolioCard({ view, s, today }: { view: PfView; s: AppState; t
         <div className="tiny soft" style={{ marginTop: 8 }}>An illustration, not a forecast or advice.</div>
         {missing}
       </aside>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- Net worth tab: the projection, year by year
+
+/** Each year ahead (today first): worth, mortgage owed and net worth at the middle growth rate, with the low-high range. */
+export function WorthBelow({ s, today }: { s: AppState; today: string }) {
+  const proj = useMemo(() => GROWTH.map((g) => projectNetWorth(s, today, YEARS_AHEAD, g)), [s, today]);
+  const base = proj[GROWTH.indexOf(BASE)];
+  if (!base.length || !base[0].value) return null;
+  return (
+    <section className="sheet pf-sec" id="pf-years">
+      <div className="pf-sec-h"><h2>Year by year</h2><span className="small soft">Prices rising {BASE}% a year · range at {GROWTH[0]}% to {GROWTH[2]}%</span></div>
+      <div className="table-scroll"><table className="ledger" style={{ marginTop: 8 }}>
+        <thead><tr><th>Year</th><th className="num">Worth</th><th className="num">Mortgage owed</th><th className="num">Net worth</th><th className="num">Gain from today</th><th className="num">Range ({GROWTH[0]}%–{GROWTH[2]}%)</th></tr></thead>
+        <tbody>{base.map((x, i) => (
+          <tr key={x.date} className={i === 0 ? 'pf-now' : ''}>
+            <td>{i === 0 ? 'Today' : `${monShort(x.date)} ${x.date.slice(0, 4)}`}</td>
+            <td className="num">{fmt0(x.value)}</td>
+            <td className="num">{fmt0(x.owed)}</td>
+            <td className="num"><strong>{fmt0(x.yours)}</strong></td>
+            <td className="num">{i === 0 ? '—' : `+${fmt0(x.yours - base[0].yours)}`}</td>
+            <td className="num soft">{i === 0 ? '—' : `${k(proj[0][i].yours)} to ${k(proj[2][i].yours)}`}</td>
+          </tr>))}</tbody>
+      </table></div>
+      <p className="tiny soft" style={{ marginBottom: 0 }}>Starts from today's value (what you paid, or your latest estimate). The mortgage is paid as now and renewed at the same rate, with no new borrowing. Rent left over, selling costs, taxes and inflation are not included. An illustration, not a forecast or advice.</p>
     </section>
   );
 }
