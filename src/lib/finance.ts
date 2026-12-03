@@ -386,7 +386,29 @@ export function trackedFrom(state: AppState, prop: Property): ISODate | undefine
   return dates[0];
 }
 
-export function picture(state: AppState, from: ISODate, to: ISODate, opts: { propertyId?: string } = {}): Picture {
+/**
+ * The days an insurance or property tax payment covers, for smoothing the charts: from the day it was paid until the
+ * next payment of the same kind for that property (at most 12 months); with no later payment, 12 months for
+ * insurance and to the end of that year for property tax. Payments made monthly (the next one within 45 days) are
+ * not spread. Null when the expense is not one of these.
+ */
+export function spreadBill(state: AppState, e: Expense): { from: ISODate; to: ISODate } | null {
+  if (e.category !== 'insurance' && e.category !== 'property-tax') return null;
+  const next = state.expenses.filter((x) => x.propertyId === e.propertyId && x.category === e.category && x.date > e.date && x.id !== e.id)
+    .map((x) => x.date).sort()[0];
+  const cap = addDays(addMonths(e.date, 12), -1);
+  if (next && next <= addDays(e.date, 45)) return null;
+  let to = next ? addDays(next, -1) : e.category === 'insurance' ? cap : `${e.date.slice(0, 4)}-12-31`;
+  if (to > cap) to = cap;
+  return to > e.date ? { from: e.date, to } : null;
+}
+
+/**
+ * `smooth` (the Portfolio charts only; taxes and everything else stay on cash): rent counts in the month it is for
+ * (on its due date), not the day it arrived, and insurance and property tax paid in a lump are spread over the months
+ * they cover (see spreadBill). Totals over full periods stay the same; only the month-by-month shape changes.
+ */
+export function picture(state: AppState, from: ISODate, to: ISODate, opts: { propertyId?: string; smooth?: boolean } = {}): Picture {
   // A property archived (sold) during the period still counts for it: its rent and costs up to that day are real.
   const props = state.properties.filter((p) => (!p.archived || (!!p.archivedOn && p.archivedOn >= from)) && (!opts.propertyId || p.id === opts.propertyId));
   const propIds = new Set(props.map((p) => p.id));
@@ -395,8 +417,14 @@ export function picture(state: AppState, from: ISODate, to: ISODate, opts: { pro
   const leases = state.leases.filter((l) => unitIds.has(l.unitId));
   const leaseIds = new Set(leases.map((l) => l.id));
 
+  const leaseById = new Map(leases.map((l) => [l.id, l]));
+  const rentDay = (p: Payment) => {
+    if (!opts.smooth) return p.date;
+    const l = leaseById.get(p.leaseId)!;
+    return l.start.slice(0, 7) === p.period ? l.start : dueDate(p.period, l.dueDay);
+  };
   let rentCollected = state.payments
-    .filter((p) => !p.voided && leaseIds.has(p.leaseId) && p.date >= from && p.date <= to)
+    .filter((p) => !p.voided && leaseIds.has(p.leaseId) && rentDay(p) >= from && rentDay(p) <= to)
     .reduce((a, p) => a + p.amount, 0);
   // Months the landlord said were paid before Keyholder (the lease's paidThrough) count as rent collected on their
   // due date (from the purchase date when it is known).
@@ -424,7 +452,18 @@ export function picture(state: AppState, from: ISODate, to: ISODate, opts: { pro
 
   let opex = 0, capital = 0;
   for (const e of state.expenses) {
-    if (!propIds.has(e.propertyId) || e.date < from || e.date > to) continue;
+    if (!propIds.has(e.propertyId)) continue;
+    const spread = opts.smooth && e.kind !== 'capital' ? spreadBill(state, e) : null;
+    if (spread) {
+      // The part of the bill for the days of [from, to] that it covers.
+      const a = from > spread.from ? from : spread.from, b = to < spread.to ? to : spread.to;
+      if (a > b) continue;
+      const days = (x: ISODate, y: ISODate) => (Date.parse(y) - Date.parse(x)) / 86400_000 + 1;
+      const prop = props.find((p) => p.id === e.propertyId)!;
+      opex += Math.round(rentalPortion(e, prop.rentalSharePct) * (days(a, b) / days(spread.from, spread.to)));
+      continue;
+    }
+    if (e.date < from || e.date > to) continue;
     const prop = props.find((p) => p.id === e.propertyId)!;
     const portion = rentalPortion(e, prop.rentalSharePct);
     if (e.kind === 'capital') capital += portion; else opex += portion;

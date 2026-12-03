@@ -62,7 +62,7 @@ function returnsSeries(s: AppState, from: string, today: string): Month[] {
   for (let m = `${from.slice(0, 7)}-01`; m <= today; m = addMonths(m, 1)) {
     const start = m < from ? from : m;
     const to = monthEnd(m) > today ? today : monthEnd(m);
-    const p = picture(s, start, to);
+    const p = picture(s, start, to, { smooth: true });
     let inc = p.rentCollected + p.otherIncome, costs = p.opex, est = false;
     if (to < first && !inc) {
       est = true;
@@ -204,7 +204,7 @@ export function PortfolioCard({ view, s, today }: { view: PfView; s: AppState; t
           {(p.arrearsLoss > 0 || p.capital > 0) && <div className="tiny soft" style={{ marginTop: 6 }}>Not counted: {[p.arrearsLoss > 0 && `${fmt0(p.arrearsLoss)} rent still owing (until it arrives)`, p.capital > 0 && `${fmt0(p.capital)} of improvements (they add to the value)`].filter(Boolean).join(' and ')}.</div>}
           <div className="pf-side-h" style={{ marginTop: 16 }}>Compared</div>
           <div className="small soft" style={{ lineHeight: 1.6 }}>Your money: <strong className="up">{pr.pct === null ? '—' : `${pr.pct.toFixed(1)}% a year`}</strong><br />{gic?.label}: {gic?.pct.toFixed(1)}% · {idx?.label}: {idx?.pct.toFixed(1)}%</div>
-          <div className="tiny soft" style={{ marginTop: 12, lineHeight: 1.6 }}>Counted each month: rent received, less running costs and mortgage payments, plus the mortgage paid off. "On your money" divides the past 12 months by what you paid (or your estimate) less what is owed.</div>
+          <div className="tiny soft" style={{ marginTop: 12, lineHeight: 1.6 }}>Counted each month: rent received (in the month it is for), less running costs and mortgage payments, plus the mortgage paid off. Insurance and property tax paid in a lump are spread over the months they cover. "On your money" divides the past 12 months by what you paid (or your estimate) less what is owed.</div>
           {missing}
         </aside>
       </section>
@@ -263,12 +263,12 @@ export function ReturnsBelow({ s, today }: { s: AppState; today: string }) {
     const out: { m: string; inn: number; out: number }[] = [];
     for (let m = `${addMonths(today, -11).slice(0, 7)}-01`; m <= today; m = addMonths(m, 1)) {
       const to = monthEnd(m) > today ? today : monthEnd(m);
-      const p = picture(s, m, to); const inn = p.rentCollected + p.otherIncome;
+      const p = picture(s, m, to, { smooth: true }); const inn = p.rentCollected + p.otherIncome;
       out.push({ m, inn, out: inn - p.kept });
     }
     return out;
   }, [s, today]);
-  const p = useMemo(() => picture(s, addDays(addMonths(today, -12), 1), today), [s, today]);
+  const p = useMemo(() => picture(s, addDays(addMonths(today, -12), 1), today, { smooth: true }), [s, today]);
   const inc = p.rentCollected + p.otherIncome;
   const W = 1000, H = 230, L = 46, B = 26, T = 22;
   const max = Math.max(...months.flatMap((x) => [x.inn, x.out]), 1) * 1.1;

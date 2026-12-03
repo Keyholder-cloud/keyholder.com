@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { seedState } from '../data/seed';
-import { netWorthMonthly, portfolio, projectNetWorth, scopeState, valueOn } from './finance';
+import { netWorthMonthly, picture, portfolio, projectNetWorth, scopeState, spreadBill, valueOn } from './finance';
 
 const today = '2026-11-20';
 describe('portfolio charts', () => {
@@ -61,5 +61,21 @@ describe('portfolio charts', () => {
     for (let i = 1; i < h.length; i++) { expect(h[i].owed).toBeLessThanOrEqual(h[i - 1].owed); expect(h[i].value).toBeGreaterThanOrEqual(h[i - 1].value); }
     expect(h.find((x) => x.date === '2026-09-30')!.est).toBe(true);
     expect(h[h.length - 1].yours).toBe(portfolio(one, today).yours);
+  });
+  it('smoothed months: rent in the month it is for, yearly insurance spread over the year; the year total is the same', () => {
+    const s = seedState(undefined, today);
+    const p = s.properties[0]; const l = s.leases.find((x) => s.units.some((u) => u.id === x.unitId && u.propertyId === p.id))!;
+    const one = { ...s, payments: [{ id: 'x', leaseId: l.id, date: '2026-02-02', amount: 100_000, method: 'etransfer' as const, period: '2026-01', source: 'manual' as const, createdAt: '' }],
+      expenses: [{ id: 'i', propertyId: p.id, date: '2026-01-10', amount: 120_000, vendor: 'Insurer', category: 'insurance' as const, kind: 'current' as const, scope: 'direct' as const, createdAt: '' }],
+      mortgages: [], income: [] };
+    expect(spreadBill(one, one.expenses[0])).toEqual({ from: '2026-01-10', to: '2027-01-09' });
+    const jan = picture(one, '2026-01-01', '2026-01-31', { smooth: true }), feb = picture(one, '2026-02-01', '2026-02-28', { smooth: true });
+    expect(jan.rentCollected).toBe(100_000); expect(feb.rentCollected).toBe(0);
+    expect(picture(one, '2026-02-01', '2026-02-28').rentCollected).toBe(100_000); // cash, as for taxes
+    expect(feb.opex).toBeGreaterThan(9_000); expect(feb.opex).toBeLessThan(10_000);
+    expect(picture(one, '2026-01-10', '2027-01-09', { smooth: true }).opex).toBe(120_000);
+    // Paid monthly: not spread.
+    const monthly = { ...one, expenses: [0, 1, 2].map((k) => ({ ...one.expenses[0], id: `m${k}`, date: `2026-0${k + 1}-10`, amount: 10_000 })) };
+    expect(spreadBill(monthly, monthly.expenses[0])).toBeNull();
   });
 });
