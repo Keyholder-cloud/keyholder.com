@@ -859,9 +859,11 @@ function watch(pg, errors, label) {
         if ((await outbox(`rita.${tag}@tenant-e2e.ca`)).length !== ritaBefore || (await api(pg, '/api/state')).body.data.notices.length !== notesBefore) throw new Error('the test copy reached the tenant or saved a lease');
         await pg.click('#lease-next');
         // Sign and send: typed signature, online signing for the tenant
+        const leasesBefore = new Set((await api(pg, '/api/state')).body.data.notices.filter((x) => x.formId === 'on-lease').map((x) => x.id));
         await pg.waitForSelector('#fw-lease-send >> text=secure link'); await pg.waitForSelector('.drawer .slide-confirm', { timeout: 15000 });
         await approve(pg);
-        const n = await until(async () => (await api(pg, '/api/state')).body.data.notices.find((x) => x.formId === 'on-lease' && x.signing?.landlord && x.signing?.sentAt && x.details?.termEnd === '2027-11-30'), 15000, 'the lease signed and sent');
+        // Rita already has a month-to-month lease from move-in (same default end date), so look only at leases made here.
+        const n = await until(async () => (await api(pg, '/api/state')).body.data.notices.find((x) => x.formId === 'on-lease' && !leasesBefore.has(x.id) && x.signing?.landlord && x.signing?.sentAt && x.details?.termEnd === '2027-11-30'), 15000, 'the lease signed and sent');
         if (n.status !== 'sent' || n.official.version !== '2229E (2020/12)') throw new Error(JSON.stringify({ s: n.status }));
         const P = 'form1[0].page1[0].body[0].';
         if (n.official.values[`${P}section4[0].question2[0].choice1[0]`] !== true || n.official.values[`${P}section4[0].question2[0].date[0]`] !== '2027/11/30') throw new Error('term not on the form');
