@@ -117,68 +117,78 @@ function HomeView({ k, many, back, right }: { k: string; many: boolean; back: ()
   return (
     <div className="acct-page apply-page portal">
       {top(right)}
-      <div className="acct-card apply-card" id="pt-home">
-        {many && <button className="btn ghost small" onClick={back} style={{ marginBottom: 8 }}><Icon name="back" size={15} />Your rentals</button>}
-        <h1 style={{ marginBottom: 4 }}>Hello {v.me.split(' ')[0]}</h1>
-        <p className="apply-facts"><span><Icon name="pin" size={15} />{v.place}</span><span><Icon name="user" size={15} />Landlord: {v.landlord}</span></p>
+      <div className="pt-wrap apply-card" id="pt-home">
+        <header className="pt-head">
+          {many && <button className="btn ghost small pt-back" onClick={back}><Icon name="back" size={15} />Your rentals</button>}
+          <h1>Hello {v.me.split(' ')[0]}</h1>
+          <p className="apply-facts"><span><Icon name="pin" size={15} />{v.place}</span><span><Icon name="user" size={15} />Landlord: {v.landlord}</span></p>
+        </header>
+        <nav className="pt-tabs" role="tablist" aria-label="Your portal">{tabs.map(([id, label, icon]) => <button key={id} role="tab" aria-selected={tab === id} id={`pt-tab-${id}`} className={tab === id ? 'on' : ''} onClick={() => { setTab(id); setAsking(false); }}><Icon name={icon} size={18} /><span>{label}</span></button>)}</nav>
         {!active && <p className="callout warn" id="pt-readonly"><Icon name="info" size={16} /> Your tenancy has ended. You can read and download everything here for 12 months after you moved out.</p>}
-        <nav className="pt-tabs" role="tablist">{tabs.map(([id, label, icon]) => <button key={id} role="tab" aria-selected={tab === id} id={`pt-tab-${id}`} className={tab === id ? 'on' : ''} onClick={() => { setTab(id); setAsking(false); }}><Icon name={icon} size={16} />{label}</button>)}</nav>
 
-        {tab === 'home' && <>
+        {tab === 'home' && <div className="pt-stack">
           <div className="pt-cards">
-            <div className={`pt-card ${v.balance.owing > 0 ? 'owing' : 'ok'}`} id="pt-balance">
+            <section className={`pt-panel pt-card ${v.balance.owing > 0 ? 'owing' : 'ok'}`} id="pt-balance">
               <small>Rent</small>
-              {v.balance.owing > 0 ? <strong>{fmt(v.balance.owing)} owing</strong> : <strong><Icon name="check" size={18} /> Paid up</strong>}
-              {v.balance.next && <span className="small">Next: {fmt(v.balance.next.amount)} due {fmtDate(v.balance.next.date)}</span>}
-              {!v.balance.next && v.rent && active && <span className="small">{fmt(v.rent.amount)} a month</span>}
-            </div>
-            <div className={`pt-card ${v.insurance && v.insurance.expires >= new Date().toISOString().slice(0, 10) ? 'ok' : 'warn'}`} id="pt-ins-card">
-              <small>Tenant insurance</small>
-              {v.insurance ? <><strong>On file</strong><span className="small">Ends {fmtDate(v.insurance.expires)}</span></> : <><strong>Not on file</strong><span className="small">Upload a copy below</span></>}
-            </div>
+              {v.balance.owing > 0 ? <strong>{fmt(v.balance.owing)} owing</strong> : <strong><Icon name="check" size={20} /> Paid up</strong>}
+              {v.balance.next && <span>Next: {fmt(v.balance.next.amount)} due {fmtDate(v.balance.next.date)}</span>}
+              {v.rent && <span className="soft small">{fmt(v.rent.amount)} a month, due on day {v.rent.dueDay}. Started {fmtDate(v.rent.start)}{v.rent.end ? `, ends ${fmtDate(v.rent.end)}` : ''}.</span>}
+            </section>
+            <Insurance k={k} v={v} reload={load} />
           </div>
-          {active && <button className="btn primary acct-login-btn" id="pt-new-repair" onClick={() => { setTab('repairs'); setAsking(true); }}><Icon name="wrench" size={16} />Ask for a repair</button>}
-          <Insurance k={k} v={v} reload={load} />
-          {v.rent && <p className="small soft" style={{ marginTop: 16 }}>Your lease: {fmt(v.rent.amount)} a month, due on day {v.rent.dueDay}. Started {fmtDate(v.rent.start)}{v.rent.end ? `, ends ${fmtDate(v.rent.end)}` : ''}. To change your contact details, ask {v.landlord}.</p>}
-        </>}
+          {active && <section className="pt-panel pt-action">
+            <span className="pt-action-icon"><Icon name="wrench" size={22} /></span>
+            <div><h2>Something needs fixing?</h2><p className="soft small">Send a request with photos. You can follow it here.</p></div>
+            <button className="btn primary" id="pt-new-repair" onClick={() => { setTab('repairs'); setAsking(true); }}>Ask for a repair</button>
+          </section>}
+        </div>}
 
         {tab === 'repairs' && (asking && active
-          ? <RepairForm k={k} cancel={() => setAsking(false)} done={() => { setAsking(false); void load(); }} />
+          ? <section className="pt-panel"><h2 className="pt-h">Ask for a repair</h2><RepairForm k={k} cancel={() => setAsking(false)} done={() => { setAsking(false); void load(); }} /></section>
           : <Repairs k={k} v={v} ask={() => setAsking(true)} />)}
 
-        {tab === 'documents' && <section id="pt-docs">
+        {tab === 'documents' && <section className="pt-panel" id="pt-docs">
+          <h2 className="pt-h">Documents</h2>
           {!v.documents.length ? <p className="soft">No documents yet. Your lease, inspection reports and any notices from {v.landlord} show here.</p>
             : <ul className="pt-rows">{v.documents.map((d) => (
-              <li key={d.id}><Icon name={d.kind === 'lease' ? 'key' : d.kind === 'inspection' ? 'check' : 'paper'} size={18} />
+              <li key={d.id}><span className="pt-row-icon"><Icon name={d.kind === 'lease' ? 'key' : d.kind === 'inspection' ? 'check' : 'paper'} size={18} /></span>
                 <span><strong>{d.title}</strong><small>{fmtDate(d.date)}</small></span>
                 {d.pdf ? <a className="btn small" href={`${base(k)}/documents/${encodeURIComponent(d.id)}`} target="_blank" rel="noopener"><Icon name="download" size={14} />PDF</a> : <small className="soft">Paper copy</small>}</li>))}</ul>}
         </section>}
 
-        {tab === 'payments' && <section id="pt-payments">
+        {tab === 'payments' && <section className="pt-panel" id="pt-payments">
+          <h2 className="pt-h">Payments</h2>
           {!v.payments.length ? <p className="soft">No payments recorded yet.</p>
             : <ul className="pt-rows">{v.payments.map((p) => (
-              <li key={p.id}><Icon name="cash" size={18} />
-                <span><strong>{fmt(p.amount)} · {p.what}</strong><small>{fmtDate(p.date)} · {p.method}</small></span>
+              <li key={p.id}><span className="pt-row-icon"><Icon name="cash" size={18} /></span>
+                <span><strong>{fmt(p.amount)} · {months(p.what)}</strong><small>{fmtDate(p.date)} · {p.method}</small></span>
                 {p.receipt ? <a className="btn small" href={`${base(k)}/receipts/${encodeURIComponent(p.receipt.id)}`} target="_blank" rel="noopener"><Icon name="download" size={14} />Receipt #{p.receipt.number}</a> : <small className="soft">No receipt yet</small>}</li>))}</ul>}
         </section>}
 
-        <p className="tiny soft" style={{ marginTop: 20 }}>Your tenant portal, sent by Keyholder for {v.landlord}. Only you can see it ({v.me}).</p>
+        <p className="pt-foot">Your tenant portal, sent by Keyholder for {v.landlord}. Only you can see it ({v.me}). To change your contact details, ask {v.landlord}.</p>
       </div>
     </div>
   );
 }
 
+/** Dates in a repair's notes (2026-12-08) read as dates (Dec 8, 2026). */
+const days = (text: string) => text.replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (x) => fmtDate(x));
+/** A month in a payment (2026-12) reads as December 2026. */
+const months = (text: string) => text.replace(/\b(\d{4})-(\d{2})\b(?!-)/g, (_x, y: string, m: string) => `${new Date(Number(y), Number(m) - 1, 1).toLocaleString('en-CA', { month: 'long' })} ${y}`);
+
 function Repairs({ k, v, ask }: { k: string; v: View; ask: () => void }) {
   return (
-    <section id="pt-repairs">
-      {v.access === 'active' && <button className="btn primary" id="pt-ask" onClick={ask}><Icon name="plus" size={16} />Ask for a repair</button>}
-      {!v.repairs.length ? <p className="soft" style={{ marginTop: 12 }}>No repair requests yet.</p> : <ul className="pt-repairs">{v.repairs.map((r) => (
-        <li key={r.id} className={`pt-repair ${r.status}`}>
+    <section id="pt-repairs" className="pt-stack">
+      <div className="pt-section-head"><h2 className="pt-h">Repair requests</h2>
+        {v.access === 'active' && <button className="btn primary" id="pt-ask" onClick={ask}><Icon name="plus" size={16} />Ask for a repair</button>}</div>
+      {!v.repairs.length ? <p className="pt-panel soft">No repair requests yet.</p> : <ul className="pt-repairs pt-stack">{v.repairs.map((r) => (
+        <li key={r.id} className={`pt-panel pt-repair ${r.status}`}>
           <div className="pt-repair-head"><strong>{r.title}</strong><span className={`status ${r.status === 'done' ? 'paid' : r.status === 'declined' ? 'vacant' : 'due'}`}>{r.status === 'new' ? 'Sent' : r.status === 'scheduled' ? 'Scheduled' : r.status === 'done' ? 'Fixed' : 'Declined'}</span></div>
-          <p className="small soft" style={{ margin: '2px 0 6px' }}>{r.area} · {r.urgencyLabel} · sent {when(r.createdAt)}{r.by !== v.me ? ` by ${r.by}` : ''}</p>
-          <p className="small" style={{ margin: 0 }}><strong>{r.statusLine}.</strong>{r.declinedReason ? ` ${r.declinedReason}` : ''}</p>
+          <p className="small soft pt-repair-meta">{r.area} · {r.urgencyLabel} · sent {when(r.createdAt)}{r.by !== v.me ? ` by ${r.by}` : ''}</p>
+          <p className="pt-repair-now">{days(r.statusLine)}.{r.declinedReason ? ` ${r.declinedReason}` : ''}</p>
           {!!r.photos.length && <div className="in-photos">{r.photos.map((p) => <a key={p} className="in-thumb" href={`${base(k)}/files/${p}`} target="_blank" rel="noopener"><img src={`${base(k)}/files/${p}`} alt="Repair photo" /></a>)}</div>}
-          <ol className="pt-timeline">{r.history.map((h, i) => <li key={i}><span>{when(h.at)}</span>{h.text}</li>)}</ol>
+          <details className="pt-history"><summary>History ({r.history.length})</summary>
+            <ol className="pt-timeline">{r.history.map((h, i) => <li key={i}><span>{when(h.at)}</span>{days(h.text)}</li>)}</ol></details>
         </li>))}</ul>}
     </section>
   );
@@ -258,10 +268,12 @@ function Insurance({ k, v, reload }: { k: string; v: View; reload: () => void })
     catch (x) { setMsg((x as Error).message); } finally { setBusy(false); }
   };
   return (
-    <section className="pt-insurance" id="pt-insurance">
-      <h2 className="apply-h"><Icon name="shield" size={18} />Tenant insurance</h2>
-      {v.insurance ? <p className="small">On file{v.insurance.insurer ? ` (${v.insurance.insurer})` : ''}, ends <strong>{fmtDate(v.insurance.expires)}</strong>. <a href={`${base(k)}/files/${v.insurance.fileId}`} target="_blank" rel="noopener">View your copy</a>. We remind you 30 days before it ends.</p>
-        : <p className="small soft">Many leases ask for tenant insurance. Upload a photo or PDF of your policy, with the date it ends.</p>}
+    <section className={`pt-panel pt-card ${v.insurance && v.insurance.expires >= new Date().toISOString().slice(0, 10) ? 'ok' : 'warn'}`} id="pt-ins-card">
+      <small>Tenant insurance</small>
+      <strong>{v.insurance ? 'On file' : 'Not on file'}</strong>
+      <div id="pt-insurance">
+      {v.insurance ? <p>Ends {fmtDate(v.insurance.expires)}{v.insurance.insurer ? ` · ${v.insurance.insurer}` : ''}<br /><span className="soft small">We remind you 30 days before. <a href={`${base(k)}/files/${v.insurance.fileId}`} target="_blank" rel="noopener">View your copy</a></span></p>
+        : <p className="soft small">Many leases ask for it. Upload a photo or PDF of your policy.</p>}
       {msg && <p className="small" role="status" id="pt-ins-msg">{msg}</p>}
       {active && !open && <button className="btn small" id="pt-ins-open" onClick={() => setOpen(true)}><Icon name="plus" size={14} />{v.insurance ? 'Upload a new copy' : 'Upload my insurance'}</button>}
       {active && open && <form onSubmit={(e) => void save(e)} className="pt-ins-form">
@@ -270,6 +282,7 @@ function Insurance({ k, v, reload }: { k: string; v: View; reload: () => void })
           <label className="field"><span>Insurance company (optional)</span><input className="input" id="pt-ins-co" maxLength={120} value={insurer} onChange={(e) => setInsurer(e.target.value)} /></label></div>
         <div className="row" style={{ gap: 8 }}><button type="button" className="btn ghost" onClick={() => setOpen(false)}>Cancel</button><button className="btn primary" id="pt-ins-save" disabled={!file || !expires || busy}>{busy ? 'Saving…' : 'Save'}</button></div>
       </form>}
+      </div>
     </section>
   );
 }
