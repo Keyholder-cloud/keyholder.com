@@ -38,10 +38,10 @@ export function useSpreadsheet(): [MenuItem[], React.ReactNode, () => void] {
     { label: 'Download blank template', icon: 'paper', onClick: embedded ? undefined : () => void template() },
     { label: 'Download my portfolio', icon: 'print', onClick: embedded ? undefined : () => void portfolio() },
   ];
-  return [items, open ? <ImportDrawer onClose={() => setOpen(false)} onTemplate={() => void template()} /> : null, () => setOpen(true)];
+  return [items, open ? <ImportDrawer onClose={() => setOpen(false)} onTemplate={() => void template()} onPortfolio={() => void portfolio()} /> : null, () => setOpen(true)];
 }
 
-function ImportDrawer({ onClose, onTemplate }: { onClose: () => void; onTemplate: () => void }) {
+function ImportDrawer({ onClose, onTemplate, onPortfolio }: { onClose: () => void; onTemplate: () => void; onPortfolio: () => void }) {
   const { state, act, today } = useStore();
   const [plan, setPlan] = useState<ImportPlan | null>(null);
   const [name, setName] = useState('');
@@ -62,7 +62,10 @@ function ImportDrawer({ onClose, onTemplate }: { onClose: () => void; onTemplate
   const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
   return (
     <Drawer title="Import from a spreadsheet" onClose={onClose} wide
-      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button>
+      footer={<>
+        {/* Everything already in Keyholder, in the template's layout: to keep a copy, or to edit and upload again. */}
+        <button type="button" className="btn ghost" id="imp-portfolio" style={{ marginRight: 'auto' }} disabled={embedded} onClick={onPortfolio} title="Your properties, units, tenants and rent received, as an Excel file"><Icon name="print" size={16} />Download my current portfolio</button>
+        <button className="btn ghost" onClick={onClose}>Cancel</button>
         {plan && <button className="btn primary" id="imp-go" disabled={!count || !!plan.overLimit} onClick={go}><Icon name="check" size={16} />Import {count ? n(count, 'change') : ''}</button>}</>}>
       {!plan && (
         <>
