@@ -5,10 +5,11 @@ import { fmtDate } from '../lib/dates';
 import { api } from '../data/api';
 import { Status } from './charts';
 import { fmtMoney, isLive, isSuper, live, sup, toast, useSupport } from './store';
-import { DEFAULT_UNIT_CENTS, type Promotion } from './data';
+import { type Promotion } from './data';
+import { FREE_UNITS, PLAN_NAME, PLUS_UNITS } from '../data/plans';
 import { KEY_FIELDS, OPTION_LABEL, SERVICES, STATE_LABEL, type ServiceId, type ServiceInfo, type ServiceState } from './connections';
 
-// The super user's pages: the Landlord plan price and promotions, and the API keys for the services Keyholder
+// The super user's pages: the Plus and Pro prices and promotions, and the API keys for the services Keyholder
 // connects to (with Start fresh for real bank data, under them). Admins and support staff can look but not change
 // (the server checks this too).
 
@@ -26,16 +27,22 @@ function OnlySuper() {
 export function Pricing() {
   const s = useSupport();
   const canEdit = isSuper(s);
-  const cur = s.platform.unitCents;
-  const [price, setPrice] = useState((cur / 100).toFixed(2));
-  const cents = Math.round(Number(price.replace(/[$,\s]/g, '')) * 100);
-  const okPrice = Number.isFinite(cents) && cents >= 0 && cents <= 100_000;
-  // Subscribers by the price they pay (the price when they subscribed).
+  const cur = { plus: s.platform.plusCents, pro: s.platform.proCents };
+  const [price, setPrice] = useState({ plus: (cur.plus / 100).toFixed(2), pro: (cur.pro / 100).toFixed(2) });
+  const toCents = (v: string) => Math.round(Number(v.replace(/[$,\s]/g, '')) * 100);
+  const cents = { plus: toCents(price.plus), pro: toCents(price.pro) };
+  const okCents = (c: number) => Number.isFinite(c) && c >= 0 && c <= 100_000;
+  const okPrice = okCents(cents.plus) && okCents(cents.pro);
+  const priceChanged = cents.plus !== cur.plus || cents.pro !== cur.pro;
+  // Subscribers by plan and the price they pay (the price when they subscribed).
   const groups = useMemo(() => {
-    const m = new Map<number, number>();
-    for (const c of live(s).filter((x) => x.plan === 'landlord')) m.set(c.unitPrice ?? DEFAULT_UNIT_CENTS, (m.get(c.unitPrice ?? DEFAULT_UNIT_CENTS) ?? 0) + 1);
+    const m = new Map<string, number>();
+    for (const c of live(s).filter((x) => x.plan !== 'starter')) {
+      const k = `${PLAN_NAME[c.plan]} at ${fmtMoney(c.price ?? (c.plan === 'plus' ? cur.plus : cur.pro), 2)}`;
+      m.set(k, (m.get(k) ?? 0) + 1);
+    }
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
-  }, [s]);
+  }, [s]); // eslint-disable-line react-hooks/exhaustive-deps
   const [p, setP] = useState({ code: '', kind: 'percent' as Promotion['kind'], value: '', months: '3', endsOn: '', maxUses: '' });
   const code = p.code.trim().toUpperCase();
   const value = p.kind === 'percent' ? Math.round(Number(p.value)) : Math.round(Number(p.value) * 100);
@@ -44,8 +51,9 @@ export function Pricing() {
   const okPromo = CODE.test(code) && !taken && Number.isFinite(value) && value >= 1 && (p.kind === 'amount' || value <= 100) && months >= 1 && months <= 36 && (!p.maxUses || Number(p.maxUses) >= 1);
 
   const savePrice = (e: FormEvent) => {
-    e.preventDefault(); if (!okPrice || cents === cur) return;
-    sup((d) => { d.platform.unitCents = cents; }, { action: 'Price changed', detail: `Landlord plan: ${fmtMoney(cur, 2)} → ${fmtMoney(cents, 2)} per unit a month (new subscribers)` }, 'Price saved. New subscribers pay the new price.');
+    e.preventDefault(); if (!okPrice || !priceChanged) return;
+    sup((d) => { d.platform.plusCents = cents.plus; d.platform.proCents = cents.pro; },
+      { action: 'Price changed', detail: `Plus ${fmtMoney(cur.plus, 2)} → ${fmtMoney(cents.plus, 2)}, Pro ${fmtMoney(cur.pro, 2)} → ${fmtMoney(cents.pro, 2)} a month (new subscribers)` }, 'Prices saved. New subscribers pay the new prices.');
   };
   const addPromo = (e: FormEvent) => {
     e.preventDefault(); if (!okPromo) return;
@@ -72,16 +80,17 @@ export function Pricing() {
 
   return (
     <>
-      <PageHead eyebrow="Super user" title="Price & promotions" sub="The Landlord plan price, promo codes and the rates landlords compare with" />
+      <PageHead eyebrow="Super user" title="Price & promotions" sub="The Plus and Pro prices, promo codes and the rates landlords compare with" />
       <section className="sp-card sp-sec" id="price">
-        <h2 className="sp-h3">Landlord plan price</h2>
-        <p className="sp-price-now"><strong>{fmtMoney(cur, 2)}</strong> per unit, a month</p>
-        <p className="sp-small">Shown on the website's Pricing page. A new price applies to new subscribers only: everyone else keeps the price they signed up at.</p>
-        {groups.length > 0 && <ul className="sp-mini">{groups.map(([c, n]) => <li key={c}>{plural(n, 'subscriber')} at {fmtMoney(c, 2)}</li>)}</ul>}
+        <h2 className="sp-h3">Plan prices</h2>
+        <p className="sp-price-now"><strong>Plus {fmtMoney(cur.plus, 2)}</strong> · <strong>Pro {fmtMoney(cur.pro, 2)}</strong> a month, per account</p>
+        <p className="sp-small">Free: 1 property, up to {FREE_UNITS} units. Plus: up to {PLUS_UNITS} units. Pro: any number of units and bank connection. Shown on the website's Pricing page. A new price applies to new subscribers only: everyone else keeps the price they signed up at.</p>
+        {groups.length > 0 && <ul className="sp-mini">{groups.map(([k, n]) => <li key={k}>{plural(n, 'subscriber')}: {k}</li>)}</ul>}
         {canEdit ? (
           <form className="sp-inline-form" onSubmit={savePrice}>
-            <label className="field"><span className="label">New price per unit, a month ($)</span><input id="sp-price" className="input" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
-            <button className="btn primary" disabled={!okPrice || cents === cur}>Save price</button>
+            <label className="field"><span className="label">Plus, a month ($)</span><input id="sp-price-plus" className="input" inputMode="decimal" value={price.plus} onChange={(e) => setPrice({ ...price, plus: e.target.value })} /></label>
+            <label className="field"><span className="label">Pro, a month ($)</span><input id="sp-price" className="input" inputMode="decimal" value={price.pro} onChange={(e) => setPrice({ ...price, pro: e.target.value })} /></label>
+            <button className="btn primary" disabled={!okPrice || !priceChanged}>Save prices</button>
           </form>
         ) : <OnlySuper />}
       </section>
@@ -113,7 +122,7 @@ export function Pricing() {
             {taken && <p className="sp-small acct-error">That code already exists.</p>}
           </form>
         ) : <OnlySuper />}
-        <p className="sp-small">Landlords enter a code when they upgrade to the Landlord plan. Codes start working at checkout once card payments (Stripe) are on.</p>
+        <p className="sp-small">Landlords enter a code when they upgrade to Plus or Pro. Codes start working at checkout once card payments (Stripe) are on.</p>
       </section>
 
       <section className="sp-card sp-sec" id="benchmarks">

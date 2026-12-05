@@ -8,6 +8,7 @@ import { Status } from './charts';
 import { PriorityChip } from './Inbox';
 import { customerOf, fmtMoney, health, HEALTH_LABEL, isLive, live, mrr, sup, useSupport } from './store';
 import type { Customer, Health } from './data';
+import { PLAN_NAME } from '../data/plans';
 
 const tone = (h: Health) => (h === 'good' ? 'good' : h === 'watch' ? 'warn' : 'bad') as 'good' | 'warn' | 'bad';
 const ago = (d: string, today: string) => { const n = daysBetween(d, today); return n === 0 ? 'Today' : n === 1 ? 'Yesterday' : `${n} days ago`; };
@@ -29,7 +30,7 @@ export function Customers() {
       <PageHead eyebrow="Support" title="Customers" sub={`${live(s).length} landlords`} />
       <div className="sp-filters">
         <label className="sp-filter-q"><Icon name="search" size={16} /><span className="sr-only">Search customers</span><input className="input" value={q} onChange={(e) => { setQ(e.target.value); setShown(25); }} placeholder="Name, email, city" /></label>
-        <select className="input" aria-label="Plan" value={plan} onChange={(e) => setPlan(e.target.value)}><option value="">All plans</option><option value="landlord">Paid</option><option value="starter">Free</option></select>
+        <select className="input" aria-label="Plan" value={plan} onChange={(e) => setPlan(e.target.value)}><option value="">All plans</option><option value="landlord">Pro</option><option value="plus">Plus</option><option value="starter">Free</option></select>
         <select className="input" aria-label="Health" value={hl} onChange={(e) => setHl(e.target.value)}><option value="">Any health</option>{(['good', 'watch', 'risk'] as Health[]).map((h) => <option key={h} value={h}>{HEALTH_LABEL[h]}</option>)}</select>
         <select className="input" aria-label="Province" value={prov} onChange={(e) => setProv(e.target.value)}><option value="">All provinces</option>{PROVINCES.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}</select>
         <select className="input" aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}><option value="new">Newest</option><option value="active">Last active</option><option value="units">Most units</option><option value="name">A–Z</option></select>
@@ -41,7 +42,7 @@ export function Customers() {
           <tbody>{rows.slice(0, shown).map((c) => (
             <tr key={c.id} className="click">
               <td><Link to={`/support/customers/${c.id}`} className="sp-cust"><strong>{c.name}</strong><span>{c.email}</span></Link></td>
-              <td>{c.plan === 'landlord' ? 'Paid' : 'Free'}</td>
+              <td>{PLAN_NAME[c.plan]}</td>
               <td className="num">{c.units}</td>
               <td>{c.city}, {c.province}</td>
               <td className="date">{fmtDate(c.signedUp)}</td>
@@ -78,10 +79,10 @@ export function CustomerPage() {
       </PageHead>
       {c.deleted ? <div className="callout warn">Account deleted. Only the audit log keeps a record.</div> : null}
       <div className="sp-tiles small">
-        <div className="sp-fact"><span>Plan</span><strong>{c.plan === 'landlord' ? 'Paid' : 'Free'}</strong></div>
+        <div className="sp-fact"><span>Plan</span><strong>{PLAN_NAME[c.plan]}</strong></div>
         <div className="sp-fact"><span>Units</span><strong>{c.units}</strong></div>
         <div className="sp-fact"><span>Properties · tenants</span><strong>{c.properties} · {c.tenants}</strong></div>
-        <div className="sp-fact"><span>Monthly</span><strong>{fmtMoney(mrr(c, s.platform.unitCents))}</strong></div>
+        <div className="sp-fact"><span>Monthly</span><strong>{fmtMoney(mrr(c, s.platform))}</strong></div>
         <div className="sp-fact"><span>Receipts sent</span><strong>{c.receiptsSent}</strong></div>
         <div className="sp-fact"><span>Joined · active</span><strong>{fmtDate(c.signedUp)} · {ago(c.lastActive, s.today)}</strong></div>
       </div>
@@ -109,7 +110,7 @@ export function CustomerPage() {
             <h2 className="sp-h3">Actions</h2>
             <button className="btn" onClick={() => change(() => undefined, 'Sign-in link resent', `Link sent to ${c.email}`, c.email)}><Icon name="mail" size={16} />Resend sign-in link</button>
             <div className="field"><span className="label">Plan</span>
-              <div className="seg" role="group" aria-label="Plan">{(['starter', 'landlord'] as const).map((p) => <button key={p} aria-pressed={c.plan === p} onClick={() => c.plan !== p && change((x) => { x.plan = p; x.paymentStatus = p === 'landlord' ? 'ok' : 'none'; x.unitPrice = p === 'landlord' ? s.platform.unitCents : undefined; }, 'Plan changed', `Now on the ${p === 'landlord' ? 'paid' : 'free'} plan`, `${c.name} → ${p === 'landlord' ? 'Paid' : 'Free'}`)}>{p === 'landlord' ? 'Paid' : 'Free'}</button>)}</div></div>
+              <div className="seg" role="group" aria-label="Plan">{(['starter', 'plus', 'landlord'] as const).map((p) => <button key={p} aria-pressed={c.plan === p} onClick={() => c.plan !== p && change((x) => { x.plan = p; x.paymentStatus = p === 'starter' ? 'none' : 'ok'; x.price = p === 'plus' ? s.platform.plusCents : p === 'landlord' ? s.platform.proCents : undefined; }, 'Plan changed', `Now on ${PLAN_NAME[p]}`, `${c.name} → ${PLAN_NAME[p]}`)}>{PLAN_NAME[p]}</button>)}</div></div>
             <div className="field"><label className="label" htmlFor="cr">Credit</label>
               <div className="sp-addrow"><input id="cr" className="input" inputMode="decimal" value={credit} onChange={(e) => setCredit(e.target.value.replace(/[^\d.]/g, ''))} placeholder="$ amount" /><button className="btn" disabled={!Number(credit)} onClick={() => { const v = Math.round(Number(credit) * 100); change((x) => { x.credit += v; }, 'Credit given', `${fmtMoney(v, 2)} credit added`, `${fmtMoney(v, 2)} to ${c.name}`); setCredit(''); }}>Add</button></div></div>
             <button className="btn" onClick={() => change(() => undefined, 'Data export prepared', `${first}'s data is ready`)}><Icon name="download" size={16} />Export data</button>

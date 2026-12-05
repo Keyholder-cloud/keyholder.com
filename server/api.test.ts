@@ -534,21 +534,25 @@ describe('the super user', () => {
   it('only the super user changes the price; a new price applies to new subscribers only', async () => {
     const before = await snap(sup);
     const alexC = before.customers.find((c: { email: string }) => c.email === 'Alex@Morgan.ca');
-    expect(alexC).toMatchObject({ plan: 'landlord', unitPrice: 800 });
+    expect(alexC).toMatchObject({ plan: 'landlord', price: 1500 });
     const a = await snap(ava);
-    expect((await put(ava, { ...a, platform: { ...a.platform, unitCents: 100 } }, { action: 'Price changed', detail: 'x' })).status).toBe(403);
-    await put(ava, { ...a, platform: { ...a.platform, unitCents: 100 } });
-    expect((await call('GET', '/api/pricing')).body.unitCents).toBe(800);
-    expect((await put(sup, { ...before, platform: { ...before.platform, unitCents: 950 } }, { action: 'Price changed', detail: '$8 → $9.50' })).status).toBe(200);
-    expect((await call('GET', '/api/pricing')).body.unitCents).toBe(950);
+    expect((await put(ava, { ...a, platform: { ...a.platform, proCents: 100 } }, { action: 'Price changed', detail: 'x' })).status).toBe(403);
+    await put(ava, { ...a, platform: { ...a.platform, proCents: 100 } });
+    expect((await call('GET', '/api/pricing')).body).toEqual({ plusCents: 1000, proCents: 1500 });
+    expect((await put(sup, { ...before, platform: { ...before.platform, plusCents: 1200, proCents: 1600 } }, { action: 'Price changed', detail: 'Plus $12, Pro $16' })).status).toBe(200);
+    expect((await call('GET', '/api/pricing')).body).toEqual({ plusCents: 1200, proCents: 1600 });
     const after = await snap(sup);
-    expect(after.customers.find((c: { id: string }) => c.id === alexC.id).unitPrice).toBe(800);
-    // A landlord who subscribes now pays the new price.
+    expect(after.customers.find((c: { id: string }) => c.id === alexC.id).price).toBe(1500);
+    // A landlord who subscribes now pays the new price: Pro, or Plus.
     const gina = after.customers.find((c: { email: string; plan: string }) => c.email !== 'Alex@Morgan.ca' && c.plan === 'starter');
     if (gina) {
       after.customers.find((c: { id: string }) => c.id === gina.id).plan = 'landlord';
       await put(sup, after, { action: 'Plan changed', detail: gina.name });
-      expect((await snap(sup)).customers.find((c: { id: string }) => c.id === gina.id).unitPrice).toBe(950);
+      expect((await snap(sup)).customers.find((c: { id: string }) => c.id === gina.id).price).toBe(1600);
+      const again = await snap(sup);
+      again.customers.find((c: { id: string }) => c.id === gina.id).plan = 'plus';
+      await put(sup, again, { action: 'Plan changed', detail: gina.name });
+      expect((await snap(sup)).customers.find((c: { id: string }) => c.id === gina.id)).toMatchObject({ plan: 'plus', price: 1200 });
     }
   });
 
@@ -668,8 +672,10 @@ describe('bank data (Plaid)', () => {
     expect(ok.status).toBe(200);
     expect((await call('GET', '/api/session')).body.config.banks).toBe(true);
     expect((await call('POST', '/api/bank/link-token', { cookie: sup, body: {} })).status).toBe(403); // the team has no rental data
-    // Connecting a bank is part of the Landlord plan.
+    // Connecting a bank is part of the Pro plan (stored as 'landlord'): not Free, not Plus.
     await db.query(`update accounts set plan = 'starter' where owner_id = (select id from users where lower(email) = 'alex@morgan.ca')`);
+    expect((await call('POST', '/api/bank/link-token', { cookie: alex, body: {} })).status).toBe(402);
+    await db.query(`update accounts set plan = 'plus' where owner_id = (select id from users where lower(email) = 'alex@morgan.ca')`);
     expect((await call('POST', '/api/bank/link-token', { cookie: alex, body: {} })).status).toBe(402);
     await db.query(`update accounts set plan = 'landlord' where owner_id = (select id from users where lower(email) = 'alex@morgan.ca')`);
     const lt = await call('POST', '/api/bank/link-token', { cookie: alex, body: {} });

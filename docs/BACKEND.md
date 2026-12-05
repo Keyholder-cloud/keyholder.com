@@ -108,7 +108,7 @@ characters, need the super user's password to change, are logged in the audit lo
 one goes back to Render's). Each service has a Test button that checks the keys with the service (`server/keys.ts`).
 
 **Team roles.** The **super user** is the `ADMIN_EMAIL` account (only one). It can do everything, and is the only one who
-adds, changes or removes team members, sets the Landlord plan price (new subscribers pay the new price; each
+adds, changes or removes team members, sets the Plus and Pro prices (new subscribers pay the new price; each
 subscriber keeps the price they signed up at), creates promotions (promo codes, applied at checkout once Stripe is on),
 turns bank connection off for everyone or bank by bank, and manages API keys. **Admins** can do everything else;
 **Support** answers requests and helps landlords. The server checks every one of these rules.
@@ -131,7 +131,7 @@ All under `/api`, JSON. Changing requests need `X-Keyholder: 1`. Errors are `{ "
 |---|---|---|
 | `GET /health` | anyone | `{ ok, version, db }` (Render health check) |
 | `GET /session` | anyone | `{ user \| null, config }` (Google on, email sending, banks, banks turned off) |
-| `GET /pricing` | anyone | `{ unitCents }`: the Landlord plan price per unit a month |
+| `GET /pricing` | anyone | `{ plusCents, proCents }`: the Plus and Pro prices a month, per account |
 | `POST /bank/link-token` · `POST /bank/exchange` | landlord | Open Plaid's bank sign-in · keep the connection (token encrypted) and read the first transactions |
 | `POST /bank/sync` · `DELETE /bank/:id` | landlord | "Check now" (reads Plaid's copy) · disconnect (removed at Plaid too) |
 | `POST /plaid/webhook` | Plaid (signed) | New transactions: read right away. The signature (ES256 JWT over the body) is checked. |
@@ -172,7 +172,7 @@ sent). Ontario's official forms are in `server/forms/ltb` (see its README).
   Before that the live app
   shows bank checks as "Coming soon" (`/api/session` config `banks: false`) and removes any practice bank
   connection left in an account; only the browser-only preview simulates them. The matcher is real code.
-- **Card payments** for the Landlord plan (Stripe): plans can be set by the team; nobody is charged.
+- **Card payments** for the Plus and Pro plans (Stripe): plans can be set by the team; nobody is charged.
 - **Valuation data**: the price index is a placeholder until a data source is licensed.
 - **Receipt photos** are saved inside the landlord's data; move them to object storage (S3 in Canada)
   before many landlords upload photos.

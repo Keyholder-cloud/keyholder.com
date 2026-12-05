@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AppState } from '../src/data/types';
-import { DEFAULT_UNIT_CENTS, generateSupport, SLA_HOURS, type Announcement, type Customer, type DataRequest, type Member, type Platform, type Priority, type Promotion, type Reply, type RuleStatus, type SupportBase, type TeamRole, type Ticket, type TicketMsg } from '../src/support/data';
+import { generateSupport, SLA_HOURS, type Announcement, type Customer, type DataRequest, type Member, type Platform, type Priority, type Promotion, type Reply, type RuleStatus, type SupportBase, type TeamRole, type Ticket, type TicketMsg } from '../src/support/data';
+import { DEFAULT_PRICES, PLAN_NAME, type Prices } from '../src/data/plans';
 import { todayISO } from '../src/lib/dates';
 import { DEFAULT_BENCHMARKS, GIC_SOURCE, type Benchmark, type Benchmarks } from '../src/lib/jurisdiction';
 import type { Config } from './config';
@@ -26,8 +27,11 @@ const putSetting = (q: Q, key: string, value: unknown) =>
   q.query(`insert into settings (key, value) values ($1, $2::jsonb) on conflict (key) do update set value = excluded.value, updated_at = now()`, [key, JSON.stringify(value)]);
 
 // ---------------- The super user's settings ----------------
-/** The Landlord plan price per unit a month, in cents. A new price applies to new subscribers only. */
-export const unitPrice = async (q: Q) => (await setting<{ unitCents: number }>(q, 'plans.landlord', () => ({ unitCents: DEFAULT_UNIT_CENTS }))).unitCents;
+/** The Plus and Pro prices a month, in cents. A new price applies to new subscribers only. */
+export const planPrices = async (q: Q): Promise<Prices> => {
+  const v = await setting<Partial<Prices>>(q, 'plans.prices', () => DEFAULT_PRICES);
+  return { plusCents: v.plusCents ?? DEFAULT_PRICES.plusCents, proCents: v.proCents ?? DEFAULT_PRICES.proCents };
+};
 /**
  * What landlords compare their property's return with. 5-year GIC: the Bank of Canada's figure, read each day
  * (benchmarks.gic). High-interest savings and the stock index fund: set by the super user (benchmarks).
@@ -70,7 +74,7 @@ const realName = (name: string, me: User) => (name === 'You' ? me.name : name);
 
 export async function snapshot(db: Q, me: User): Promise<SupportSnapshot> {
   const today = todayISO();
-  const accts = await db.query<{ id: string; email: string; name: string; plan: 'starter' | 'landlord'; credit_cents: number; unit_price_cents: number | null; notes: string[]; created_at: Date; last_seen_at: Date | null; summary: Summary | null; bounces: number }>(
+  const accts = await db.query<{ id: string; email: string; name: string; plan: 'starter' | 'plus' | 'landlord'; credit_cents: number; unit_price_cents: number | null; notes: string[]; created_at: Date; last_seen_at: Date | null; summary: Summary | null; bounces: number }>(
     `select a.id, u.email, u.name, a.plan, a.credit_cents, a.unit_price_cents, a.notes, a.created_at, u.last_seen_at, s.summary,
        (select count(*)::int from outbox o where o.account_id = a.id and o.status = 'failed') as bounces
      from accounts a join users u on u.id = a.owner_id left join account_state s on s.account_id = a.id
@@ -82,7 +86,7 @@ export async function snapshot(db: Q, me: User): Promise<SupportSnapshot> {
       plan: a.plan, units: s.units ?? 0, properties: s.properties ?? 0, tenants: s.tenants ?? 0,
       signedUp: day(a.created_at), lastActive: day(a.last_seen_at ?? a.created_at),
       banks: (s.banks ?? []).map((b) => ({ bank: b.bank, status: b.status as 'ok' | 'failing' })), emailBounces: a.bounces,
-      paymentStatus: 'none', credit: a.credit_cents, unitPrice: a.unit_price_cents ?? undefined, places: Array.isArray(s.places) ? s.places : undefined, source: 'Not asked yet',
+      paymentStatus: 'none', credit: a.credit_cents, price: a.unit_price_cents ?? undefined, places: Array.isArray(s.places) ? s.places : undefined, source: 'Not asked yet',
       receiptsSent: s.receiptsSent ?? 0, notes: Array.isArray(a.notes) ? a.notes : [],
     };
   });
@@ -107,7 +111,7 @@ export async function snapshot(db: Q, me: User): Promise<SupportSnapshot> {
   const d = defaults();
   // Price, promotions and banks: everyone on the team sees them; only the super user changes them.
   const promotions = (await db.query<PromoRow>(`select id, code, kind, value, months, ends_on::text as ends_on, max_uses, uses, status, created_at from promotions order by created_at desc`)).map(promoOut);
-  const platform: Platform = { unitCents: await unitPrice(db), promotions, benchmarks: await benchmarksNow(db) };
+  const platform: Platform = { ...(await planPrices(db)), promotions, benchmarks: await benchmarksNow(db) };
   return {
     live: true, me: me.name, myRole: me.role === 'super' ? 'super' : me.role === 'admin' ? 'admin' : 'support', platform, today, customers, tickets, invoices: [], requests, team,
     replies: await setting<Reply[]>(db, 'support.replies', () => d.replies),
@@ -140,14 +144,15 @@ export async function applyChange(db: Db, cfg: Config, me: User, next: SupportBa
       const was = cur.customers.find((x) => x.id === c.id);
       if (!was) continue;
       if (c.deleted && !was.deleted) { await deleteAccount(q, c.id, `admin ${me.email}`); done.push(`deleted ${c.id}`); continue; }
-      // Moving to the Landlord plan locks in today's price for this subscriber.
-      if (c.plan !== was.plan && (c.plan === 'starter' || c.plan === 'landlord')) {
-        const price = c.plan === 'landlord' ? await unitPrice(q) : null;
+      // Moving to Plus or Pro locks in today's price for this subscriber (a month, for the account).
+      if (c.plan !== was.plan && (c.plan === 'starter' || c.plan === 'plus' || c.plan === 'landlord')) {
+        const prices = await planPrices(q);
+        const price = c.plan === 'plus' ? prices.plusCents : c.plan === 'landlord' ? prices.proCents : null;
         await q.query('update accounts set plan = $2, unit_price_cents = $3 where id = $1', [c.id, c.plan, price]);
         // Upgraded: a confirmation email to the account owner.
-        if (c.plan === 'landlord') {
+        if (c.plan !== 'starter') {
           const o = await q.one<{ email: string; name: string }>('select u.email, u.name from accounts a join users u on u.id = a.owner_id where a.id = $1', [c.id]);
-          if (o) await queueMail(q, { ...planUpgradeMail(o.email, o.name, price ? '$' + (price / 100).toFixed(2) : null, cfg.appUrl), accountId: c.id, dedupeKey: `plan-upgrade:${c.id}:${new Date().toISOString().slice(0, 10)}` });
+          if (o) await queueMail(q, { ...planUpgradeMail(o.email, o.name, PLAN_NAME[c.plan], price ? '$' + (price / 100).toFixed(2) : null, cfg.appUrl), accountId: c.id, dedupeKey: `plan-upgrade:${c.id}:${c.plan}:${new Date().toISOString().slice(0, 10)}` });
         }
         done.push(`plan ${c.id}`); }
       if (c.credit !== was.credit && Number.isInteger(c.credit) && c.credit >= 0 && c.credit < 10_000_000) { await q.query('update accounts set credit_cents = $2 where id = $1', [c.id, c.credit]); done.push(`credit ${c.id}`); }
@@ -200,8 +205,9 @@ export async function applyChange(db: Db, cfg: Config, me: User, next: SupportBa
     }
     // Price, promotions, banks (super user only; others were reset to the current values above).
     const pl = next.platform;
-    if (pl && Number.isInteger(pl.unitCents) && pl.unitCents !== cur.platform.unitCents && pl.unitCents >= 0 && pl.unitCents <= 100_000) {
-      await putSetting(q, 'plans.landlord', { unitCents: pl.unitCents, since: new Date().toISOString(), by: me.email }); done.push('price');
+    const okCents = (c: unknown): c is number => Number.isInteger(c) && (c as number) >= 0 && (c as number) <= 100_000;
+    if (pl && okCents(pl.plusCents) && okCents(pl.proCents) && (pl.plusCents !== cur.platform.plusCents || pl.proCents !== cur.platform.proCents)) {
+      await putSetting(q, 'plans.prices', { plusCents: pl.plusCents, proCents: pl.proCents, since: new Date().toISOString(), by: me.email }); done.push('price');
     }
     for (const p of pl?.promotions ?? []) {
       const was = cur.platform.promotions.find((x) => x.id === p.id);

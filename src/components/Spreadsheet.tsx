@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { uid, useStore } from '../data/store';
-import { paidPlan } from '../data/api';
+import { currentLimits } from '../data/api';
+import { PLAN_NAME, planFor, usage } from '../data/plans';
 import { planImport, portfolioRows, readUpload, workbook, type ImportPlan } from '../lib/portfolioSheet';
 import { fmt } from '../lib/money';
 import { fmtDate, fmtPeriod } from '../lib/dates';
-import { FREE_PROPERTIES, useUpgrade } from './Billing';
+import { useUpgrade } from './Billing';
 import { Drawer, embedded } from './ui';
 import { Icon } from './Icon';
 import type { MenuItem } from './FloatMenu';
@@ -54,9 +55,11 @@ function ImportDrawer({ onClose, onTemplate, onPortfolio }: { onClose: () => voi
     try {
       if (!/\.(xlsx|csv)$/i.test(f.name)) throw new Error('Use the Keyholder template: an Excel file (.xlsx), or one sheet saved as .csv.');
       const sheets = await readUpload(f);
-      setPlan(planImport(state, sheets, { today, paidPlan: paidPlan(), freeProperties: FREE_PROPERTIES, uid }));
+      setPlan(planImport(state, sheets, { today, limits: currentLimits(), uid }));
     } catch (x) { setErr((x as Error).message || 'That file could not be read.'); setPlan(null); } finally { setBusy(false); }
   };
+  // The plan that covers the units after this import (more properties on Free means Plus at least).
+  const need = plan?.overLimit ? planFor(usage(state).units + (plan.units.filter((x) => x.isNew).length || 1)) : 'plus';
   const count = plan ? plan.properties.length + plan.units.length + plan.tenancies.length + plan.payments.length : 0;
   const go = () => { if (plan && count && !plan.overLimit) { act.importPortfolio(plan); onClose(); } };
   const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
@@ -85,8 +88,8 @@ function ImportDrawer({ onClose, onTemplate, onPortfolio }: { onClose: () => voi
           <p className="small soft" style={{ marginTop: 0 }}><Icon name="paper" size={14} /> {name} · <button type="button" className="linkish" onClick={() => setPlan(null)}>Choose another file</button></p>
           {plan.overLimit && (
             <div className="callout warn" id="imp-limit" role="alert">
-              <p style={{ margin: 0 }}><strong>This would bring you to {plan.overLimit.after} properties.</strong> The free plan has up to {plan.overLimit.allowed} (you have {plan.overLimit.have}). Nothing was imported. Upgrade to the Landlord plan, or remove properties from the sheet, then upload again.</p>
-              <button className="btn small" style={{ marginTop: 8 }} onClick={() => upgrade('More than 2 properties')}>Upgrade to Landlord</button>
+              <p style={{ margin: 0 }}><strong>This would bring you to {plan.overLimit.after} {plan.overLimit.what}.</strong> Your plan has up to {plan.overLimit.allowed} (you have {plan.overLimit.have}). Nothing was imported. Upgrade to {PLAN_NAME[need]}, or remove {plan.overLimit.what} from the sheet, then upload again.</p>
+              <button className="btn small" style={{ marginTop: 8 }} onClick={() => upgrade(`${plan.overLimit!.after} ${plan.overLimit!.what}`, need)}>Upgrade to {PLAN_NAME[need]}</button>
             </div>
           )}
           {plan.emptyFile && <p className="callout warn" id="imp-empty">Nothing to import: the sheets are empty, or this is not the Keyholder template. Download the template and fill it in.</p>}

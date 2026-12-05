@@ -49,7 +49,7 @@ Status: ☐ to do · ◐ in progress · ☑ done
 - Nobody can remove the super user or change the super user's powers.
 
 ### R7. Premium price ☑
-- The super user sets the Landlord plan price (today $8 per unit a month) in the dashboard.
+- The super user sets the Plus and Pro prices (today $10 and $15 a month) in the dashboard.
 - The website's Pricing page and answers update automatically.
 - A new price applies to **new subscribers only**; existing subscribers keep theirs.
 
@@ -87,8 +87,8 @@ Status: ☐ to do · ◐ in progress · ☑ done
 ## Phase 3: payments and real bank data (needs the owner's Stripe and Plaid accounts)
 
 ### R11. Stripe payments ☐
-- Upgrade to the Landlord plan by card on Stripe Checkout (Keyholder never sees card numbers).
-- Monthly, per unit. Stripe's billing page: change card, invoices, cancel.
+- Upgrade to Plus or Pro by card on Stripe Checkout (Keyholder never sees card numbers).
+- Monthly, flat per account. Stripe's billing page: change card, invoices, cancel.
 - Promo codes (R8) apply at checkout. The dashboard's Revenue page shows real payments.
 
 ### R12. Real bank connection (Plaid), "Link bank" on Income and Expenses ☑
@@ -487,7 +487,7 @@ Status: ☐ to do · ◐ in progress · ☑ done
 - Two-step sign-in sits in Settings → Preferences.
 - Setup progress: "Do it" goes to the page and the popup closes ("What you paid" opens its form there).
 
-### R55. Free for most use; paid for banks and 3+ properties; cash flow numbers match ☑
+### R55. Free for most use; paid for banks and 3+ properties; cash flow numbers match ☑ (plans replaced by R-Plans below)
 - Starter (free, for good): up to 2 properties and everything day to day — rent, PDF receipts, reminders,
   expenses, statement uploads, notices and forms, applications, year-end and taxes. Landlord (paid): connecting
   banks (with Check now) and more than 2 properties. On Starter those buttons are greyed with a lock and open
@@ -554,3 +554,16 @@ Status: ☐ to do · ◐ in progress · ☑ done
 - Owner (Nov 25): mortgage payments count in Money out (Home summary, Cash flow) only from the month a property's
   records start (its "records from" date, else its first recorded rent or cost); nothing recorded yet: none. Taxes still
   uses the full year's mortgage interest.
+
+### R-Plans. Free for your first 2 units; Plus and Pro (Dec 5, 2026) ☑
+- Free (stored as `starter`): 1 property, up to 2 units, everything day to day; no bank connection (upload statements).
+- Plus (`plus`): $10 a month (CAD) for the account, up to 10 units in any number of properties; no bank connection.
+- Pro (`landlord`, the stored id is unchanged so no account is moved): $15 a month, any number of units, bank
+  connection with Check now. The super user sets both prices; a new price applies to new subscribers only.
+- Free accounts made before the change keep the old free limit (2 properties, any number of units). The date of the
+  change is saved once by migration 021; no account row is changed.
+- Add property, Add unit and spreadsheet import stop at the plan's limit and open "Part of Plus/Pro" with Upgrade.
+  The server refuses a new bank connection unless the plan is Pro.
+- Wording everywhere (website, signup, link preview, reels): "Free for your first 2 units". Prices are shown on the
+  website's Pricing page and in the app, never in the reels or the homepage video.
+

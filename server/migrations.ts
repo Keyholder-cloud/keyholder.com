@@ -381,4 +381,13 @@ create index if not exists share_links_notice on share_links (account_id, notice
     id: '020_outbox_also_to',
     sql: `alter table outbox add column if not exists also_to jsonb;`,
   },
+  {
+    // Three plans: Free (starter: 1 property, 2 units), Plus (up to 10 units), Pro (stored as 'landlord': any number of
+    // units and bank connection). Prices are flat a month per account. Free accounts made before this change keep the old
+    // free limit (2 properties): the date of the change is kept, and no account row is changed.
+    id: '021_plans_free_plus_pro',
+    sql: `alter table accounts drop constraint if exists accounts_plan_check;
+alter table accounts add constraint accounts_plan_check check (plan in ('starter', 'plus', 'landlord'));
+insert into settings (key, value) values ('plans.free-limit-change', jsonb_build_object('since', now())) on conflict (key) do nothing;`,
+  },
 ];

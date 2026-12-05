@@ -6,6 +6,7 @@ import { Status } from './charts';
 import { customerOf, health, HEALTH_LABEL, isLive, sup, timeLeft, useSupport } from './store';
 import { getConn } from '../data/api';
 import type { Priority, TicketStatus } from './data';
+import { PLAN_NAME } from '../data/plans';
 
 const PRIORITY: Record<Priority, string> = { urgent: 'Urgent', high: 'High', normal: 'Normal', low: 'Low' };
 const STATUS: Record<TicketStatus, string> = { open: 'To answer', waiting: 'Waiting on them', solved: 'Solved' };
@@ -116,7 +117,7 @@ export function TicketPage() {
             <div className="sp-card">
               <h2 className="sp-h3">{c.name}</h2>
               <p className="sp-kv"><span>Email</span>{c.email}</p>
-              <p className="sp-kv"><span>Plan</span>{c.plan === 'landlord' ? `Paid · ${c.units} units` : 'Free'}</p>
+              <p className="sp-kv"><span>Plan</span>{`${PLAN_NAME[c.plan]} · ${c.units} unit${c.units === 1 ? '' : 's'}`}</p>
               <p className="sp-kv"><span>Where</span>{c.city}, {c.province}</p>
               <p className="sp-kv"><span>Banks</span>{c.banks.length ? c.banks.map((b) => `${b.bank}${b.status === 'failing' ? ' (down)' : ''}`).join(', ') : 'None'}</p>
               <p className="sp-kv"><span>Health</span><Status tone={health(s, c) === 'good' ? 'good' : health(s, c) === 'watch' ? 'warn' : 'bad'}>{HEALTH_LABEL[health(s, c)]}</Status></p>

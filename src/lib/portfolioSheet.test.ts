@@ -3,7 +3,7 @@ import { emptyState, seedState } from '../data/seed';
 import { planImport, portfolioRows, readUpload, workbook } from './portfolioSheet';
 
 let n = 0;
-const opts = (paidPlan = true) => ({ today: '2026-11-20', paidPlan, freeProperties: 2, uid: (p: string) => `${p}-t${++n}` });
+const opts = (paidPlan = true) => ({ today: '2026-11-20', limits: paidPlan ? { properties: Infinity, units: Infinity } : { properties: 2, units: Infinity }, uid: (p: string) => `${p}-t${++n}` });
 const fileOf = async (bytes: Uint8Array, name = 'x.xlsx') => new File([bytes as Uint8Array<ArrayBuffer>], name);
 
 describe('spreadsheet onboarding', () => {
@@ -59,7 +59,7 @@ describe('spreadsheet onboarding', () => {
     expect(plan.tenancies[0].changes).toContain('rent');
     const free = emptyState(seedState().profile);
     const props = [['Nickname *', 'Street address *', 'City *', 'Province *'], ['A', '1 A St', 'Toronto', 'ON'], ['B', '2 B St', 'Toronto', 'ON'], ['C', '3 C St', 'Toronto', 'ON']];
-    expect(planImport(free, { Properties: props }, opts(false)).overLimit).toEqual({ have: 0, after: 3, allowed: 2 });
+    expect(planImport(free, { Properties: props }, opts(false)).overLimit).toEqual({ what: 'properties', have: 0, after: 3, allowed: 2 });
     expect(planImport(free, { Properties: props }, opts(true)).overLimit).toBeUndefined();
   });
 });

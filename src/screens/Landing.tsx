@@ -1,6 +1,7 @@
 import { SecurityPage } from './Security';
 import { useEffect, useRef, useState } from 'react';
-import { fmtPrice, useUnitPrice } from '../data/pricing';
+import { fmtPrice, usePrices } from '../data/pricing';
+import { FREE_UNITS, PLAN_FEATURES, PLUS_UNITS } from '../data/plans';
 import { HeroSlider, HOW, JobsStrip } from './LandingParts';
 import { ContactForm } from '../components/ContactForm';
 import { createPortal } from 'react-dom';
@@ -68,7 +69,7 @@ function GetStarted({ start, big, note }: { start: () => void; big?: boolean; no
     </button>
   );
   if (!note) return button;
-  return <div className="lp-go-wrap">{button}<p className="lp-go-note"><Icon name="check" size={16} />Free for most landlords · No card needed</p></div>;
+  return <div className="lp-go-wrap">{button}<p className="lp-go-note"><Icon name="check" size={16} />Free for your first 2 units · No card needed</p></div>;
 }
 
 function useReveal(key: string) {
@@ -151,7 +152,7 @@ export function Landing() {
             <div className="lp-cta-card reveal">
               <div>
                 <h2 className="lp-h2">Ready to automate your rental?</h2>
-                <p className="lp-lede">Free for most landlords. No card needed.</p>
+                <p className="lp-lede">Free for your first 2 units. No card needed.</p>
               </div>
               <div className="btn-row" data-cta>
                 <GetStarted start={start} big />
@@ -261,7 +262,7 @@ function Overview({ start }: { start: () => void }) {
               <GetStarted start={start} big />
               <a className="lp-how-link" href="#video" onClick={(e) => { e.preventDefault(); document.getElementById('video')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}><Icon name="play" size={16} />Watch how it works</a>
             </div>
-            <p className="lp-go-note"><Icon name="check" size={16} />Connect your bank or upload a statement · No credit card required</p>
+            <p className="lp-go-note"><Icon name="check" size={16} />Free for your first 2 units · No credit card required</p>
           </div>
           <div className="lp-hero-visual"><HeroSlider /></div>
         </div>
@@ -472,7 +473,7 @@ function homeProvince(own?: Province): { p: Province; guessed: boolean } {
 
 /** About: who Keyholder is for, the rules for each province, and the questions people ask. */
 function About({ section }: { section: string }) {
-  const cents = useUnitPrice();
+  const prices = usePrices();
   useEffect(() => { if (section) requestAnimationFrame(() => document.getElementById(section)?.scrollIntoView({ block: 'start' })); }, [section]);
   return (
     <>
@@ -491,7 +492,7 @@ function About({ section }: { section: string }) {
         <div className="lp-wrap lp-narrow">
           <SecHead kicker="Questions" title="Straight answers." />
           <div className="lp-faqs reveal">
-            {FAQ.map(([ic, q, a], i) => <details key={q} className="lp-faq"><summary><span className={`lp-tile-ic ${TONES[i % TONES.length]}`}><Icon name={ic} size={18} /></span>{q}</summary><p>{a.replace('{price}', fmtPrice(cents))}</p></details>)}
+            {FAQ.map(([ic, q, a], i) => <details key={q} className="lp-faq"><summary><span className={`lp-tile-ic ${TONES[i % TONES.length]}`}><Icon name={ic} size={18} /></span>{q}</summary><p>{a.replace('{plus}', fmtPrice(prices.plusCents)).replace('{pro}', fmtPrice(prices.proCents))}</p></details>)}
           </div>
         </div>
       </section>
@@ -536,26 +537,34 @@ function ProvinceRules() {
 
 // ================================================================ Pricing
 function Pricing({ start }: { start: () => void }) {
-  const cents = useUnitPrice();
+  const { plusCents, proCents } = usePrices();
+  const amt = (c: number) => (c % 100 ? fmtPrice(c) : <CountUp to={c / 100} prefix="$" />);
   return (
     <>
-      <PageHead kicker="Pricing" icon="cash" title={<>Simple pricing. <em>Free to start.</em></>} aside={<Photo src={keysPhoto} alt="House keys next to a small model house on a table" className="aside" />}>Free for most use. Pay only for advanced features, and never without agreeing first.</PageHead>
+      <PageHead kicker="Pricing" icon="cash" title={<>Simple pricing. <em>Free to start.</em></>} aside={<Photo src={keysPhoto} alt="House keys next to a small model house on a table" className="aside" />}>Free for your first 2 units. Pay only when you grow, and never without agreeing first.</PageHead>
       <section className="lp-sec lp-sec-top0">
         <div className="lp-wrap">
           <div className="lp-prices">
             <div className="lp-price reveal">
               <span className="lp-tile-ic big mint"><Icon name="home" size={22} /></span>
-              <h3>Starter</h3>
-              <p className="lp-amt">Free</p><p className="lp-per">For most landlords, free for good</p>
-              <ul>{INCLUDED.map((t) => <li key={t}>{t}</li>)}</ul>
+              <h3>Free</h3>
+              <p className="lp-amt">$0<span>a month</span></p><p className="lp-per">Your first {FREE_UNITS} units, free for good</p>
+              <ul>{PLAN_FEATURES.starter.map((t) => <li key={t}>{t}</li>)}</ul>
+              <button className="btn lp-big" onClick={start} data-cta>Get started</button>
+            </div>
+            <div className="lp-price reveal">
+              <span className="lp-tile-ic big sky"><Icon name="users" size={22} /></span>
+              <h3>Plus</h3>
+              <p className="lp-amt">{amt(plusCents)}<span>a month</span></p><p className="lp-per">Up to {PLUS_UNITS} units</p>
+              <ul>{PLAN_FEATURES.plus.map((t) => <li key={t}>{t}</li>)}<li>No card until card payments open: we ask first</li></ul>
               <button className="btn lp-big" onClick={start} data-cta>Get started</button>
             </div>
             <div className="lp-price best reveal">
-              <span className="lp-flag">Advanced</span>
-              <span className="lp-tile-ic big lilac"><Icon name="users" size={22} /></span>
-              <h3>Landlord</h3>
-              <p className="lp-amt">{cents % 100 ? fmtPrice(cents) : <CountUp to={cents / 100} prefix="$" />}<span>per unit, a month</span></p><p className="lp-per">Advanced features, when you want them</p>
-              <ul><li>Everything in Starter</li><li>Connect your banks: rent, bills and mortgage found for you</li><li>Check your bank any time</li><li>More than 2 properties</li><li>No card until card payments open: we ask first</li></ul>
+              <span className="lp-flag">With your banks</span>
+              <span className="lp-tile-ic big lilac"><Icon name="bank" size={22} /></span>
+              <h3>Pro</h3>
+              <p className="lp-amt">{amt(proCents)}<span>a month</span></p><p className="lp-per">Any number of units, plus your banks</p>
+              <ul>{PLAN_FEATURES.landlord.map((t) => <li key={t}>{t}</li>)}<li>No card until card payments open: we ask first</li></ul>
               <button className="btn primary lp-big" onClick={start} data-cta>Get started</button>
             </div>
           </div>
@@ -570,19 +579,17 @@ function Pricing({ start }: { start: () => void }) {
   );
 }
 
-/** What every plan includes: the plans differ only in how many units they cover. */
-const INCLUDED = ['Rent tracking, PDF receipts and reminders', 'Expenses, receipt photos and statement uploads', "Your province's notices and forms", 'Tenant applications', 'Year-end summary and tax numbers (T776)', 'Up to 2 properties'];
 
 // ================================================================ Questions
 const FAQ: [string, string, string][] = [
   ['sparkle', 'What does Keyholder do automatically?', 'It checks your banks for rent and bills, writes receipts and reminders, files your costs and keeps your tax numbers up to date. Receipts and reminders go out with one tap, or automatically once you switch that on. Legal notices and choosing a tenant always need your approval.'],
   ['heart', "I'm new to being a landlord. Is this for me?", 'Yes. Keyholder is made for people with one or a few rentals, including a basement suite in your own home, where shared costs like heat are split for you. It explains each step in plain words.'],
-  ['cash', 'What does it cost?', 'Nothing for most landlords: rent, receipts, reminders, expenses, statement uploads, notices, applications and taxes are free, for up to 2 properties. Advanced features (connecting your banks, more than 2 properties) are {price} per unit a month. No card is needed, and you are never charged without agreeing first.'],
+  ['cash', 'What does it cost?', 'Nothing for your first 2 units (1 property): rent, receipts, reminders, expenses, statement uploads, notices, applications and taxes are all free. Up to 10 units is Plus, {plus} a month. Any number of units, with your banks connected, is Pro, {pro} a month. No card is needed, and you are never charged without agreeing first.'],
   ['lock', 'Is my bank information safe?', 'Yes. Keyholder can only look at deposits and bills. It can never move money, and it never sees your bank password. You can also skip the bank and tap "Mark paid" yourself.'],
-  ['bank', 'Which banks work?', 'RBC, TD, BMO, Scotiabank, CIBC, National Bank, Desjardins, Tangerine and most credit unions, view only (connecting banks is part of the Landlord plan). On the free plan, upload statements instead: PDF, CSV and more.'],
-  ['star', 'What do Bronze, Silver and Gold mean?', 'Your property card gets more useful as you add details. Bronze needs only the rent. Silver adds what you paid, so you see your gain and how you compare with a GIC. Gold adds your mortgage and buying costs for full tax numbers. Every level is in both plans.'],
+  ['bank', 'Which banks work?', 'RBC, TD, BMO, Scotiabank, CIBC, National Bank, Desjardins, Tangerine and most credit unions, view only (connecting banks is part of the Pro plan). On Free and Plus, upload statements instead: PDF, CSV and more.'],
+  ['star', 'What do Bronze, Silver and Gold mean?', 'Your property card gets more useful as you add details. Bronze needs only the rent. Silver adds what you paid, so you see your gain and how you compare with a GIC. Gold adds your mortgage and buying costs for full tax numbers. Every level is in every plan.'],
   ['info', 'Is this legal or tax advice?', 'No. Keyholder fills in forms and numbers for you, and you make the decisions. The first time you send a legal notice, it is a good idea to check with a paralegal. At tax time, an accountant can review your numbers.'],
-  ['users', 'Can I try it first?', 'Yes. Most of Keyholder is free, and no card is needed. Add your place and see it work.'],
+  ['users', 'Can I try it first?', 'Yes. Your first 2 units are free, and no card is needed. Add your place and see it work.'],
 ];
 // ================================================================ Slow flowing lines behind the hero
 // Thin wavy lines, twice the hero's width, drift sideways very slowly and loop without a seam (the waves repeat

@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import type { ISODate } from '../data/types';
 import { daysBetween } from '../lib/dates';
-import { DEFAULT_UNIT_CENTS, generateSupport, SLA_HOURS, type Announcement, type Customer, type Health, type Platform, type Priority, type SupportBase, type Ticket } from './data';
+import { generateSupport, SLA_HOURS, type Announcement, type Customer, type Health, type Platform, type Priority, type SupportBase, type Ticket } from './data';
+import { DEFAULT_PRICES, type Prices } from '../data/plans';
 import { api, getConn, isStaff, serverMode } from '../data/api';
 
 // The support dashboard's own little store. Every admin action is written to the audit log.
@@ -29,6 +30,8 @@ function load(): SupportState {
       const fresh = generateSupport();
       if (!s.platform) s.platform = fresh.platform;
       s.platform.benchmarks ??= fresh.platform.benchmarks;
+      s.platform.plusCents ??= fresh.platform.plusCents;
+      s.platform.proCents ??= fresh.platform.proCents;
       s.myRole ??= 'super';
       s.team = s.team.map((m) => ({ ...m, role: (m.role as string) === 'Owner' ? 'Super user' : (m.role as string) === 'Read-only' ? 'Support' : m.role }));
       return s;
@@ -36,7 +39,7 @@ function load(): SupportState {
   } catch { /* fall through */ }
   return { ...generateSupport(), sla: { ...SLA_HOURS } };
 }
-/** Super user: the Landlord plan price, promotions and Start fresh. Only the super user changes these. */
+/** Super user: the Plus and Pro prices, promotions and Start fresh. Only the super user changes these. */
 export const isSuper = (s: SupportState) => (s.myRole ?? 'super') === 'super';
 /** Browser-only preview: the sample dashboard's platform settings, for the website and the app on this device. */
 export function localPlatform(): Platform | null {
@@ -113,7 +116,8 @@ export function resetSupport() {
 
 // ---------------- Derived numbers ----------------
 export const live = (s: SupportState) => s.customers.filter((c) => !c.deleted);
-export const mrr = (c: Customer, unitCents = DEFAULT_UNIT_CENTS) => (c.plan === 'landlord' && !c.deleted ? c.units * (c.unitPrice ?? unitCents) : 0);
+/** What a customer pays a month: their locked-in price, else today's price for their plan. Free pays nothing. */
+export const mrr = (c: Customer, prices: Prices = DEFAULT_PRICES) => (c.deleted || c.plan === 'starter' ? 0 : c.price ?? (c.plan === 'plus' ? prices.plusCents : prices.proCents));
 export const fmtMoney = (cents: number, digits = 0) => (cents / 100).toLocaleString('en-CA', { style: 'currency', currency: 'CAD', minimumFractionDigits: digits, maximumFractionDigits: digits });
 export const customerOf = (s: SupportState, id: string) => s.customers.find((c) => c.id === id);
 

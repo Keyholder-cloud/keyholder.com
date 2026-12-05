@@ -25,7 +25,7 @@ import {
   accountFor, audit, createLinkToken, createSession, createUser, endAllSessions, endSession, isTeam, publicUser, readState, sessionUser,
   SESSION_COOKIE, stateProblem, useLinkToken, userByEmail, userById, writeState, type User,
 } from './services';
-import { applyChange, benchmarksNow, customerState, deleteAccount, snapshot, startFresh, unitPrice } from './support';
+import { applyChange, benchmarksNow, customerState, deleteAccount, snapshot, startFresh, planPrices } from './support';
 import { fieldOf, Keys, type ServiceId } from './keys';
 import { applyBankUpdate, dropBankFromState, itemByPlaidId, itemsFor, Plaid, PlaidError, syncItem } from './plaid';
 import { fillOfficial, formFilename, OfficialFormError } from './officialForms';
@@ -245,8 +245,8 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
     return { ok: true, version: VERSION, db: db.kind };
   });
   app.get('/api/session', async (req) => ({ user: req.user ? publicUser(req.user) : null, config: await publicConfig() }));
-  // The Landlord plan price, for the website's Pricing page (set by the super user).
-  app.get('/api/pricing', async (_req, reply) => { reply.header('Cache-Control', 'public, max-age=60'); return { unitCents: await unitPrice(db) }; });
+  // The Plus and Pro prices a month, for the website's Pricing page (set by the super user).
+  app.get('/api/pricing', async (_req, reply) => { reply.header('Cache-Control', 'public, max-age=60'); return planPrices(db); });
   app.get('/api/announcements', async (_req, reply) => {
     reply.header('Cache-Control', 'public, max-age=60');
     const rows = await db.query<{ id: string; text: string; where_shown: string; tone: string; created_at: Date }>(`select id, text, where_shown, tone, created_at from announcements where active order by created_at desc limit 5`);
@@ -716,8 +716,8 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
     const { u, accountId } = await ownerAccount(req);
     await needPlaid();
     const { itemId } = z.object({ itemId: z.string().uuid().optional() }).parse(req.body ?? {});
-    // Connecting a new bank is part of the Landlord plan (reconnecting one already connected is not).
-    if (!itemId && u.plan !== 'landlord') fail(402, 'Connecting a bank is part of the Landlord plan. Upload a statement instead, or upgrade in Settings → Billing.');
+    // Connecting a new bank is part of the Pro plan (stored as 'landlord'); reconnecting one already connected is not.
+    if (!itemId && u.plan !== 'landlord') fail(402, 'Connecting a bank is part of the Pro plan. Upload a statement instead, or upgrade in Settings → Billing.');
     let token: string | undefined;
     if (itemId) { const it = (await itemsFor(db, accountId)).find((x) => x.id === itemId); if (!it) fail(404, 'No such bank.'); token = keys.decrypt(it!.access_token); }
     // Banks that sign in on their own site (OAuth: RBC, TD, Scotiabank…) come back to /plaid-oauth. If that address
@@ -893,13 +893,13 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
     return { to: u.email };
   });
 
-  // ---------------- Billing: cancel Landlord (back to free Starter, at once) ----------------
+  // ---------------- Billing: back to the Free plan, at once (from Plus or Pro) ----------------
   app.post('/api/billing/cancel', async (req) => {
     const u = need(req);
     if (u.role !== 'owner') fail(403, 'Only the account owner can change the plan.');
     await db.tx(async (q) => {
       await q.query(`update accounts set plan = 'starter', unit_price_cents = null where owner_id = $1`, [u.id]);
-      await audit(q, { actor: u.email, actorId: u.id, accountId: await accountFor(q, u.id), scope: 'app', action: 'Plan changed', detail: 'Landlord → Starter (cancelled)', ip: ip(req) });
+      await audit(q, { actor: u.email, actorId: u.id, accountId: await accountFor(q, u.id), scope: 'app', action: 'Plan changed', detail: `${u.plan === 'plus' ? 'Plus' : u.plan === 'landlord' ? 'Pro' : 'Free'} → Free (cancelled)`, ip: ip(req) });
     });
     return { plan: 'starter' };
   });
@@ -1196,7 +1196,7 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
   if (cfg.devTools) {
     // Local tests: put this account on a plan.
     app.post('/api/dev/plan', async (req) => {
-      const u = need(req); const { plan } = z.object({ plan: z.enum(['starter', 'landlord']) }).parse(req.body);
+      const u = need(req); const { plan } = z.object({ plan: z.enum(['starter', 'plus', 'landlord']) }).parse(req.body);
       await db.query('update accounts set plan = $2 where owner_id = $1', [u.id, plan]);
       return { ok: true };
     });

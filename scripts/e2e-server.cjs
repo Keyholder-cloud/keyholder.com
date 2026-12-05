@@ -410,16 +410,16 @@ function watch(pg, errors, label) {
       await step(tag, 'E21 Super user → Price & promotions: a new price shows on the website; a promo code is added and paused', async () => {
         const groups = await ad.locator('.sp-nav-group > p').allTextContents();
         if (!groups.includes('Super user')) throw new Error('no Super user group: ' + groups.join(', '));
-        await go(ad, 'support/pricing'); await ad.fill('#sp-price', '9.50'); await ad.locator('#price >> text=Save price').click();
-        await until(async () => (await (await fetch(`${BASE}api/pricing`)).json()).unitCents === 950, 5000, 'price saved');
+        await go(ad, 'support/pricing'); await ad.fill('#sp-price', '9.50'); await ad.locator('#price >> text=Save prices').click();
+        await until(async () => (await (await fetch(`${BASE}api/pricing`)).json()).proCents === 950, 5000, 'price saved');
         const ctx = await b.newContext({ viewport: vp }); const v = await ctx.newPage();
         await v.goto(BASE + '#/welcome/pricing'); await v.waitForSelector('.lp-price.best >> text=$9.50'); await ctx.close();
         const code = `E2E${tag.toUpperCase()}`;
         await ad.fill('#promo-code', code); await ad.fill('#promo-value', '20'); await ad.fill('#promo-months', '2'); await ad.locator('#promotions >> text=Add code').click();
         await ad.waitForSelector(`#promotions li:has-text("${code}") >> text=Active`);
         await ad.locator(`#promotions li:has-text("${code}") >> text=Pause`).click(); await ad.waitForSelector(`#promotions li:has-text("${code}") >> text=Paused`);
-        await ad.fill('#sp-price', '8'); await ad.locator('#price >> text=Save price').click();
-        await until(async () => (await (await fetch(`${BASE}api/pricing`)).json()).unitCents === 800, 5000, 'price back');
+        await ad.fill('#sp-price', '15'); await ad.locator('#price >> text=Save prices').click();
+        await until(async () => (await (await fetch(`${BASE}api/pricing`)).json()).proCents === 1500, 5000, 'price back');
       });
       await step(tag, 'E21b Comparison rates: the 5-year GIC comes from the Bank of Canada by itself; the super user sets savings and the stock index fund; the app gets them', async () => {
         const rates = async () => (await (await fetch(`${BASE}api/session`)).json()).config.benchmarks;
@@ -471,7 +471,14 @@ function watch(pg, errors, label) {
       });
       await step(tag, 'E26 Without the Google Places key the address box stays a plain box (no suggestions, nothing sent anywhere)', async () => {
         if ((await api(pg, '/api/session')).body.config.addressLookup) throw new Error('address lookup on without a key');
-        await go(pg, 'rentals'); await pg.locator('button:has-text("Add property"), a:has-text("Add property")').first().click(); await pg.waitForSelector('#pp-addr');
+        // Free covers one property: a second one asks to upgrade first, so move this landlord to Pro.
+        await go(pg, 'rentals'); await pg.locator('button:has-text("Add property"), a:has-text("Add property")').first().click();
+        if (await pg.waitForSelector('.drawer >> text=Part of Plus', { timeout: 4000 }).catch(() => null)) {
+          await pg.keyboard.press('Escape');
+          await pg.evaluate(() => fetch('/api/dev/plan', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Keyholder': '1' }, body: JSON.stringify({ plan: 'landlord' }) })); await pg.reload();
+          await go(pg, 'rentals'); await pg.locator('button:has-text("Add property"), a:has-text("Add property")').first().click();
+        }
+        await pg.waitForSelector('#pp-addr');
         await pg.locator('#pp-addr').pressSequentially('100 Queen St', { delay: 20 }); await pg.waitForTimeout(800);
         if (await pg.locator('.addr-list').count()) throw new Error('suggestions shown');
         await pg.locator('.drawer >> text=Cancel').click();
@@ -492,7 +499,7 @@ function watch(pg, errors, label) {
         // E12's password reset signed this browser out (a reset ends every other sign-in): sign in again.
         await pg.addInitScript(stubPlaidLink); await pg.reload();
         if (!(await api(pg, '/api/session')).body.user) await signIn(pg, email, password);
-        // Connecting a bank is part of the Landlord plan: this account is put on it (the free plan is checked in E34b).
+        // Connecting a bank is part of the Pro plan: this account is put on it (the free plan is checked in E34b).
         await go(pg, 'today'); await pg.waitForSelector('.rent-row');
         await pg.evaluate(() => fetch('/api/dev/plan', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Keyholder': '1' }, body: JSON.stringify({ plan: 'landlord' }) })); await pg.reload();
         await go(pg, 'today'); await pg.waitForSelector('.rent-row');
@@ -684,8 +691,8 @@ function watch(pg, errors, label) {
         await signIn(p, em, 'birch-road-2026'); await p.waitForSelector('h1:has-text("Where is your rental property?")');
         await answerQuestions(p); await p.click('text=Go to dashboard'); await p.waitForSelector(':is(h1, h2):has-text("Start here")');
         await notNow(p).catch(() => {}); if (await p.locator('.tour-card >> text=Skip tour').count()) await p.locator('.tour-card >> text=Skip tour').click();
-        // Free plan: connecting a bank is locked and explains the Landlord plan.
-        await go(p, 'settings/preferences'); await p.waitForSelector('#rt-bank >> text=Landlord plan'); await p.click('#rt-bank'); await p.waitForSelector('.drawer >> text=Part of the Landlord plan'); await p.keyboard.press('Escape');
+        // Free plan: connecting a bank is locked and explains the Pro plan.
+        await go(p, 'settings/preferences'); await p.waitForSelector('#rt-bank >> text=Pro plan'); await p.click('#rt-bank'); await p.waitForSelector('.drawer >> text=Part of Pro'); await p.keyboard.press('Escape');
         await go(p, 'settings#two-step'); await p.waitForSelector('#two-step #ts-turn-on'); await p.click('#ts-turn-on');
         await p.waitForSelector('#ts-way-app, #ts-start'); if (await p.locator('#ts-way-app').count()) await p.click('#ts-way-app');
         await p.click('#ts-start'); await p.waitForSelector('#ts-mobile');

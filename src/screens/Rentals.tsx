@@ -8,7 +8,8 @@ import QRCode from 'qrcode';
 import type { Applicant, Lease, Listing, Notice, Tenant, Unit } from '../data/types';
 import { currentLine, receiptToSend, unitTenant, useStore } from '../data/store';
 import { api, serverMode } from '../data/api';
-import { canAddProperty, FREE_PROPERTIES, useUpgrade } from '../components/Billing';
+import { canAddProperty, canAddUnits, limitWhy, planNeeded, useUpgrade } from '../components/Billing';
+import { PLAN_NAME } from '../data/plans';
 import { activeLeases, byRoom, currentLeases, hasSpace, leaseLedger, monthlyDue, openRooms, paidOn, roomsLine, roomsPaid, roomsPill } from '../lib/finance';
 import { applicantPeople } from '../lib/people';
 import { LeaseView } from '../components/Lease';
@@ -71,10 +72,10 @@ export function Rentals() {
   const d = useDo();
   const [addProp, setAddProp] = useState(() => d === 'add-property' && canAddProperty(state));
   const props = byValue(state, today);
-  // Free plan: up to 2 properties; the button stays, greyed, and explains the upgrade.
+  // Free plan: 1 property (2 units); the button stays, greyed, and explains the upgrade.
   const [upgrade, upgradeScreen] = useUpgrade();
   const mayAdd = canAddProperty(state);
-  const add = () => (mayAdd ? setAddProp(true) : upgrade(`Adding more than ${FREE_PROPERTIES} properties`));
+  const add = () => (mayAdd ? setAddProp(true) : upgrade(`${limitWhy('property')}. Adding another`, planNeeded(state)));
   // Spreadsheet: import (upload), or download the blank template or your portfolio (also from Home and search).
   const [sheetItems, sheetDrawer, openImport] = useSpreadsheet();
   return (
@@ -82,7 +83,7 @@ export function Rentals() {
       <div className="page-head">
         <div><h1 className="title-ic"><span className="tile-ic sky" aria-hidden><Icon name="home" size={22} /></span>Rentals</h1><PageSub>Properties, units, tenants and notices</PageSub></div>
         <div className="btn-row"><UnitMenu id="sheet-menu" label="Spreadsheet" triggerClass="btn" trigger={<><Icon name="paper" size={16} />Spreadsheet<span aria-hidden className="notify-caret">▾</span></>} items={sheetItems} />
-        <button className={`btn primary${mayAdd ? '' : ' locked'}`} id="add-property" title={mayAdd ? undefined : `The free plan covers ${FREE_PROPERTIES} properties. Upgrade to add more.`} onClick={add}><Icon name={mayAdd ? 'plus' : 'lock'} size={16} />Add property</button></div>
+        <button className={`btn primary${mayAdd ? '' : ' locked'}`} id="add-property" title={mayAdd ? undefined : `${limitWhy('property')}. ${PLAN_NAME[planNeeded(state)]} adds more.`} onClick={add}><Icon name={mayAdd ? 'plus' : 'lock'} size={16} />Add property</button></div>
       </div>
       {upgradeScreen}
       {sheetDrawer}
@@ -280,18 +281,23 @@ function LeaseRow({ unit, lease, tenant, room, place }: { unit: Unit; lease: Lea
 export function UnitsTab({ propertyId }: { propertyId: string }) {
   const { state } = useStore();
   const d = useDo();
-  const [adding, setAdding] = useState(d === 'add-unit');
   const units = state.units.filter((u) => u.propertyId === propertyId);
+  // Free: 2 units; Plus: 10. Past the plan's units, Add unit explains the upgrade.
+  const mayAdd = canAddUnits(state);
+  const [adding, setAdding] = useState(d === 'add-unit' && mayAdd);
+  const [upgrade, upgradeScreen] = useUpgrade();
+  const addUnit = () => (mayAdd ? setAdding(true) : upgrade(`${limitWhy('unit')}. Adding another`, planNeeded(state)));
   return (
     <>
       <section className="section">
-        <h2 className="section-title">Units <span className="btn-row"><button className="btn small" id="add-unit" onClick={() => setAdding(true)}><Icon name="plus" size={14} />Add unit</button></span></h2>
+        <h2 className="section-title">Units <span className="btn-row"><button className={`btn small${mayAdd ? '' : ' locked'}`} id="add-unit" title={mayAdd ? undefined : `${limitWhy('unit')}. ${PLAN_NAME[planNeeded(state)]} adds more.`} onClick={addUnit}><Icon name={mayAdd ? 'plus' : 'lock'} size={14} />Add unit</button></span></h2>
         <div className="sheet tight">
-          {units.length ? <ul className="unit-list">{units.map((u) => <UnitRow key={u.id} unit={u} />)}</ul> : <Empty title="No units yet." action={<button className="btn" onClick={() => setAdding(true)}>Add a unit</button>}>A whole house counts as one unit.</Empty>}
+          {units.length ? <ul className="unit-list">{units.map((u) => <UnitRow key={u.id} unit={u} />)}</ul> : <Empty title="No units yet." action={<button className="btn" onClick={addUnit}>Add a unit</button>}>A whole house counts as one unit.</Empty>}
         </div>
         {units.length > 0 && <p className="tiny soft" style={{ marginTop: 8 }}>⋯ on a unit: edit or delete the unit, end a lease, delete a tenant. New tenants: the Add tenant tab.</p>}
       </section>
       {adding && <UnitForm propertyId={propertyId} onClose={() => setAdding(false)} />}
+      {upgradeScreen}
     </>
   );
 }
@@ -320,6 +326,7 @@ export function TenantsList({ propertyId }: { propertyId?: string }) {
   const [adding, setAdding] = useState(asked && vacant.length > 0);
   useEffect(() => { if (asked && vacant.length) setAdding(true); }, [loc.pathname, loc.search]); // eslint-disable-line react-hooks/exhaustive-deps
   const [addUnit, setAddUnit] = useState(false);
+  const [upgrade, upgradeScreen] = useUpgrade();
   const start = vacant.find((u) => u.id === want)?.id ?? vacant[0]?.id;
   const propName = (u: Unit) => props.find((p) => p.id === u.propertyId)?.nickname ?? '';
   const where = (u: Unit) => `${propertyId ? '' : `${propName(u)} · `}Unit ${u.label}${byRoom(u) ? ` (${openRooms(state, u, today).join(', ')})` : ''}`;
@@ -345,10 +352,11 @@ export function TenantsList({ propertyId }: { propertyId?: string }) {
         <button className="btn primary" id="tenants-add" disabled={!vacant.length || adding} onClick={() => setAdding(true)}><Icon name="plus" size={16} />Add tenant</button>
         {!vacant.length ? (
           <div className="callout warn need-vacant" id="need-vacant"><strong>You need a vacant unit to add a tenant.</strong>
-            <button className="btn small" onClick={() => (propertyId ? setAddUnit(true) : nav('/rentals'))}><Icon name="plus" size={14} />Add a unit</button></div>
+            <button className="btn small" onClick={() => (!propertyId ? nav('/rentals') : canAddUnits(state) ? setAddUnit(true) : upgrade(`${limitWhy('unit')}. Adding another`, planNeeded(state)))}><Icon name="plus" size={14} />Add a unit</button></div>
         ) : <button className="btn" id="tenants-find" onClick={() => nav(propertyId ? `/rent/property/${propertyId}/find` : '/find')}>{findBtn}</button>}
       </aside>
       {addUnit && propertyId && <UnitForm propertyId={propertyId} onClose={() => setAddUnit(false)} />}
+      {upgradeScreen}
     </section>
   );
 }

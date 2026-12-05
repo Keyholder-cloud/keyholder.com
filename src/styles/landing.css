@@ -246,8 +246,8 @@ html body .lp-hero-h { text-wrap: balance; max-width: 14ch; }
 .lp-arrow:hover::after { transform: translateX(4px); }
 
 /* ---------------------------------------------------------------- Pricing */
-.lp-prices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; max-width: 940px; }
-@media (max-width: 760px) { .lp-prices { grid-template-columns: minmax(0, 1fr); } }
+.lp-prices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; max-width: 1180px; }
+@media (max-width: 1020px) { .lp-prices { grid-template-columns: minmax(0, 1fr); max-width: 560px; } }
 .lp-price { position: relative; padding: var(--sp-card); border-radius: 20px; border: 1px solid var(--lp-rule); background: #fff; display: flex; flex-direction: column; }
 .lp-price h3 { margin-top: 16px; }
 .lp-price.best { border: 1.5px solid var(--indigo); }
@@ -255,7 +255,7 @@ html body .lp-hero-h { text-wrap: balance; max-width: 14ch; }
 .lp-amt { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.02em; font-size: var(--fs-sec); line-height: 1.15; margin: 16px 0 0; font-variant-numeric: lining-nums; }
 .lp-amt span:last-child:not(:first-child) { font-family: var(--font-ui); font-size: var(--fs-body); font-weight: 400; letter-spacing: 0; color: var(--lp-soft); margin-left: 8px; }
 .lp-per { margin: 8px 0 0; color: var(--lp-soft); font-size: var(--fs-body); }
-.lp-price ul { list-style: none; padding: 0; margin: var(--sp-head) 0; display: grid; gap: 12px; flex: 1; font-size: var(--fs-body); }
+.lp-price ul { list-style: none; padding: 0; margin: var(--sp-head) 0; display: grid; gap: 12px; flex: 1; align-content: start; font-size: var(--fs-body); }
 .lp-price li { padding-left: 28px; position: relative; }
 .lp-price li::before { content: '✓'; position: absolute; left: 0; color: #079455; font-weight: 700; }
 .lp-price .btn { width: 100%; }

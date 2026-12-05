@@ -15,6 +15,7 @@ import { Announcements, Health, Rules } from '../support/Platform';
 import { Privacy, Team } from '../support/Admin';
 import { Connections, Pricing } from '../support/Super';
 import { LandlordMap } from '../support/LandlordMap';
+import { PLAN_NAME } from '../data/plans';
 
 // The support dashboard. Grouped by how often it is used: Today, Support, Business, Platform, Admin.
 // admin / admin shows sample support data; a real team member signed in to the Keyholder server sees
@@ -193,9 +194,9 @@ function Overview() {
   const new30 = cs.filter((c) => within(c.signedUp, t, 30)).length;
   const prev30 = cs.filter((c) => daysBetween(c.signedUp, t) >= 30 && daysBetween(c.signedUp, t) < 60).length;
   const active = cs.filter((c) => within(c.lastActive, t, 30)).length;
-  const paying = cs.filter((c) => c.plan === 'landlord');
-  const revenue = cs.reduce((a, c) => a + mrr(c, s.platform.unitCents), 0);
-  const prevRevenue = cs.filter((c) => daysBetween(c.signedUp, t) >= 30).reduce((a, c) => a + mrr(c, s.platform.unitCents), 0);
+  const paying = cs.filter((c) => c.plan !== 'starter');
+  const revenue = cs.reduce((a, c) => a + mrr(c, s.platform), 0);
+  const prevRevenue = cs.filter((c) => daysBetween(c.signedUp, t) >= 30).reduce((a, c) => a + mrr(c, s.platform), 0);
   const units = cs.reduce((a, c) => a + c.units, 0);
   const open = s.tickets.filter((x) => x.status === 'open');
   const overdue = open.filter((x) => timeLeft(s, x).overdue);
@@ -208,7 +209,7 @@ function Overview() {
     { n: overdue.length, icon: 'clock', tone: 'rose', text: `${overdue.length} request${overdue.length === 1 ? '' : 's'} overdue`, to: '/support/inbox', btn: 'Inbox' },
     { n: open.filter((x) => x.priority === 'urgent').length, icon: 'alert', tone: 'peach', text: `${open.filter((x) => x.priority === 'urgent').length} urgent`, to: '/support/inbox', btn: 'Answer' },
     { n: failingBanks.length, icon: 'bank', tone: 'sun', text: `${failingBanks.length} bank link${failingBanks.length === 1 ? '' : 's'} down`, to: '/support/health', btn: 'Banks' },
-    { n: failedPay.length, icon: 'cash', tone: 'peach', text: `${failedPay.length} failed payment${failedPay.length === 1 ? '' : 's'} · ${fmtMoney(failedPay.reduce((a, c) => a + mrr(c, s.platform.unitCents), 0))}`, to: '/support/revenue', btn: 'Review' },
+    { n: failedPay.length, icon: 'cash', tone: 'peach', text: `${failedPay.length} failed payment${failedPay.length === 1 ? '' : 's'} · ${fmtMoney(failedPay.reduce((a, c) => a + mrr(c, s.platform), 0))}`, to: '/support/revenue', btn: 'Review' },
     { n: dueRequests.length, icon: 'shield', tone: 'lilac', text: `${dueRequests.length} privacy request${dueRequests.length === 1 ? '' : 's'} due this week`, to: '/support/privacy', btn: 'Handle' },
     { n: bounces.length, icon: 'mail', tone: 'sky', text: `${bounces.length} bounced email${bounces.length === 1 ? '' : 's'}`, to: '/support/health', btn: 'Emails' },
   ].filter((x) => x.n > 0);
@@ -249,7 +250,7 @@ function Overview() {
         <section className="sp-card" aria-labelledby="recent">
           <h2 id="recent" className="sp-h3">Newest landlords</h2>
           <ul className="sp-list">{cs.slice(0, 5).map((c) => (
-            <li key={c.id}><Link to={`/support/customers/${c.id}`}><strong>{c.name}</strong><span>{c.city}, {c.province} · {c.units} unit{c.units > 1 ? 's' : ''} · {c.plan === 'landlord' ? 'Paid' : 'Free'}</span></Link><span className="sp-when">{daysBetween(c.signedUp, t) === 0 ? 'Today' : `${daysBetween(c.signedUp, t)}d ago`}</span></li>
+            <li key={c.id}><Link to={`/support/customers/${c.id}`}><strong>{c.name}</strong><span>{c.city}, {c.province} · {c.units} unit{c.units > 1 ? 's' : ''} · {PLAN_NAME[c.plan]}</span></Link><span className="sp-when">{daysBetween(c.signedUp, t) === 0 ? 'Today' : `${daysBetween(c.signedUp, t)}d ago`}</span></li>
           ))}</ul>
           <Link className="sp-more" to="/support/customers">All customers</Link>
         </section>

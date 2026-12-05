@@ -1,12 +1,14 @@
 import type { ISODate, Province } from '../data/types';
 import { DEFAULT_BENCHMARKS, type Benchmarks } from '../lib/jurisdiction';
+import { DEFAULT_PRICES, PLUS_UNITS, FREE_UNITS, type PlanId } from '../data/plans';
 import { addDays, todayISO } from '../lib/dates';
 import { PACK_VERIFIED, PROVINCES } from '../lib/jurisdiction';
 
 // Sample support data for the admin dashboard (Stage 1). Generated the same way every time from a fixed
 // seed, dated relative to today. In Stage 2 every list here comes from the backend instead.
 
-export type Plan = 'starter' | 'landlord';
+/** Free (starter), Plus, Pro (stored as 'landlord'). */
+export type Plan = PlanId;
 export type Health = 'good' | 'watch' | 'risk';
 export type BankLink = { bank: string; status: 'ok' | 'failing' };
 export interface Customer {
@@ -14,8 +16,8 @@ export interface Customer {
   plan: Plan; units: number; properties: number; tenants: number;
   signedUp: ISODate; lastActive: ISODate; banks: BankLink[]; emailBounces: number;
   paymentStatus: 'ok' | 'failed' | 'none'; credit: number;
-  /** What this subscriber pays per unit a month (the price when they subscribed). */
-  unitPrice?: number;
+  /** What this subscriber pays a month, in cents (the price when they subscribed, locked in). */
+  price?: number;
   /** Cities of their rentals (city level only, for the map). Missing: the city from signup is used. */
   places?: { city: string; province: string }[];
   source: string; receiptsSent: number; deleted?: boolean; notes: string[];
@@ -28,11 +30,10 @@ export interface Invoice { id: string; customerId: string; date: ISODate; amount
 export interface DataRequest { id: string; customerId: string; kind: 'copy' | 'delete'; received: ISODate; status: 'to do' | 'done' }
 export type TeamRole = 'Super user' | 'Admin' | 'Support';
 export interface Member { id: string; name: string; email: string; role: TeamRole }
-/** A promo code for the Landlord plan (applied at checkout once card payments are on). */
+/** A promo code for Plus or Pro (applied at checkout once card payments are on). */
 export interface Promotion { id: string; code: string; kind: 'percent' | 'amount'; value: number; months: number; endsOn?: ISODate; maxUses?: number; uses: number; status: 'active' | 'paused' | 'ended'; created: string }
-/** The super user's settings: the Landlord plan price, promotions and comparison rates. */
-export interface Platform { unitCents: number; promotions: Promotion[]; benchmarks: Benchmarks }
-export const DEFAULT_UNIT_CENTS = 800;
+/** The super user's settings: the Plus and Pro prices a month, promotions and comparison rates. */
+export interface Platform { plusCents: number; proCents: number; promotions: Promotion[]; benchmarks: Benchmarks }
 export interface Reply { id: string; title: string; text: string }
 export interface AuditEntry { id: string; at: string; who: string; action: string; detail: string }
 export interface Announcement { id: string; text: string; where: 'website' | 'app' | 'both'; tone: 'info' | 'warning'; active: boolean; created: string }
@@ -82,11 +83,11 @@ export function generateSupport(today: ISODate = todayISO()): SupportBase {
     const ago = Math.floor(Math.pow(r(), 1.25) * 365);
     const signedUp = addDays(today, -ago);
     const units = r() < 0.45 ? 1 : 2 + Math.floor(Math.pow(r(), 1.5) * 9);
-    const plan: Plan = units > 1 && r() < 0.85 ? 'landlord' : 'starter';
+    const plan: Plan = units > PLUS_UNITS ? 'landlord' : units > FREE_UNITS ? (r() < 0.4 ? 'landlord' : 'plus') : r() < 0.25 ? 'landlord' : 'starter';
     const quiet = r();
     const lastActive = addDays(today, -Math.min(ago, Math.floor(quiet < 0.7 ? quiet * 6 : quiet < 0.9 ? 10 + quiet * 20 : 35 + quiet * 60)));
     const province = prov();
-    const nBanks = r() < 0.25 ? 0 : r() < 0.7 ? 1 : 2;
+    const nBanks = plan !== 'landlord' || r() < 0.15 ? 0 : r() < 0.7 ? 1 : 2;
     const banks: BankLink[] = Array.from({ length: nBanks }, () => ({ bank: province === 'QC' && r() < 0.5 ? 'Desjardins' : pick(BANKS), status: r() < 0.07 ? 'failing' : 'ok' }));
     customers.push({
       id: `c${1000 + i}`, name: `${first} ${last}`, email: `${first}.${last}`.toLowerCase().normalize('NFD').replace(/[^a-z.]/g, '') + (i % 3 ? '@gmail.com' : '@outlook.com'),
@@ -94,18 +95,18 @@ export function generateSupport(today: ISODate = todayISO()): SupportBase {
       province, city: pick(PROVINCES.find((p) => p.code === province)!.cities.filter((c) => c !== 'Other').concat([PROVINCES.find((p) => p.code === province)!.cities[0]])),
       plan, units, properties: Math.max(1, Math.ceil(units / (2 + Math.floor(r() * 3)))), tenants: Math.max(0, units - (r() < 0.2 ? 1 : 0)),
       signedUp, lastActive, banks, emailBounces: r() < 0.05 ? 1 + Math.floor(r() * 3) : 0,
-      paymentStatus: plan === 'landlord' ? (r() < 0.05 ? 'failed' : 'ok') : 'none', credit: 0,
+      paymentStatus: plan !== 'starter' ? (r() < 0.05 ? 'failed' : 'ok') : 'none', credit: 0,
       source: pick(SOURCES), receiptsSent: Math.floor((ago / 30) * units * (0.6 + r() * 0.4)), notes: [],
     });
   }
   customers.sort((a, b) => b.signedUp.localeCompare(a.signedUp));
 
   const invoices: Invoice[] = [];
-  for (const c of customers.filter((x) => x.plan === 'landlord')) {
+  for (const c of customers.filter((x) => x.plan !== 'starter')) {
     for (let m = 0; m < 6; m++) {
       const date = addDays(today, -m * 30 - 3);
       if (date < addDays(c.signedUp, 30)) break;
-      invoices.push({ id: `inv-${c.id}-${m}`, customerId: c.id, date, amount: c.units * 800, status: m === 0 && c.paymentStatus === 'failed' ? 'failed' : r() < 0.01 ? 'refunded' : 'paid' });
+      invoices.push({ id: `inv-${c.id}-${m}`, customerId: c.id, date, amount: c.plan === 'plus' ? DEFAULT_PRICES.plusCents : DEFAULT_PRICES.proCents, status: m === 0 && c.paymentStatus === 'failed' ? 'failed' : r() < 0.01 ? 'refunded' : 'paid' });
     }
   }
 
@@ -115,7 +116,7 @@ export function generateSupport(today: ISODate = todayISO()): SupportBase {
     { id: 'm3', name: 'Leo Tremblay', email: 'leo@keyholder.cloud', role: 'Support' },
   ];
   const platform: Platform = {
-    unitCents: DEFAULT_UNIT_CENTS,
+    ...DEFAULT_PRICES,
     promotions: [
       { id: 'pr1', code: 'WELCOME3', kind: 'percent', value: 50, months: 3, maxUses: 200, uses: 37, status: 'active', created: `${addDays(today, -40)}T14:00:00.000Z` },
       { id: 'pr2', code: 'SPRING10', kind: 'amount', value: 1000, months: 1, endsOn: addDays(today, -20), uses: 12, status: 'ended', created: `${addDays(today, -120)}T14:00:00.000Z` },
@@ -149,7 +150,7 @@ export function generateSupport(today: ISODate = todayISO()): SupportBase {
     { id: 'r2', title: 'Resend a receipt', text: "I've resent the receipt. It can take a few minutes, and it's worth checking the tenant's spam folder." },
     { id: 'r3', title: 'Which notice (Ontario)', text: 'For late rent in Ontario the first notice is the N4. Keyholder fills it in from your ledger; open the tenant and tap "Late rent options".' },
     { id: 'r4', title: 'Double charge', text: "Sorry about that. I can see the second charge and I've refunded it. It will show on your card in 3 to 5 business days." },
-    { id: 'r5', title: 'Cancel plan', text: "I've switched you to the free Starter plan at the end of this billing month. Your records stay available, and you can export them any time from Settings." },
+    { id: 'r5', title: 'Cancel plan', text: "I've switched you to the Free plan at the end of this billing month. Your records stay available, and you can export them any time from Settings." },
   ];
   const audit: AuditEntry[] = [
     { id: 'a1', at: iso(26), who: 'Nadia Rahman', action: 'Refund issued', detail: `$${(customers[3].units * 8).toFixed(2)} to ${customers[3].name}` },

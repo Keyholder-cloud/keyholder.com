@@ -15,7 +15,7 @@ export const SERVICES: ServiceInfo[] = [
     howTo: 'resend.com → Domains: add your domain and the DNS records it shows → API Keys: create a key. Paste it here and set Sending to resend.' },
   { id: 'places', name: 'Address lookup (Google Places)', group: 'now', what: 'Suggests Canadian addresses while a landlord types a property address, and fills in the city, province and postal code.',
     howTo: 'Google Cloud console (the same project as Google sign-in) → APIs & Services → Library → turn on "Places API (New)" → Credentials → Create credentials → API key → limit it to Places API (New). Paste it here.' },
-  { id: 'stripe', name: 'Stripe payments', group: 'coming', what: 'Card payments for the Landlord plan, with promo codes at checkout.',
+  { id: 'stripe', name: 'Stripe payments', group: 'coming', what: 'Card payments for the Plus and Pro plans, with promo codes at checkout.',
     howTo: 'stripe.com → Developers → API keys. Start with the test keys (pk_test_, sk_test_). The webhook secret comes once payments are built.' },
   { id: 'plaid', name: 'Bank data (Plaid)', group: 'now', what: "Spotting rent, bills and mortgage payments in landlords' Canadian banks (RBC, TD, Scotiabank, BMO, CIBC, Desjardins and more). View only: it can never move money.",
     howTo: 'dashboard.plaid.com → sign up → Developers → Keys: copy the Client ID and the Sandbox secret, and set Environment to sandbox. Real banks need Production access (Plaid reviews your business; some Canadian banks also need a separate registration that takes weeks).' },

@@ -1,47 +1,59 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useStore } from '../data/store';
-import { api, paidPlan, serverMode, setUser, useConn } from '../data/api';
+import { api, currentLimits, currentPlan, serverMode, setUser, useConn } from '../data/api';
 import type { AppState } from '../data/types';
 import { Drawer } from './ui';
-import { fmtPrice, useUnitPrice } from '../data/pricing';
+import { usePrices } from '../data/pricing';
+import { fmtPrice, FREE_PROPERTIES, FREE_UNITS, limitsFor, PLAN_FEATURES, PLAN_NAME, planFor, PLUS_UNITS, usage, type PlanId, type Prices } from '../data/plans';
 import { Icon } from './Icon';
 
-// Plans. Starter is free for most landlords: up to 2 properties and everything day to day (rent, receipts,
-// reminders, expenses, statement uploads, notices and forms, applications, taxes). Landlord (paid) adds the
-// advanced features: connecting banks (with Check now) and more than 2 properties. Card payments (Stripe) are not
-// connected yet: "Upgrade" asks the Keyholder team to switch the account, and nobody is charged without agreeing.
+// Plans. Free: 1 property with up to 2 units and everything day to day (rent, receipts, reminders, expenses,
+// statement uploads, notices and forms, applications, taxes). Plus: up to 10 units. Pro: any number of units and
+// bank connection (with Check now). Free accounts made before this change keep the old limit (2 properties).
+// Card payments (Stripe) are not connected yet: "Upgrade" asks the Keyholder team to switch the account, and
+// nobody is charged without agreeing.
 
-/** Properties on the free plan. */
-export const FREE_PROPERTIES = 2;
-/** In Starter (free). */
-const FREE = ['Rent tracking, PDF receipts and reminders', 'Expenses, receipt photos and statement uploads', "Your province's notices and forms", 'Tenant applications', 'Year-end summary and tax numbers (T776)', `Up to ${FREE_PROPERTIES} properties`];
-/** Added by Landlord (paid). */
-const PAID = ['Connect your banks: rent, bills and mortgage found for you', 'Check now, any time', `More than ${FREE_PROPERTIES} properties`];
+export { FREE_PROPERTIES, FREE_UNITS };
+const priceOf = (plan: PlanId, p: Prices) => (plan === 'plus' ? p.plusCents : plan === 'landlord' ? p.proCents : 0);
 
-/** A new property is allowed: the paid plan, or fewer than 2 on the free plan. */
-export const canAddProperty = (state: AppState) => paidPlan() || state.properties.filter((p) => !p.archived).length < FREE_PROPERTIES;
+/** A new property is allowed on this plan. */
+export const canAddProperty = (state: AppState) => usage(state).properties < currentLimits().properties;
+/** This many more units are allowed on this plan. */
+export const canAddUnits = (state: AppState, n = 1) => usage(state).units + n <= currentLimits().units;
+/** The plan to ask for when more units (or bank connection) are needed. */
+export const planNeeded = (state: AppState, moreUnits = 1, banks = false): PlanId => {
+  const p = planFor(usage(state).units + moreUnits, banks);
+  return p === 'starter' ? 'plus' : p;
+};
+/** "Adding a 3rd unit" etc.: why the plan is too small, in plain words. */
+export const limitWhy = (what: 'property' | 'unit') => {
+  const l = currentLimits();
+  return what === 'property' ? `Your plan covers ${l.properties} propert${l.properties === 1 ? 'y' : 'ies'}` : `Your plan covers ${l.units} units`;
+};
 
-/** "Part of the Landlord plan": what it adds, and a way to ask for it (card payments are not open yet). */
-export function useUpgrade(): [(why: string) => void, React.ReactNode] {
-  const [why, setWhy] = useState<string | null>(null);
-  return [setWhy, why && <UpgradeDrawer why={why} onClose={() => setWhy(null)} />];
+/** "Part of Plus/Pro": what it adds, and a way to ask for it (card payments are not open yet). */
+export function useUpgrade(): [(why: string, plan?: PlanId) => void, React.ReactNode] {
+  const [ask, setAsk] = useState<{ why: string; plan: PlanId } | null>(null);
+  return [(why, plan = 'landlord') => setAsk({ why, plan }), ask && <UpgradeDrawer why={ask.why} plan={ask.plan} onClose={() => setAsk(null)} />];
 }
-function UpgradeDrawer({ why, onClose }: { why: string; onClose: () => void }) {
-  const unitCents = useUnitPrice();
+function UpgradeDrawer({ why, plan, onClose }: { why: string; plan: PlanId; onClose: () => void }) {
+  const prices = usePrices();
+  const name = PLAN_NAME[plan];
   const [state, setState] = useState<'idle' | 'busy' | 'sent' | string>('idle');
   const ask = async () => {
     setState('busy');
-    try { await api('POST', '/api/support/tickets', { subject: 'Upgrade to the Landlord plan', message: `Please switch my account to the Landlord plan. (Asked from: ${why})`, category: 'billing' }); setState('sent'); }
+    try { await api('POST', '/api/support/tickets', { subject: `Upgrade to ${name}`, message: `Please switch my account to the ${name} plan. (Asked from: ${why})`, category: 'billing' }); setState('sent'); }
     catch (x) { setState((x as Error).message); }
   };
+  const limits = limitsFor(plan);
   return (
-    <Drawer title="Part of the Landlord plan" onClose={onClose} footer={state === 'sent' ? <button className="btn primary" onClick={onClose}>Done</button> : <><button className="btn ghost" onClick={onClose}>Not now</button><button className="btn primary" id="upgrade-ask" disabled={state === 'busy'} onClick={ask}>Upgrade to Landlord</button></>}>
-      <p style={{ marginTop: 0 }}><strong>{why}</strong> is part of the Landlord plan ({fmtPrice(unitCents)} per unit, a month).</p>
-      <ul className="billing-features">{PAID.map((f) => <li key={f}><Icon name="check" size={16} />{f}</li>)}</ul>
+    <Drawer title={`Part of ${name}`} onClose={onClose} footer={state === 'sent' ? <button className="btn primary" onClick={onClose}>Done</button> : <><button className="btn ghost" onClick={onClose}>Not now</button><button className="btn primary" id="upgrade-ask" disabled={state === 'busy'} onClick={ask}>Upgrade to {name}</button></>}>
+      <p style={{ marginTop: 0 }}><strong>{why}</strong>: {name} has it ({fmtPrice(priceOf(plan, prices))} a month{limits.units === Infinity ? ', any number of units' : `, up to ${limits.units} units`}).</p>
+      <ul className="billing-features">{PLAN_FEATURES[plan].map((f) => <li key={f}><Icon name="check" size={16} />{f}</li>)}</ul>
       {state === 'sent' ? <p className="callout pine" role="status" id="upgrade-sent"><Icon name="check" size={16} /> Request sent. We will switch your account and confirm by email. You are not charged until card payments open, and we ask first.</p>
         : typeof state === 'string' && !['idle', 'busy'].includes(state) ? <p className="small acct-error" role="alert">{state}</p>
-        : <p className="small soft">Everything else stays free. <Link to="/settings/billing" onClick={onClose}>See your plan</Link></p>}
+        : <p className="small soft">Your first {FREE_UNITS} units stay free. <Link to="/settings/billing" onClick={onClose}>See your plan</Link></p>}
     </Drawer>
   );
 }
@@ -49,13 +61,12 @@ function UpgradeDrawer({ why, onClose }: { why: string; onClose: () => void }) {
 export function Billing() {
   const { state } = useStore();
   const { user } = useConn();
-  const unitCents = useUnitPrice();
-  const props = state.properties.filter((p) => !p.archived);
-  const units = state.units.filter((u) => props.some((p) => p.id === u.propertyId)).length;
-  // The live account's plan comes from the server; the browser-only preview shows the paid plan (and can switch, to try it).
-  const [previewPlan, setPreviewPlan] = useState<'starter' | 'landlord'>('landlord');
-  const plan: 'starter' | 'landlord' = serverMode() ? (user?.plan ?? 'starter') : previewPlan;
-  const monthly = units * unitCents;
+  const prices = usePrices();
+  const use = usage(state);
+  // The live account's plan comes from the server; the browser-only preview shows Pro (and can switch, to try it).
+  const [previewPlan, setPreviewPlan] = useState<PlanId>('landlord');
+  const plan: PlanId = serverMode() ? currentPlan() : previewPlan;
+  const lim = limitsFor(plan, !!user?.legacyFree);
   const [upgrade, upgradeScreen] = useUpgrade();
   const [cancel, setCancel] = useState<'ask' | 'busy' | string | null>(null);
   const doCancel = async () => {
@@ -64,42 +75,46 @@ export function Billing() {
     try { await api('POST', '/api/billing/cancel'); if (user) setUser({ ...user, plan: 'starter' }); setCancel(null); }
     catch (x) { setCancel((x as Error).message); }
   };
-  const tier = (id: 'starter' | 'landlord') => {
+  const order: PlanId[] = ['starter', 'plus', 'landlord'];
+  const tier = (id: PlanId) => {
     const on = plan === id;
+    const up = order.indexOf(id) > order.indexOf(plan);
     return (
-      <div className={`bill-tier${id === 'landlord' ? ' best' : ''}${on ? ' on' : ''}`} id={`tier-${id}`}>
-        {on ? <span className="bill-flag on"><Icon name="check" size={13} />Your plan</span> : id === 'landlord' ? <span className="bill-flag">Advanced</span> : null}
-        <span className={`bill-ic ${id === 'landlord' ? 'lilac' : 'mint'}`}><Icon name={id === 'landlord' ? 'users' : 'home'} size={22} /></span>
-        <h3>{id === 'landlord' ? 'Landlord' : 'Starter'}</h3>
-        <p className="bill-amt">{id === 'landlord' ? <>{fmtPrice(unitCents)}<span>per unit, a month</span></> : 'Free'}</p>
-        <p className="bill-per">{id === 'landlord' ? (on ? `${fmtPrice(monthly)} a month for your ${units} unit${units === 1 ? '' : 's'}, once card payments open` : 'Advanced features, when you want them') : 'For most landlords, free for good'}</p>
-        <ul>{(id === 'landlord' ? ['Everything in Starter', ...PAID] : FREE).map((f) => <li key={f}><Icon name="check" size={15} />{f}</li>)}</ul>
-        {on ? (id === 'landlord'
-          ? <button className="btn ghost" id="billing-cancel" onClick={() => setCancel('ask')}>Cancel Landlord</button>
+      <div key={id} className={`bill-tier${id === 'landlord' ? ' best' : ''}${on ? ' on' : ''}`} id={`tier-${id}`}>
+        {on ? <span className="bill-flag on"><Icon name="check" size={13} />Your plan</span> : id === 'landlord' ? <span className="bill-flag">Banks</span> : null}
+        <span className={`bill-ic ${id === 'landlord' ? 'lilac' : id === 'plus' ? 'sky' : 'mint'}`}><Icon name={id === 'starter' ? 'home' : 'users'} size={22} /></span>
+        <h3>{PLAN_NAME[id]}</h3>
+        <p className="bill-amt">{id === 'starter' ? 'Free' : <>{fmtPrice(priceOf(id, prices))}<span>a month</span></>}</p>
+        <p className="bill-per">{id === 'starter' ? (on && user?.legacyFree ? 'Free for good: 2 properties, as when you joined' : `1 property, up to ${FREE_UNITS} units, free for good`) : id === 'plus' ? `Up to ${PLUS_UNITS} units` : 'Any number of units, plus your banks'}</p>
+        <ul>{PLAN_FEATURES[id].map((f) => <li key={f}><Icon name="check" size={15} />{f}</li>)}</ul>
+        {on ? (id !== 'starter'
+          ? <button className="btn ghost" id="billing-cancel" onClick={() => setCancel('ask')}>Switch to Free</button>
           : <button className="btn" disabled>Current plan</button>)
-          : id === 'landlord'
-            ? <button className="btn primary" id="billing-upgrade" onClick={() => (serverMode() ? upgrade('Connecting banks and more properties') : setPreviewPlan('landlord'))}>Upgrade to Landlord</button>
-            : <button className="btn" id="billing-downgrade" onClick={() => setCancel('ask')}>Switch to Starter</button>}
+          : up
+            ? <button className={`btn${id === 'landlord' ? ' primary' : ''}`} id={id === 'landlord' ? 'billing-upgrade' : 'billing-upgrade-plus'} onClick={() => (serverMode() ? upgrade(id === 'landlord' ? 'Any number of units and bank connection' : `Up to ${PLUS_UNITS} units`, id) : setPreviewPlan(id))}>Upgrade to {PLAN_NAME[id]}</button>
+            : <button className="btn" id={id === 'starter' ? 'billing-downgrade' : 'billing-downgrade-plus'} onClick={() => (id === 'starter' ? setCancel('ask') : serverMode() ? upgrade('Switching to Plus', 'plus') : setPreviewPlan('plus'))}>Switch to {PLAN_NAME[id]}</button>}
       </div>
     );
   };
+  const of = (n: number) => (n === Infinity ? null : <small> of {n}</small>);
+  const over = use.properties > lim.properties || use.units > lim.units;
   return (
     <section className="section billing" id="billing">
       <div className="bill-summary" id="billing-usage">
-        <div><span>Plan</span><strong>{plan === 'landlord' ? 'Landlord' : 'Starter'}</strong></div>
-        <div><span>Properties</span><strong>{props.length}{plan === 'starter' ? <small> of {FREE_PROPERTIES}</small> : null}</strong></div>
-        <div><span>Units</span><strong>{units}</strong></div>
-        <div><span>Monthly</span><strong>{plan === 'landlord' ? fmtPrice(monthly) : 'Free'}</strong></div>
+        <div><span>Plan</span><strong>{PLAN_NAME[plan]}</strong></div>
+        <div><span>Properties</span><strong>{use.properties}{of(lim.properties)}</strong></div>
+        <div><span>Units</span><strong>{use.units}{of(lim.units)}</strong></div>
+        <div><span>Monthly</span><strong>{plan === 'starter' ? 'Free' : fmtPrice(priceOf(plan, prices))}</strong></div>
       </div>
-      {plan === 'starter' && props.length > FREE_PROPERTIES && <p className="small soft bill-note">Starter covers {FREE_PROPERTIES} properties: the ones you have stay, and adding more needs Landlord.</p>}
+      {over && <p className="small soft bill-note">{PLAN_NAME[plan]} covers {lim.properties === Infinity ? '' : `${lim.properties} propert${lim.properties === 1 ? 'y' : 'ies'}, `}{lim.units === Infinity ? 'any number of units' : `${lim.units} units`}: everything you have stays, and adding more needs {PLAN_NAME[planFor(use.units + 1) === 'starter' ? 'plus' : planFor(use.units + 1)]}.</p>}
       <h2 className="section-title">Plans</h2>
-      <div className="bill-tiers" id="billing-plan">{tier('starter')}{tier('landlord')}</div>
+      <div className="bill-tiers three" id="billing-plan">{order.map(tier)}</div>
       {upgradeScreen}
       {cancel && (
-        <Drawer title="Switch to Starter?" onClose={() => setCancel(null)} footer={<><button className="btn ghost" onClick={() => setCancel(null)}>Keep Landlord</button><button className="btn primary" id="billing-cancel-go" disabled={cancel === 'busy'} onClick={doCancel}>{cancel === 'busy' ? 'Switching…' : 'Switch to Starter'}</button></>}>
-          <p style={{ marginTop: 0 }}>You move to the free Starter plan straight away. Everything you have stays.</p>
-          <ul className="billing-features locked">{PAID.map((f) => <li key={f}><Icon name="lock" size={16} />{f}</li>)}</ul>
-          <p className="small soft">These stop: connected banks stay as they are, but you can't add a new one or press Check now, and you can't add more than {FREE_PROPERTIES} properties. You can upgrade again any time.</p>
+        <Drawer title="Switch to Free?" onClose={() => setCancel(null)} footer={<><button className="btn ghost" onClick={() => setCancel(null)}>Keep {PLAN_NAME[plan]}</button><button className="btn primary" id="billing-cancel-go" disabled={cancel === 'busy'} onClick={doCancel}>{cancel === 'busy' ? 'Switching…' : 'Switch to Free'}</button></>}>
+          <p style={{ marginTop: 0 }}>You move to the Free plan straight away. Everything you have stays.</p>
+          <ul className="billing-features locked">{(plan === 'landlord' ? PLAN_FEATURES.landlord.slice(1) : PLAN_FEATURES.plus.slice(1)).map((f) => <li key={f}><Icon name="lock" size={16} />{f}</li>)}</ul>
+          <p className="small soft">These stop: {plan === 'landlord' ? 'connected banks stay as they are, but you can\'t add a new one or press Check now, and ' : ''}you can't add more than {FREE_PROPERTIES} property or {FREE_UNITS} units. You can upgrade again any time.</p>
           {!['ask', 'busy'].includes(cancel) && <p className="small acct-error" role="alert">{cancel}</p>}
         </Drawer>
       )}

@@ -203,7 +203,8 @@ export interface ImportPlan {
   /** Duplicates of payments already recorded: left out quietly (counted). */
   duplicates: number;
   /** More properties than the plan allows: the import is stopped. */
-  overLimit?: { have: number; after: number; allowed: number };
+  /** The import would go past the plan: properties or units, how many now, after, and allowed. */
+  overLimit?: { what: 'properties' | 'units'; have: number; after: number; allowed: number };
   emptyFile: boolean;
 }
 
@@ -226,7 +227,7 @@ function records(sheets: Record<string, string[][]>, def: SheetDef): { row: numb
     .filter((x) => Object.values(x.v).some(Boolean) && !/^example/i.test(Object.values(x.v)[0]));
 }
 
-export function planImport(state: AppState, sheets: Record<string, string[][]>, opts: { today: string; paidPlan: boolean; freeProperties: number; uid: (p: string) => string }): ImportPlan {
+export function planImport(state: AppState, sheets: Record<string, string[][]>, opts: { today: string; limits: { properties: number; units: number }; uid: (p: string) => string }): ImportPlan {
   const plan: ImportPlan = { properties: [], units: [], tenancies: [], payments: [], skipped: [], duplicates: 0, emptyFile: false };
   const [P, U, T, R] = SHEETS;
   const skip = (sheet: SheetDef, row: number, text: string) => plan.skipped.push({ sheet: sheet.name, row, text });
@@ -256,7 +257,7 @@ export function planImport(state: AppState, sheets: Record<string, string[][]>, 
   }
   const newProps = plan.properties.filter((x) => x.isNew).length;
   const have = state.properties.filter((p) => !p.archived).length;
-  if (!opts.paidPlan && have + newProps > opts.freeProperties) plan.overLimit = { have, after: have + newProps, allowed: opts.freeProperties };
+  if (have + newProps > opts.limits.properties) plan.overLimit = { what: 'properties', have, after: have + newProps, allowed: opts.limits.properties };
 
   // Units: matched by property and label.
   const units = [...state.units];
@@ -277,6 +278,10 @@ export function planImport(state: AppState, sheets: Record<string, string[][]>, 
     plan.units.push({ row, unit: next, isNew: !old, changes });
     if (!old) units.push(next); else units[units.indexOf(old)] = next;
   }
+  const active = new Set(state.properties.filter((p) => !p.archived).map((p) => p.id));
+  const haveUnits = state.units.filter((u) => active.has(u.propertyId)).length;
+  const newUnits = plan.units.filter((x) => x.isNew).length;
+  if (!plan.overLimit && haveUnits + newUnits > opts.limits.units) plan.overLimit = { what: 'units', have: haveUnits, after: haveUnits + newUnits, allowed: opts.limits.units };
 
   // Tenants and leases: matched by unit (and room) and the first tenant's name.
   const leases = [...state.leases]; const tenants = [...state.tenants];

@@ -776,7 +776,9 @@ a.unit-who:hover strong, .unit-who.as-link:hover strong { text-decoration: under
 .bill-flag { position: absolute; top: 16px; right: 16px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; background: var(--accent-tint, #EEF0FF); color: var(--primary); font-size: 12px; font-weight: 700; }
 .bill-flag.on { background: var(--pine-tint, #DCFAE6); color: var(--pine); }
 .bill-ic { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; }
-.bill-ic.mint { background: #DCFAE6; color: #067647; } .bill-ic.lilac { background: #EEF0FF; color: #4F46E5; }
+.bill-ic.mint { background: #DCFAE6; color: #067647; } .bill-ic.lilac { background: #EEF0FF; color: #4F46E5; } .bill-ic.sky { background: #E0F2FE; color: #0369A1; }
+.bill-tiers.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 980px) { .bill-tiers.three { grid-template-columns: minmax(0, 1fr); } }
 .bill-amt { font-family: var(--font-display); font-size: 1.75rem; font-weight: 700; margin: 6px 0 0; line-height: 1.1; }
 .bill-amt span { font-family: inherit; font-size: 13px; font-weight: 400; color: var(--ink-soft); margin-left: 6px; }
 .bill-per { margin: 4px 0 0; color: var(--ink-soft); font-size: 13px; min-height: 2.6em; }

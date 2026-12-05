@@ -17,7 +17,7 @@ import { improvements, improvementsCsv, paidUpRent, picture, rentalPortion, taxP
 import { billsVsCosts } from '../lib/billSummary';
 import { incomeKindLabel } from '../lib/receiptData';
 import { CATEGORIES, CCA_CLASSES, OTHER_BANKS, POPULAR_BANKS, category } from '../lib/jurisdiction';
-import { banksOn, paidPlan, serverMode } from '../data/api';
+import { banksOn, bankPlan, serverMode } from '../data/api';
 import { useUpgrade } from '../components/Billing';
 import { connectWithPlaid } from '../data/plaid';
 import * as sync from '../data/sync';
@@ -53,10 +53,10 @@ export function LinkBankButton() {
   const [upgrade, upgradeScreen] = useUpgrade();
   if (!banksOn()) return null;
   const linked = (state.banks ?? []).some((b) => b.status === 'connected');
-  // Free plan: connecting a bank is a Landlord feature (statements can still be uploaded).
-  if (!paidPlan()) return (
+  // Free and Plus: connecting a bank is a Pro feature (statements can still be uploaded).
+  if (!bankPlan()) return (
     <>
-      {!linked && <button className="btn small link-bank locked" title="Connecting a bank is part of the Landlord plan" onClick={() => upgrade('Connecting your bank')}><Icon name="lock" size={16} />Link bank</button>}
+      {!linked && <button className="btn small link-bank locked" title="Connecting a bank is part of the Pro plan" onClick={() => upgrade('Connecting your bank')}><Icon name="lock" size={16} />Link bank</button>}
       {upgradeScreen}
     </>
   );
@@ -223,9 +223,9 @@ export function RentTracking() {
   const banks = state.banks ?? [];
   const manual = banks.length === 0;
   const soon = !banksOn();
-  // Free plan: connecting a bank is part of the Landlord plan (one already connected keeps working).
+  // Free and Plus: connecting a bank is part of the Pro plan (one already connected keeps working).
   const [upgrade, upgradeScreen] = useUpgrade();
-  const paid = paidPlan();
+  const paid = bankPlan();
   // A bank that asks to sign in again (Plaid's window in "update" mode).
   const reconnect = (id: string) => { connectWithPlaid(id).then((r) => { if (r) { void sync.refresh(); act.say(`${r.bank} is connected again.`); } }, (e) => act.say((e as Error).message)); };
   return (
@@ -233,7 +233,7 @@ export function RentTracking() {
       <span className="seg-icons" role="radiogroup" aria-label="How rent is tracked">
         <button role="radio" id="rt-manual" aria-checked={manual} title="Tap Mark paid when rent comes in" onClick={() => !manual && setConfirmManual(true)}><Icon name="hand" size={15} />I mark it</button>
         <button role="radio" id="rt-bank" aria-checked={!manual} disabled={soon} title={soon ? 'Bank checks are coming soon' : 'Keyholder spots rent, bills and mortgage payments in your bank (view only)'} onClick={() => manual && (paid ? setConnect(true) : upgrade('Connecting your bank'))}>
-          <Icon name={paid || !manual ? 'bank' : 'lock'} size={15} />My bank{soon && <span className="soon-tag">{serverMode() ? 'Coming soon' : 'Not available right now'}</span>}{!soon && !paid && manual && <span className="soon-tag">Landlord plan</span>}
+          <Icon name={paid || !manual ? 'bank' : 'lock'} size={15} />My bank{soon && <span className="soon-tag">{serverMode() ? 'Coming soon' : 'Not available right now'}</span>}{!soon && !paid && manual && <span className="soon-tag">Pro plan</span>}
         </button>
       </span>
       {upgradeScreen}
@@ -244,7 +244,7 @@ export function RentTracking() {
           <button className="chip-x" aria-label={`Disconnect ${b.bank}`} title="Disconnect" onClick={() => act.disconnectBank(b.id)}><Icon name="close" size={12} /></button>
         </span>
       ))}
-      {!manual && paidPlan() && <button className="chip" id="rt-check" title="Check every bank now" onClick={() => act.syncBank()}><Icon name="sync" size={14} />Check now</button>}
+      {!manual && bankPlan() && <button className="chip" id="rt-check" title="Check every bank now" onClick={() => act.syncBank()}><Icon name="sync" size={14} />Check now</button>}
       {!manual && <button className="chip" id="rt-add" title="Add another bank (view only: Keyholder can never move money)" onClick={() => (paid ? setConnect(true) : upgrade('Connecting another bank'))}><Icon name={paid ? 'plus' : 'lock'} size={14} />Add bank</button>}
       {connect && (serverMode() ? <PlaidConnect onClose={() => setConnect(false)} /> : <ConnectBank onClose={() => setConnect(false)} />)}
       {confirmManual && createPortal(

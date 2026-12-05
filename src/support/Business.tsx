@@ -6,6 +6,7 @@ import { addDays, daysBetween, fmtDate } from '../lib/dates';
 import { province } from '../lib/jurisdiction';
 import { C, HBars, LineChart, Status } from './charts';
 import { customerOf, fmtMoney, isLive, live, mrr, sup, useSupport, within } from './store';
+import { FREE_UNITS, PLUS_UNITS } from '../data/plans';
 
 const monthLabel = (d: string) => new Date(`${d}T12:00:00`).toLocaleString('en-CA', { month: 'short', year: '2-digit' });
 
@@ -13,9 +14,9 @@ export function Revenue() {
   const s = useSupport();
   const cs = live(s);
   const [filter, setFilter] = useState<'all' | 'failed' | 'refunded'>('all');
-  const price = s.platform.unitCents;
+  const price = s.platform;
   const total = cs.reduce((a, c) => a + mrr(c, price), 0);
-  const paying = cs.filter((c) => c.plan === 'landlord');
+  const paying = cs.filter((c) => c.plan !== 'starter');
   const failed = cs.filter((c) => c.paymentStatus === 'failed');
   // Monthly revenue at the end of each of the last 12 months: every paying account that had signed up by then.
   const months = Array.from({ length: 12 }, (_, i) => {
@@ -25,11 +26,11 @@ export function Revenue() {
   const invoices = s.invoices.filter((i) => filter === 'all' || i.status === filter).slice(0, 40);
   return (
     <>
-      <PageHead eyebrow="Business" title="Revenue" sub={`Landlord: ${fmtMoney(price, 2)} per unit a month (banks, 3+ properties) · Starter: free, up to 2 properties`} />
+      <PageHead eyebrow="Business" title="Revenue" sub={`Free: 1 property, up to ${FREE_UNITS} units · Plus: ${fmtMoney(price.plusCents, 2)} a month, up to ${PLUS_UNITS} units · Pro: ${fmtMoney(price.proCents, 2)} a month, any number of units and banks`} />
       {isLive() && <p className="callout sp-callout">Card payments are not connected yet. Amounts show what each plan would bill.</p>}
       <div className="sp-tiles">
         <Tile label="Monthly revenue" value={fmtMoney(total)} spark={months.map((m) => m.value)} />
-        <Tile label="Paying accounts" value={String(paying.length)} note={`${cs.length - paying.length} on Starter`} />
+        <Tile label="Paying accounts" value={String(paying.length)} note={`${cs.length - paying.length} on Free`} />
         <Tile label="Average per account" value={fmtMoney(paying.length ? total / paying.length : 0, 2)} />
         <Tile label="Failed payments" value={String(failed.length)} note={failed.length ? fmtMoney(failed.reduce((a, c) => a + mrr(c, price), 0)) + ' at risk' : 'None'} />
       </div>
@@ -38,8 +39,9 @@ export function Revenue() {
           <LineChart points={months} fmt={(v) => fmtMoney(v)} label="Monthly revenue over the last 12 months" head={['Month', 'Monthly revenue']} /></section>
         <section className="sp-card"><h2 className="sp-h3">Plans</h2>
           <HBars rows={[
-            { label: 'Landlord (paid)', value: paying.length },
-            { label: 'Free (1 unit)', value: cs.length - paying.length },
+            { label: 'Pro', value: cs.filter((c) => c.plan === 'landlord').length },
+            { label: 'Plus', value: cs.filter((c) => c.plan === 'plus').length },
+            { label: 'Free', value: cs.length - paying.length },
           ]} />
         </section>
       </div>
