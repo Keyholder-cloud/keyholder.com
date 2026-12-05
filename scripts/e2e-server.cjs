@@ -475,6 +475,8 @@ function watch(pg, errors, label) {
         await go(pg, 'rentals'); await pg.locator('button:has-text("Add property"), a:has-text("Add property")').first().click();
         if (await pg.waitForSelector('.drawer >> text=Part of Plus', { timeout: 4000 }).catch(() => null)) {
           await pg.keyboard.press('Escape');
+          // E12's password reset ended this browser's sign-in (the page still shows the last data): sign in again.
+          if (!(await api(pg, '/api/session')).body.user) await signIn(pg, email, password);
           await pg.evaluate(() => fetch('/api/dev/plan', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Keyholder': '1' }, body: JSON.stringify({ plan: 'landlord' }) })); await pg.reload();
           await go(pg, 'rentals'); await pg.locator('button:has-text("Add property"), a:has-text("Add property")').first().click();
         }
