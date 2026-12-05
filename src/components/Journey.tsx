@@ -54,6 +54,7 @@ const shortLabel = (c: JourneyCard): string => {
     case 'not-rent': return 'Not rent';
     case 'credit-bill': return 'Apply to a bill';
     case 'request-payment': return 'Request payment';
+    case 'portal': return 'Invite to portal';
   }
 };
 
@@ -76,6 +77,7 @@ export function StepButton({ c, noAdd }: { c: JourneyCard; noAdd?: boolean }) {
       case 'mortgage': nav(`/rent/property/${s.mortgage.propertyId}/mortgage`); break;
       case 'credit-bill': nav(`/rent/tenant/${s.lease.tenantId}?do=credit`); break;
       case 'request-payment': nav(`/rent/tenant/${s.lease.tenantId}?do=balance`); break;
+      case 'portal': nav(`/rent/tenant/${s.lease.tenantId}?do=portal`); break;
     }
   };
   return (
@@ -183,10 +185,11 @@ function RentLine({ unit, lease, card, free, room }: { unit: Unit; lease?: Lease
   const visitItem: MenuItem = notifyItems[0] ?? { label: 'Notify of a visit', icon: 'calendar', onClick: () => nav(`/paperwork/notices?visit=${unit.id}`) };
   const billItems: MenuItem[] = notifyItems.slice(1);
   // A new tenancy's lease and move-in inspection can be skipped for this property only.
-  const newSteps = visible && lease && (visible.stepKey === 'lease' || visible.stepKey === 'move-in-inspection');
+  const newSteps = visible && lease && (visible.stepKey === 'lease' || visible.stepKey === 'move-in-inspection' || visible.stepKey === 'portal');
   const skipItems: MenuItem[] = newSteps && lease ? [
-    ...(!lease.skipInspection ? [{ label: 'Skip inspection', icon: 'next', onClick: () => act.saveLease({ ...lease, skipInspection: true }) }] : []),
+    ...(!lease.skipInspection && visible!.stepKey !== 'portal' ? [{ label: 'Skip inspection', icon: 'next', onClick: () => act.saveLease({ ...lease, skipInspection: true }) }] : []),
     ...(!lease.skipLease && visible!.stepKey === 'lease' ? [{ label: 'Skip lease', icon: 'next', onClick: () => act.saveLease({ ...lease, skipLease: true }) }] : []),
+    ...(visible!.stepKey === 'portal' ? [{ label: 'Skip portal invite', icon: 'next', onClick: () => act.saveLease({ ...lease, skipPortal: true }) }] : []),
   ] : [];
   // A new tenancy's move-in inspection: beside Prepare lease (both are next), and in ⋯ once skipped, so it can still be done
   // (for a month after the tenancy starts, or until it is done).

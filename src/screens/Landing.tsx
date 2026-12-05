@@ -141,7 +141,7 @@ export function Landing() {
 
       <main>
         {!trust && page === '' && <Overview start={start} />}
-        {!trust && page === 'features' && <Features />}
+        {!trust && page === 'features' && <Features start={start} />}
         {!trust && page === 'contact' && <Contact />}
         {trust && <SecurityPage />}
         {!trust && page === 'about' && <About section={section} />}
@@ -302,6 +302,8 @@ function Overview({ start }: { start: () => void }) {
         </div>
       </section>
 
+      <PortalFeature start={start} />
+
       <section className="lp-sec lp-who">
         <div className="lp-wrap">
           <p className="lp-who-line"><strong>Who it’s for:</strong> every landlord in Canada who manages their own rentals, from a basement suite to many properties. You don’t need to be an accountant: Keyholder explains each step in plain words.</p>
@@ -311,8 +313,41 @@ function Overview({ start }: { start: () => void }) {
   );
 }
 
+/** The tenant portal and repair requests: what tenants get, and what the landlord does with it. */
+function PortalFeature({ start }: { start: () => void }) {
+  return (
+    <section className="lp-sec" id="tenant-portal" aria-label="Tenant portal">
+      <div className="lp-wrap lp-portal">
+        <div className="lp-portal-copy reveal">
+          <p className="lp-kicker">Tenant portal</p>
+          <h2 className="lp-h2">A portal for your tenants. <em>Free for them, no password.</em></h2>
+          <p className="lp-lede">Invite each tenant with one slide. They sign in with a link sent to their email and see everything in one place.</p>
+          <ul className="lp-portal-list">
+            <li><Icon name="cash" size={18} /><span><strong>Their rent:</strong> paid up or what is owing, and the next due date.</span></li>
+            <li><Icon name="receipt" size={18} /><span><strong>Receipts and documents:</strong> the signed lease, inspection reports and notices, as PDFs.</span></li>
+            <li><Icon name="wrench" size={18} /><span><strong>Repair requests with photos:</strong> they follow each one, from sent to fixed.</span></li>
+            <li><Icon name="shield" size={18} /><span><strong>Tenant insurance:</strong> they upload it, and both of you get a reminder before it ends.</span></li>
+          </ul>
+          <p className="lp-portal-you"><strong>For you:</strong> new requests show on Home. Email the job to your contractor, give notice of entry, and the invoice is filed as an expense. Nothing goes to a tenant unless you slide to send.</p>
+          <div className="btn-row lp-portal-cta"><GetStarted start={start} /><span className="small soft">On every plan, Free too.</span></div>
+        </div>
+        <div className="lp-portal-visual reveal" aria-hidden>
+          <div className="lp-pt-phone">
+            <p className="lp-pt-hello">Hello Sam</p>
+            <p className="lp-pt-place">Unit 2, 14 Elm St</p>
+            <div className="lp-pt-tabs"><span className="on">Home</span><span>Repairs</span><span>Documents</span><span>Payments</span></div>
+            <div className="lp-pt-card"><small>Rent</small><strong className="ok"><Icon name="check" size={16} /> Paid up</strong><span>Next: $1,850.00 due Feb 1</span></div>
+            <div className="lp-pt-card"><small>Repair request</small><strong>Kitchen tap drips</strong><span className="lp-pt-pill">Scheduled · Tue at 10:00</span></div>
+            <div className="lp-pt-card"><small>Documents</small><span className="lp-pt-doc"><Icon name="key" size={14} /> Your lease · PDF</span><span className="lp-pt-doc"><Icon name="receipt" size={14} /> Receipt #1024 · PDF</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /** Features: what Keyholder does, one tab per job, then real screens. */
-function Features() {
+function Features({ start }: { start: () => void }) {
   const loc = useLocation();
   // The five jobs (Overview, and the strip here) open the matching screen of "Take a closer look".
   const first = JOB_STOP[new URLSearchParams(loc.search).get('tab') ?? ''];
@@ -325,6 +360,7 @@ function Features() {
         <div className="lp-wrap"><JobsStrip onPick={choose} /></div>
       </section>
       <Tour pick={pick} />
+      <PortalFeature start={start} />
     </>
   );
 }

@@ -7,6 +7,7 @@ import { hasOfficialForm } from './ltbForms';
 import { formById, formsFor } from './forms';
 import { arrears, nextNotice, propertyOf } from './notices';
 import { trayItems } from './tray';
+import { tenantPeople } from './people';
 import type { LedgerLine } from './finance';
 
 // The tenant journey: one card per tenant, empty unit or property, showing only the current step.
@@ -41,7 +42,8 @@ export type Step =
   | { kind: 'mortgage'; mortgage: Mortgage }
   | { kind: 'not-rent'; txn: BankTxn }
   | { kind: 'credit-bill'; lease: Lease; amount: number }
-  | { kind: 'request-payment'; lease: Lease; amount: number };
+  | { kind: 'request-payment'; lease: Lease; amount: number }
+  | { kind: 'portal'; lease: Lease };
 
 export interface JourneyCard {
   /** Stable per tenant / unit / property. */
@@ -75,7 +77,7 @@ function tenantCard(state: AppState, lease: Lease, today: ISODate): JourneyCard 
   const receipt = tray.find((t) => t.kind === 'message' && t.message.leaseId === lease.id && t.message.kind === 'receipt');
   if (receipt && receipt.kind === 'message') {
     const pay = state.payments.find((p) => p.id === state.receipts.find((r) => r.id === receipt.message.receiptId)?.paymentId);
-    return { ...base, stepKey: `receipt-${receipt.message.id}`, stage: 'paying', text: `Send ${who}'s receipt`, detail: pay ? `${(pay.amount / 100).toLocaleString('en-CA', { style: 'currency', currency: 'CAD' })} received ${fmtDate(pay.date)}` : undefined, priority: 2, step: { kind: 'send-receipt', message: receipt.message }, progress: 'Step 2 of 2' };
+    return { ...base, stepKey: `receipt-${receipt.message.id}`, stage: 'paying', text: `Send ${who}'s receipt`, detail: pay ? `${(pay.amount / 100).toLocaleString('en-CA', { style: 'currency', currency: 'CAD' })} received ${fmtDate(pay.date)}` : undefined, priority: 2, step: { kind: 'send-receipt', message: receipt.message }, progress: 'Step 2 of 3' };
   }
 
   // Moving out
@@ -83,7 +85,7 @@ function tenantCard(state: AppState, lease: Lease, today: ISODate): JourneyCard 
     const outDone = state.notices.some((n) => n.leaseId === lease.id && formById(n.formId)?.situation === 'inspection' && n.details?.moveType === 'Move-out');
     if (!outDone) {
       const f = formsFor(prop.province, 'inspection')[0];
-      return { ...base, stepKey: 'move-out-inspection', stage: 'moving-out', text: `Do the move-out inspection with ${who}`, detail: `Last day ${fmtDate(lease.end)}`, priority: 3.5, step: { kind: 'form', lease, formId: f.id, text: 'Start inspection' }, progress: 'Step 1 of 2' };
+      return { ...base, stepKey: 'move-out-inspection', stage: 'moving-out', text: `Do the move-out inspection with ${who}`, detail: `Last day ${fmtDate(lease.end)}`, priority: 3.5, step: { kind: 'form', lease, formId: f.id, text: 'Start inspection' }, progress: 'Step 1 of 3' };
     }
     if (!lease.depositReturned) return { ...base, stepKey: 'deposit', stage: 'moving-out', text: `Settle ${who}'s last month's deposit`, detail: 'Use it for the last month, or return it with interest', priority: 3.5, step: { kind: 'deposit', lease }, progress: 'Step 2 of 2' };
     return null;
@@ -101,6 +103,10 @@ function tenantCard(state: AppState, lease: Lease, today: ISODate): JourneyCard 
     if (!inDone && inspectionWindowOpen(lease, today)) {
       const f = formsFor(prop.province, 'inspection')[0];
       return { ...base, stepKey: 'move-in-inspection', stage: 'moved-in', text: `Do the move-in inspection with ${who}`, detail: 'Record each room, both of you sign', priority: 3.5, step: { kind: 'form', lease, formId: f.id, text: 'Start inspection' }, progress: 'Step 2 of 2' };
+    }
+    // Then the tenant portal: rent, receipts, documents and repair requests in one place for the tenant.
+    if (!lease.skipPortal && !lease.portalInvited && !(lease.end && lease.end < today) && tenantPeople(tenant).some((p) => p.email)) {
+      return { ...base, stepKey: 'portal', stage: 'moved-in', text: `Invite ${who} to the tenant portal`, detail: 'Rent, receipts and repair requests in one place, free for tenants', priority: 3.6, step: { kind: 'portal', lease }, progress: 'Step 3 of 3' };
     }
   }
 

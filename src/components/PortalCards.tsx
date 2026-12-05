@@ -27,6 +27,8 @@ export function PortalCard({ t, open }: { t: Tenant; open?: boolean }) {
     try {
       if (serverMode()) { const r = await afterSave(() => invitePortal(t.id)); act.say(`Portal invite sent to ${r.to.join(', ')}.`); await loadPortalPeople(true); }
       else act.say(`On your live account, ${emails.map((p) => p.name.split(' ')[0]).join(' and ')} get${emails.length > 1 ? '' : 's'} an email with a link to their portal.`);
+      // The move-in step on Home is done.
+      for (const l of state.leases.filter((x) => x.tenantId === t.id && !x.portalInvited)) act.saveLease({ ...l, portalInvited: today });
       setAsking(false);
     } catch (e) { act.say((e as Error).message); } finally { setBusy(false); }
   };

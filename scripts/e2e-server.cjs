@@ -841,7 +841,7 @@ function watch(pg, errors, label) {
       await step(tag, 'E37 Lease, step by step: the official form read in the app, a test copy to the landlord only; the landlord signs; the tenant signs through their own link; everyone gets the signed lease; Leases shows it signed', async () => {
         const d = (await api(pg, '/api/state')).body.data;
         const lease = d.leases.find((l) => d.tenants.find((t) => t.id === l.tenantId)?.names[0] === 'Rita Gomez');
-        await go(pg, `rent/tenant/${lease.tenantId}`); await pg.click('#td-menu'); await pg.locator('[role=menuitem]:has-text("Forms and notices")').click();
+        await go(pg, `rent/tenant/${lease.tenantId}?do=forms`); // Forms and notices: from search (no longer in the tenant's ⋯ menu)
         await pg.locator('.choice:has-text("New lease")').click(); await pg.locator('.choice:has-text("2229E")').first().click().catch(() => {});
         await pg.waitForSelector('#lease-details');
         await pg.locator('#lease-details .seg >> text=Fixed term').click(); await pg.fill('#fw-term-end', '2027-11-30');

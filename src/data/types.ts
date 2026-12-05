@@ -213,6 +213,9 @@ export interface Lease {
   /** The landlord chose to skip these steps for this tenancy (Home's ⋯ menu). */
   skipLease?: boolean;
   skipInspection?: boolean;
+  skipPortal?: boolean;
+  /** The day the tenants were invited to their tenant portal (the move-in step is then done). */
+  portalInvited?: ISODate;
   id: ID;
   unitId: ID;
   tenantId: ID;

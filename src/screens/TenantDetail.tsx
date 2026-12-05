@@ -29,6 +29,7 @@ import { Icon } from '../components/Icon';
 import { ResendReceipt, useMore } from '../components/More';
 import { Avatar } from '../components/Art';
 import { InsuranceCard, PortalCard, TenantRepairs } from '../components/PortalCards';
+import { portalStatus, usePortalPeople } from '../data/portal';
 
 export function TenantDetail() {
   const { id } = useParams();
@@ -50,6 +51,10 @@ export function TenantDetail() {
   const [late, setLate] = useState(false);
   const [forms, setForms] = useState(d === 'forms');
   const [raise, setRaise] = useState(d === 'raise');
+  // Invite to portal (the button, or ⋯): opens the slide on the Tenant portal card and brings it into view.
+  const portalList = usePortalPeople();
+  const [portalAsk, setPortalAsk] = useState(0);
+  const askPortal = () => { setPortalAsk((n) => n + 1); setTimeout(() => document.getElementById('td-portal')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); };
   const loc = useLocation();
   const [showLedger, setShowLedger] = useState(new URLSearchParams(loc.search).has('ledger'));
   const [leaseForm, setLeaseForm] = useState(false);
@@ -75,6 +80,7 @@ export function TenantDetail() {
   if (!t) return <div className="page"><Empty title="That tenant isn't here." action={<Link to="/rentals" className="btn">Back to Rent</Link>} /></div>;
   const voided = state.payments.filter((p) => p.leaseId === lease?.id && p.voided);
   const people = tenantPeople(t);
+  const portal = portalStatus(portalList, t.id);
 
   return (
     <div className="page">
@@ -89,8 +95,7 @@ export function TenantDetail() {
               ...(lease ? [{ label: 'Notify tenant', icon: 'send', onClick: () => setNotify('choose') }, { label: 'Request payment', icon: 'cash', onClick: () => setNotify('balance') }] : []),
               { label: 'Ledger', icon: 'chart', onClick: () => { setShowLedger(true); setTimeout(() => document.getElementById('ledger')?.scrollIntoView({ behavior: 'smooth' }), 50); } },
               { label: 'Statement', icon: 'print', onClick: () => setStatement(true) },
-              ...(lease && !lease.end ? [{ label: 'Raise rent', icon: 'trend', onClick: () => setRaise(true) }] : []),
-              ...(lease ? [{ label: 'Forms and notices', icon: 'paper', onClick: () => setForms(true) }] : []),
+              { label: portal.label ? 'Send the portal invite again' : 'Invite to portal', icon: 'mail', onClick: askPortal },
               ...(bal > 0 && lease && !lease.end ? [{ label: 'Late rent options', icon: 'alert', onClick: () => setLate(true) }] : []),
               ...(lease && !lease.end ? [{ label: 'End lease', icon: 'door', onClick: () => setEnd(true) }] : []),
               { label: 'Delete tenant', icon: 'trash', danger: true, onClick: () => setDeleting(true) },
@@ -103,6 +108,7 @@ export function TenantDetail() {
           {lease && !lease.end && <button className="btn primary" onClick={() => setPay(true)}><Icon name="check" size={16} />Confirm rent</button>}
           {/* Request payment, one tap; Notify tenant is in ⋯ More. */}
           {lease && <button className="btn" id="td-balance" onClick={() => setNotify('balance')}><Icon name="cash" size={16} />Request payment</button>}
+          {!portal.label && <button className="btn" id="td-portal-btn" onClick={askPortal}><Icon name="mail" size={16} />Invite to portal</button>}
         </div>
       </div>
 
@@ -218,7 +224,7 @@ export function TenantDetail() {
             ))}</ul>
             <div className="btn-row" style={{ marginTop: 12 }}><button className="btn small" onClick={() => setEditContact(true)}>{people.length > 1 ? 'Edit people' : 'Edit contact'}</button></div>
           </div>
-          <PortalCard t={t} open={d === 'portal'} />
+          <PortalCard key={portalAsk} t={t} open={d === 'portal' || portalAsk > 0} />
           <InsuranceCard t={t} open={d === 'insurance'} />
           <div className="sheet">
             <div className="spread" style={{ marginBottom: 8 }}><h2>Lease</h2>{lease && <button className="btn small" id="td-edit-lease" onClick={() => setEditLease(true)}><Icon name="edit" size={14} />Edit lease details</button>}</div>

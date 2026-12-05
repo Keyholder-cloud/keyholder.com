@@ -739,3 +739,29 @@ html body .lp .lp-how .lp-see-all .lp-arrow { color: #fff; font-weight: 700; }
 .watch-lede { max-width: 620px; margin: 0 auto 26px; color: var(--soft, #4b5563); font-size: 17px; line-height: 1.55; }
 .watch-actions { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin: 22px 0 14px; }
 .watch-note { color: var(--soft, #6b7280); font-size: 14px; }
+
+/* Tenant portal: copy on the left, a small phone-style view of the portal on the right */
+.lp-portal { display: grid; grid-template-columns: 1.1fr .9fr; gap: 56px; align-items: center; }
+.lp-portal .lp-h2 { color: var(--lp-ink); }
+.lp-portal-list { list-style: none; margin: 24px 0 0; padding: 0; display: grid; gap: 14px; }
+.lp-portal-list li { display: flex; gap: 12px; align-items: flex-start; color: var(--lp-soft); }
+.lp-portal-list li > svg { flex: none; margin-top: 3px; color: var(--indigo); }
+.lp-portal-list strong { color: var(--lp-ink); }
+.lp-portal-you { margin: 24px 0 0; padding: 16px 18px; border-radius: 14px; background: var(--lp-tint); border: 1px solid var(--lp-rule); color: var(--lp-soft); }
+.lp-portal-you strong { color: var(--lp-ink); }
+.lp-portal-cta { margin-top: 24px; align-items: center; gap: 16px; }
+.lp-portal-visual { display: flex; justify-content: center; }
+.lp-pt-phone { width: 100%; max-width: 340px; padding: 26px 20px 22px; border-radius: 32px; background: var(--lp-tint); border: 1px solid var(--lp-rule); box-shadow: 0 30px 60px -30px rgba(16, 24, 40, .35); display: grid; gap: 12px; }
+.lp-pt-hello { font-family: var(--font-display); font-size: 26px; font-weight: 700; margin: 0; color: var(--lp-ink); line-height: 1.1; }
+.lp-pt-place { margin: -6px 0 0; font-size: 13px; color: var(--lp-faint); }
+.lp-pt-tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--lp-rule); font-size: 11px; font-weight: 600; color: var(--lp-faint); text-align: center; }
+.lp-pt-tabs span { padding: 6px 0 8px; }
+.lp-pt-tabs .on { color: var(--indigo); box-shadow: inset 0 -2px 0 var(--indigo); }
+.lp-pt-card { display: grid; gap: 4px; padding: 14px 16px; border-radius: 16px; background: var(--paper-raised, #fff); border: 1px solid var(--lp-rule); font-size: 13px; color: var(--lp-soft); }
+.lp-pt-card small { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--lp-faint); }
+.lp-pt-card strong { font-size: 16px; color: var(--lp-ink); display: inline-flex; align-items: center; gap: 6px; }
+.lp-pt-card strong.ok { color: var(--pine, #12805C); }
+.lp-pt-pill { justify-self: start; padding: 3px 10px; border-radius: 999px; background: var(--accent-tint, #EEF0FF); color: var(--indigo); font-weight: 600; font-size: 12px; }
+.lp-pt-doc { display: inline-flex; align-items: center; gap: 6px; }
+.lp-pt-doc svg { color: var(--indigo); }
+@media (max-width: 900px) { .lp-portal { grid-template-columns: 1fr; gap: 40px; } }
