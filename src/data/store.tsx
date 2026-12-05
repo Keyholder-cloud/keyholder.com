@@ -82,7 +82,9 @@ const tenantName = (d: AppState, leaseId: string) => {
 };
 
 /** `get` reads the latest state, for actions whose message depends on it (the updater itself may run later). */
-function makeActions(mut: Mut, toast: (s: string) => void, get: () => AppState) {
+/** A toast's text, or a function that gives it once the change it reports has been applied (state updates can run later). */
+type ToastText = string | (() => string);
+function makeActions(mut: Mut, toast: (s: ToastText) => void, get: () => AppState) {
   const today = () => todayISO();
 
   /** Record a payment, draft (or send) its receipt, and cancel reminders it makes moot (AR-3). */
@@ -424,7 +426,7 @@ function makeActions(mut: Mut, toast: (s: string) => void, get: () => AppState) 
         text = m.kind === 'receipt' ? `Receipt for ${fmt(pay?.amount ?? 0)} sent to ${tenantName(d, m.leaseId)}.` : `Reminder sent to ${tenantName(d, m.leaseId)}.`;
         audit(d, m.kind === 'receipt' ? 'Receipt sent' : 'Reminder sent', tenantName(d, m.leaseId));
       });
-      toast(text);
+      toast(() => text);
     },
     /** Sends a receipt again (a copy, same number) — or sends it for the first time if it was still a draft. */
     /** A month marked paid up (paid before Keyholder): record it as a payment on its due date and send the receipt. */
@@ -439,7 +441,7 @@ function makeActions(mut: Mut, toast: (s: string) => void, get: () => AppState) 
         for (const m of d.messages) if (m.kind === 'receipt' && m.receiptId === r.id && m.status === 'draft') { m.status = 'sent'; m.sentAt = nowIso; }
         text = `Receipt #${r.number} sent to ${tenantName(d, leaseId)}.`;
       });
-      if (text) toast(text);
+      toast(() => text);
     },
     resendReceipt(receiptId: string) {
       let text = '';
@@ -456,7 +458,7 @@ function makeActions(mut: Mut, toast: (s: string) => void, get: () => AppState) 
         text = `Receipt #${r.number} ${draft ? 'sent' : 'sent again'} to ${tenantName(d, lease.id)}.`;
         audit(d, draft ? 'Receipt sent' : 'Receipt sent again', `#${r.number} · ${tenantName(d, lease.id)}`);
       });
-      if (text) toast(text);
+      toast(() => text);
     },
     /** A notice of a visit to everyone in a unit (each lease's tenants), the landlord copied once. */
     sendVisitNotice(v: { unitId: string; date: string; time: string; kind: string; urgency?: string; notes?: string }) {
@@ -997,9 +999,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const n = useRef(0);
   useEffect(() => save(state), [state]);
 
-  const toast = useCallback((text: string) => {
+  // Text built inside a mut() is only known once React applies that update, which can be after the
+  // call returns; the toast reads it in its own update, which runs after the state's. Empty: no toast.
+  const toast = useCallback((text: ToastText) => {
     const id = ++n.current;
-    setToasts((t) => [...t.slice(-2), { id, text }]);
+    setToasts((t) => { const s = typeof text === 'function' ? text() : text; return s ? [...t.slice(-2), { id, text: s }] : t; });
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200);
   }, []);
   const mut: Mut = useCallback((fn) => setState((s) => { const d = structuredClone(s); fn(d); keepReceiptText(d); return d; }), []);
