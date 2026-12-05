@@ -10,6 +10,7 @@ import { Keys } from './keys';
 import { digestMail } from './mails';
 import { readState, writeState } from './services';
 import { saveGic } from './support';
+import { insuranceReminders } from './portal';
 
 // Background work. With WORKER=inline (the default) the web process runs it; on a bigger setup a
 // separate `npm run worker` process can. Everything here is safe to run twice: jobs claim their day
@@ -78,6 +79,8 @@ export async function cleanup(db: Db) {
   await db.query(`delete from auth_tokens where expires_at < now() - interval '7 days'`);
   await db.query(`delete from two_step_tickets where expires_at < now() - interval '1 day'`);
   await db.query(`delete from trusted_devices where expires_at < now()`);
+  await db.query(`delete from portal_links where expires_at < now() - interval '1 day'`);
+  await db.query(`delete from portal_sessions where expires_at < now()`);
   // An applicant's ID and credit report: deleted with the application, and 90 days after it was declined.
   await db.query(`delete from application_files f where f.created_at < now() - interval '1 hour' and not exists (
     select 1 from account_state s, jsonb_array_elements(coalesce(s.data->'applicants', '[]'::jsonb)) a
@@ -116,7 +119,10 @@ export function startWorker(cfg: Config, db: Db, log: (msg: string) => void, key
     try {
       await cleanup(db);
       const today = todayISO();
-      if (new Date().getHours() >= cfg.dailyHour && (await claim(db, 'daily', today))) log(`daily run: ${JSON.stringify(await dailyRun(cfg, db, today))}`);
+      if (new Date().getHours() >= cfg.dailyHour && (await claim(db, 'daily', today))) {
+        log(`daily run: ${JSON.stringify(await dailyRun(cfg, db, today))}`);
+        log(`insurance reminders: ${JSON.stringify(await insuranceReminders(cfg, db, today))}`);
+      }
     } catch (e) { log(`hourly job error: ${(e as Error).message}`); }
     await gic();
   };

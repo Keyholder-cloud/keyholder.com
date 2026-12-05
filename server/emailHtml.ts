@@ -19,6 +19,7 @@ const linkify = (s: string) => esc(s).replace(/https?:\/\/[^\s<>"]+/g, (u) => `<
 /** The button's words, for a link on its own line, by kind of email. */
 const BUTTON: Record<string, string> = {
   welcome: 'Confirm my email', reset: 'Choose a new password', invite: 'Set my password', digest: 'Open Keyholder', 'ticket-new': 'Open the support inbox',
+  'portal-invite': 'Open my tenant portal', 'portal-link': 'Sign in to my portal',
 };
 /** Emails Keyholder sends to its own users (everything else is from a landlord to a tenant). */
 const SYSTEM = new Set(['welcome', 'reset', 'invite', 'ticket-ack', 'ticket-reply', 'ticket-new', 'digest', 'two-step-code']);

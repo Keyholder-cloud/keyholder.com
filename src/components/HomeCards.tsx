@@ -9,6 +9,7 @@ import { fmt0 } from '../lib/money';
 import { allJourneyCards, isHidden, prefKey } from '../lib/journey';
 import { trayItems } from '../lib/tray';
 import { StepButton } from './Journey';
+import { openRepairs } from '../lib/repairs';
 
 // Home, organised around "this month": one answer per card, details one tap away.
 
@@ -82,6 +83,23 @@ export function RentCard({ headline }: { headline: React.ReactNode }) {
 export function NextStep() {
   const { state, today } = useStore();
   const card = useMemo(() => allJourneyCards(state, today).filter((c) => !isHidden(state, prefKey(c), today)).sort((a, b) => a.priority - b.priority)[0], [state, today]);
+  const repairs = useMemo(() => openRepairs(state), [state]);
+  const repair = repairs[0];
+  // A repair request: first when urgent, or when nothing else needs doing; otherwise a line under the step.
+  if (repair && (repair.urgency === 'urgent' || !card)) {
+    const t = state.tenants.find((x) => x.id === repair.tenantId);
+    return (
+      <section className={`next-card${repair.urgency === 'urgent' ? ' urgent' : ''}`} id="home-repair">
+        <span className={`tile-ic big ${repair.urgency === 'urgent' ? 'rose' : 'peach'}`}><Icon name="wrench" size={24} /></span>
+        <div className="next-body">
+          <p className="next-k">Your next step{repair.urgency === 'urgent' ? ' · urgent repair' : ''}</p>
+          <h3>{repair.title}</h3>
+          <p className="next-text">{t?.names.join(' & ') ?? 'A tenant'} sent a repair request{repair.area ? ` (${repair.area.toLowerCase()})` : ''}. Schedule it, or decline it with a reason.{repairs.length > 1 ? ` ${repairs.length - 1} more waiting.` : ''}</p>
+        </div>
+        <div className="next-act"><Link className="btn primary" id="home-repair-open" to={`/repairs?id=${repair.id}`}>Open request</Link></div>
+      </section>
+    );
+  }
   // Nothing to do: no card at all (less to read).
   if (!card) return null;
   return (
@@ -93,6 +111,7 @@ export function NextStep() {
         <p className="next-text">{card.text}</p>
       </div>
       <div className="next-act"><StepButton c={card} /></div>
+      {repairs.length > 0 && <Link className="next-more" id="home-repairs-more" to="/repairs"><Icon name="wrench" size={14} />{repairs.length} repair request{repairs.length > 1 ? 's' : ''} waiting</Link>}
     </section>
   );
 }

@@ -7,6 +7,7 @@ import { loadConfig } from './config';
 import { migrate, openDb, type Db } from './db';
 import { buildApp } from './app';
 import { dailyRun, refreshGic } from './jobs';
+import { insuranceReminders } from './portal';
 import { sendDue } from './email';
 import { ensureAdmin, resetAdminTwoStep } from './services';
 import { codeAt, fromBase32, stepNow } from './totp';
@@ -278,7 +279,7 @@ describe('inspections', () => {
     const lease = s.leases.find((l) => l.tenantId === 't-patel')!;
     const today = todayISO();
     s.notices.push({ id: 'n-insp', formId: 'gen-insp', kind: 'Report', leaseId: lease.id, tenantId: 't-patel', createdAt: new Date().toISOString(), arrears: 0, periods: [], serveMethod: 'signed', servedOn: today, status: 'signed',
-      details: { moveType: 'Move-in' }, inspection: { moveType: 'Move-in', date: today, present: ['Alex Morgan', 'Jay Patel'], disputeBy: '2099-01-01',
+      details: { moveType: 'Move-in' }, inspection: { moveType: 'Move-in', date: today, present: ['Alex Morgan', 'Jordan Patel'], disputeBy: '2099-01-01',
         rooms: [{ name: 'Kitchen', condition: 'Damaged', note: 'Crack in the sink', photos: [photo] }, { name: 'Bathroom', condition: 'Good' }] } });
     expect((await call('PUT', '/api/state', { cookie: alex, body: { baseRevision: cur.revision, data: s } })).status).toBe(200);
     const pdf = await app.inject({ method: 'GET', url: '/api/notices/n-insp/inspection.pdf', headers: { cookie: alex } });
@@ -321,6 +322,126 @@ describe('inspections', () => {
     await call('PUT', '/api/state', { cookie: alex, body: { baseRevision: st.revision, data: st.data } });
     expect((await call('GET', `/api/t/${token}`)).body.inspection.open).toBe(false);
     expect((await call('POST', `/api/t/${token}/dispute`, { body: { items: [{ room: 'Kitchen', text: 'Too late now' }] } })).status).toBe(409);
+  });
+});
+
+describe('tenant portal and repair requests', () => {
+  it('invite, sign in by email link, see the tenancy, send a repair with a photo; the landlord schedules, emails the job and tells the tenant; insurance reminders; read-only after moving out', async () => {
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(300, 2)]).toString('base64');
+    const pdf = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(300, 32)]).toString('base64');
+    const portal = async (method: string, url: string, cookie?: string, body?: unknown) => {
+      const r = await app.inject({ method: method as 'GET', url, headers: { 'x-keyholder': '1', ...(cookie ? { cookie } : {}) }, payload: body as object });
+      let b: any = r.body; try { b = r.json(); } catch { /* a file */ }
+      return { status: r.statusCode, body: b, cookie: cookieOf(r, 'kh_portal'), type: r.headers['content-type'] };
+    };
+    // Only the landlord can invite; nothing is sent until they do.
+    expect((await call('POST', '/api/portal/invite', { body: { tenantId: 't-patel' } })).status).toBe(401);
+    expect((await portal('GET', '/api/portal/me')).status).toBe(401);
+    const inv = await call('POST', '/api/portal/invite', { cookie: alex, body: { tenantId: 't-patel' } });
+    expect(inv.status).toBe(200);
+    expect(inv.body.to).toEqual(['jpatel@tenants.ca', 'priya.patel@tenants.ca']);
+    const mail = await latestMail('jpatel@tenants.ca', 'portal-invite');
+    expect(mail.subject).toMatch(/^Your tenant portal for /);
+    const token = mail.text_body.match(/\/portal\?k=([A-Za-z0-9_-]+)/)![1];
+    expect((await latestMail('priya.patel@tenants.ca', 'portal-invite')).text_body).not.toContain(token);
+    const people = await call('GET', '/api/portal/people', { cookie: alex });
+    expect(people.body.people.filter((p: { tenantId: string }) => p.tenantId === 't-patel')).toHaveLength(2);
+
+    // The link signs in once.
+    const sin = await portal('POST', '/api/portal/session', undefined, { token });
+    expect(sin.status).toBe(200);
+    const jay = sin.cookie!;
+    expect((await portal('POST', '/api/portal/session', undefined, { token })).status).toBe(410);
+    const me = await portal('GET', '/api/portal/me', jay);
+    expect(me.body.homes).toHaveLength(1);
+    const key = me.body.homes[0].key as string;
+    expect(me.body.homes[0].access).toBe('active');
+    const home = await portal('GET', `/api/portal/homes/${key}`, jay);
+    expect(home.status).toBe(200);
+    expect(home.body).toMatchObject({ me: 'Jordan Patel', access: 'active' });
+    expect(Array.isArray(home.body.payments)).toBe(true);
+    const withReceipt = home.body.payments.find((p: { receipt: unknown }) => p.receipt);
+    expect(withReceipt).toBeTruthy(); // the receipt the landlord sent earlier
+    expect((await portal('GET', `/api/portal/homes/${key}/receipts/${withReceipt.receipt.id}`, jay)).type).toBe('application/pdf');
+    expect((await portal('GET', `/api/portal/homes/${key}/receipts/not-mine`, jay)).status).toBe(404);
+    // Another account's tenancy cannot be opened by changing the key.
+    expect((await portal('GET', `/api/portal/homes/${key.replace('t-patel', 't-chen')}`, jay)).status).toBe(404);
+    // People who use the old dashboard cookie are not tenants.
+    expect((await call('GET', '/api/portal/me', { cookie: alex })).status).toBe(401);
+
+    // A repair request with a photo; an urgent one also emails the landlord.
+    expect((await portal('POST', `/api/portal/homes/${key}/files`, jay, { name: 'x.png', mime: 'image/png', data: 'bm90IGFuIGltYWdl' })).status).toBe(400);
+    const up = await portal('POST', `/api/portal/homes/${key}/files`, jay, { name: 'leak.png', mime: 'image/png', data: png });
+    expect(up.status).toBe(201);
+    expect((await portal('POST', `/api/portal/homes/${key}/repairs`, jay, { title: 'Sink', area: 'Kitchen', urgency: 'urgent', enterOk: true, photos: ['00000000-0000-4000-8000-000000000000'] })).status).toBe(400);
+    const rq = await portal('POST', `/api/portal/homes/${key}/repairs`, jay, { title: 'Kitchen tap leaks', area: 'Kitchen', details: 'Under the sink too', urgency: 'urgent', enterOk: true, availability: 'After 5', photos: [up.body.id] });
+    expect(rq.status).toBe(201);
+    expect((await latestMail('alex@morgan.ca', 'repair-urgent')).subject).toMatch(/^Urgent repair: Kitchen tap leaks/);
+    expect((await portal('GET', `/api/portal/homes/${key}/files/${up.body.id}`, jay)).status).toBe(200);
+    expect((await portal('GET', `/api/portal/homes/${key}/files/00000000-0000-4000-8000-000000000000`, jay)).status).toBe(404);
+    const seen = (await portal('GET', `/api/portal/homes/${key}`, jay)).body.repairs;
+    expect(seen[0]).toMatchObject({ title: 'Kitchen tap leaks', status: 'new' });
+    expect(seen[0].history[0].text).toBe('Reported by Jordan Patel');
+
+    // The landlord: picks a contractor and a date (saved like any change), then slides to send the job and to tell the tenant.
+    const cur = (await call('GET', '/api/state', { cookie: alex })).body;
+    const s: AppState = cur.data;
+    const r = s.repairs!.find((x) => x.id === rq.body.id)!;
+    expect(r).toMatchObject({ tenantId: 't-patel', urgency: 'urgent', photos: [up.body.id], by: 'Jordan Patel' });
+    expect((await call('POST', `/api/repairs/${r.id}/tell`, { cookie: alex })).status).toBe(400); // still new
+    s.contractors = [{ id: 'c1', name: 'Sam Rivera', company: 'Rivera Plumbing', trade: 'Plumber', email: 'sam@riveraplumbing.ca' }];
+    Object.assign(r, { status: 'scheduled', contractorId: 'c1', scheduledOn: '2099-01-10', scheduledTime: '10:00' });
+    expect((await call('PUT', '/api/state', { cookie: alex, body: { baseRevision: cur.revision, data: s } })).status).toBe(200);
+    const job = await call('POST', `/api/repairs/${r.id}/job`, { cookie: alex });
+    expect(job.body.to).toBe('sam@riveraplumbing.ca');
+    const jm = await latestMail('sam@riveraplumbing.ca', 'repair-job');
+    expect(jm.text_body).toContain('Tenant usually home: After 5');
+    const jt = jm.text_body.match(/\/job\/([A-Za-z0-9_-]+)/)![1];
+    const jv = await call('GET', `/api/job/${jt}`);
+    expect(jv.body).toMatchObject({ title: 'Kitchen tap leaks', enterOk: true, contractor: 'Sam Rivera', photos: [up.body.id] });
+    expect((await app.inject({ method: 'GET', url: `/api/job/${jt}/files/${up.body.id}` })).statusCode).toBe(200);
+    expect((await call('GET', '/api/job/not-a-real-token-at-all-0123456789abc')).status).toBe(404);
+    const told = await call('POST', `/api/repairs/${r.id}/tell`, { cookie: alex });
+    expect(told.body.to).toEqual(['jpatel@tenants.ca', 'priya.patel@tenants.ca']);
+    expect((await latestMail('jpatel@tenants.ca', 'repair-update')).text_body).toContain('It is scheduled for 2099-01-10 at 10:00');
+
+    // Insurance: uploaded by the tenant; 30 days before it ends, one reminder each (never twice).
+    const f = await portal('POST', `/api/portal/homes/${key}/files`, jay, { name: 'policy.pdf', mime: 'application/pdf', data: pdf });
+    expect(f.status).toBe(201);
+    const soon = new Date(Date.now() + 20 * 86400_000).toISOString().slice(0, 10);
+    expect((await portal('POST', `/api/portal/homes/${key}/insurance`, jay, { fileId: f.body.id, fileName: 'policy.pdf', expires: '2020-01-01' })).status).toBe(400);
+    expect((await portal('POST', `/api/portal/homes/${key}/insurance`, jay, { fileId: f.body.id, fileName: 'policy.pdf', expires: soon, insurer: 'Square One' })).status).toBe(200);
+    const ins = ((await call('GET', '/api/state', { cookie: alex })).body.data as AppState).tenants.find((t) => t.id === 't-patel')!.insurance!;
+    expect(ins).toMatchObject({ expires: soon, insurer: 'Square One', by: 'Jordan Patel' });
+    const first = await insuranceReminders(cfg, db);
+    expect(first.sent).toBeGreaterThanOrEqual(3);
+    expect((await latestMail('priya.patel@tenants.ca', 'insurance-tenant')).subject).toBe('Your tenant insurance ends soon');
+    expect((await insuranceReminders(cfg, db)).sent).toBe(0);
+
+    // Asking for a link: the same answer for anyone; only a known tenant gets an email.
+    expect((await portal('POST', '/api/portal/link', undefined, { email: 'nobody@tenants.ca' })).status).toBe(200);
+    expect(await latestMail('nobody@tenants.ca')).toBeUndefined();
+    expect((await portal('POST', '/api/portal/link', undefined, { email: 'priya.patel@tenants.ca' })).status).toBe(200);
+    expect((await latestMail('priya.patel@tenants.ca', 'portal-link')).text_body).toMatch(/\/portal\?k=/);
+
+    // Moved out: read-only for 12 months, then gone.
+    const st = (await call('GET', '/api/state', { cookie: alex })).body;
+    const before = new Date(Date.now() - 40 * 86400_000).toISOString().slice(0, 10);
+    st.data.tenants.find((t: { id: string }) => t.id === 't-patel').movedOut = before;
+    await call('PUT', '/api/state', { cookie: alex, body: { baseRevision: st.revision, data: st.data } });
+    expect((await portal('GET', '/api/portal/me', jay)).body.homes[0].access).toBe('read-only');
+    expect((await portal('POST', `/api/portal/homes/${key}/repairs`, jay, { title: 'Another one', area: 'Kitchen', urgency: 'soon', enterOk: false })).status).toBe(403);
+    const st2 = (await call('GET', '/api/state', { cookie: alex })).body;
+    st2.data.tenants.find((t: { id: string }) => t.id === 't-patel').movedOut = '2020-01-01';
+    await call('PUT', '/api/state', { cookie: alex, body: { baseRevision: st2.revision, data: st2.data } });
+    expect((await portal('GET', '/api/portal/me', jay)).body.homes).toHaveLength(0);
+    // Back as it was, for the tests after this one.
+    const st3 = (await call('GET', '/api/state', { cookie: alex })).body;
+    delete st3.data.tenants.find((t: { id: string }) => t.id === 't-patel').movedOut;
+    await call('PUT', '/api/state', { cookie: alex, body: { baseRevision: st3.revision, data: st3.data } });
+
+    expect((await portal('POST', '/api/portal/signout', jay)).status).toBe(200);
+    expect((await portal('GET', '/api/portal/me', jay)).status).toBe(401);
   });
 });
 

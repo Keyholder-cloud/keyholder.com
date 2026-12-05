@@ -390,4 +390,35 @@ create index if not exists share_links_notice on share_links (account_id, notice
 alter table accounts add constraint accounts_plan_check check (plan in ('starter', 'plus', 'landlord'));
 insert into settings (key, value) values ('plans.free-limit-change', jsonb_build_object('since', now())) on conflict (key) do nothing;`,
   },
+  {
+    // The tenant portal: who the landlord invited (one row per person on a lease), the sign-in links emailed to them
+    // (stored only as a hash, used once) and their signed-in browsers. No existing table or row is changed.
+    id: '022_tenant_portal',
+    sql: `create table if not exists portal_invites (
+  account_id uuid not null references accounts(id) on delete cascade,
+  tenant_id text not null,
+  email text not null,
+  name text not null,
+  invited_at timestamptz not null default now(),
+  first_signed_in_at timestamptz,
+  last_signed_in_at timestamptz,
+  primary key (account_id, tenant_id, email)
+);
+create index if not exists portal_invites_email on portal_invites (email);
+create table if not exists portal_links (
+  token_hash text primary key,
+  email text not null,
+  expires_at timestamptz not null,
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create table if not exists portal_sessions (
+  token_hash text primary key,
+  email text not null,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now()
+);
+create index if not exists portal_sessions_email on portal_sessions (email);`,
+  },
 ];

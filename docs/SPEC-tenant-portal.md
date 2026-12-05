@@ -1,6 +1,8 @@
 # Spec: Tenant portal, repair requests and online rent
 
-Status: **agreed, not built yet**. Build only when the owner asks.
+Status: **1 and 2 built** (December 2026). **3 (online rent) not built**: the owner has no payment provider
+yet, so the portal has no "how rent is paid" choice and no Interac or withdrawal emails. Build 3 only when the
+owner asks. How 1 and 2 were built is at the end ("As built").
 Payment provider: **VoPay** (contacted, waiting for a reply). Zūm Rails is the alternative that also does both
 Interac requests and automatic withdrawals.
 
@@ -141,3 +143,39 @@ TenantCloud is a US property-management tool that works in Canada; Keyholder is 
 
 After this spec is built, Keyholder also covers TenantCloud's main strengths (tenant portal, repair
 requests, online rent), done the Canadian way.
+
+
+---
+
+## As built (1 and 2)
+
+- **Sign-in:** the landlord slides to invite (tenant page, or ⋯ on a tenant row). Each person on the lease gets
+  their own email with a one-time link (7 days). The link opens keyholder.cloud/portal, where the tenant taps
+  "Open my portal" (a tap, so an email app's link checker cannot use the link up). The browser then stays signed
+  in for 30 days (its own cookie, apart from landlord sign-ins). Later, the tenant enters their email at
+  /portal and gets a new link (1 hour); the answer is the same whether or not the email is known.
+- **Who sees what:** only people the landlord invited, and only while they are still on that tenant record. A
+  room rented on its own is its own tenant record, so roommates see only their own room. After the move-out day
+  (or the end of the last lease) the portal is read-only for 12 months, then the tenancy is no longer shown.
+  One email with tenancies at two landlords picks which to open.
+- **Tenant pages:** Home (rent: paid up or owing and the next due date; insurance), Repairs, Documents (signed
+  or sent lease, inspection reports sent to them, notices served on them: email-served only with email consent),
+  Payments (each with its receipt PDF once the landlord sent it). No messages and no contact changes.
+- **Repair form:** an emergency box first (gas, fire, flooding, no heat, no power: who to call), then what is
+  wrong, where, details, up to 6 photos, how urgent, whether someone can come in when they are not home, and when
+  they are usually home. Urgent requests also email the landlord.
+- **Landlord:** More → Repairs (Requests and Contractors tabs; search "repair" or "contractor"). New requests
+  show on Home as "Your next step" (urgent first). In a request: Schedule (contractor, date, time) → slide to
+  email the job to the contractor (a private page with the photos, for 90 days) → slide to tell the tenant →
+  "Give 24-hour notice of entry" (the existing visit notice, filled in) → "It is fixed" (date, cost, repair or
+  upgrade with its CCA class, invoice) which files an expense marked repair (current) or improvement (capital) →
+  slide to tell the tenant. Or Decline with a reason, then slide to tell the tenant. Each step is a dated line
+  in the request's record. The landlord can add a request themselves (a tenant phoned).
+- **Insurance:** the tenant uploads a photo or PDF with its end date (or the landlord adds a copy). Each day,
+  insurance ending within 30 days sends one reminder to each person on the lease and one to the landlord, once
+  per policy end date.
+- **Emails to tenants:** portal invite and sign-in links, repair updates, insurance reminders, and a line
+  pointing to the portal on receipts and served notices once they are invited.
+- **Data:** repairs, contractors and insurance are saved with the landlord's other data (merged by record like
+  payments). Migration 022 adds only new tables (portal invites, sign-in links, portal sessions); no existing
+  data is changed.

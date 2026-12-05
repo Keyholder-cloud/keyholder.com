@@ -152,6 +152,13 @@ All under `/api`, JSON. Changing requests need `X-Keyholder: 1`. Errors are `{ "
 | `GET /admin/customers/:id/state` · `GET /admin/email` | team | A landlord's data (read-only, logged) · the email log |
 | `GET /admin/connections` · `PUT /admin/connections` | super user | API keys (never in full) · save `{ password, values }` |
 | `POST /admin/connections/test` | super user | `{ service }` → `{ ok, message }` (`ok: null`: checked once the feature is built) |
+| `POST /portal/invite` · `GET /portal/people` | landlord | Email tenants a portal link · who was invited and when they last signed in |
+| `POST /portal/link` · `POST /portal/session` · `POST /portal/signout` | anyone · tenant | Email a sign-in link (same answer for any email) · use the one-time link (sets `kh_portal`, 30 days) · sign out |
+| `GET /portal/me` · `GET /portal/homes/:key` | tenant | My tenancies · one tenancy: rent, balance, payments, documents, repairs, insurance |
+| `GET /portal/homes/:key/receipts/:id` · `.../documents/:id` | tenant | Receipt PDF · lease, inspection or notice PDF |
+| `GET`, `POST /portal/homes/:key/files` · `POST .../repairs` · `POST .../insurance` | tenant (not read-only) | Upload a photo or PDF (5 MB) · send a repair request · save insurance |
+| `POST /repairs/:id/job` · `POST /repairs/:id/tell` | landlord | Email the job to the contractor (private link) · email the tenants an update |
+| `GET /job/:token` · `GET /job/:token/files/:id` | anyone with the link | The contractor's job page and photos (90 days) |
 
 ## Database
 
@@ -159,7 +166,8 @@ Migrations are in `server/migrations.ts` and run at start-up (each once, in a tr
 `users`, `sessions`, `auth_tokens`, `accounts`, `account_state` (+ `account_state_history`),
 `message_deliveries`, `outbox`, `audit_log`, `support_tickets`, `announcements`, `data_requests`,
 `settings`, `system_errors`, `job_runs`, `promotions`, `secrets` (encrypted API keys), `bank_items` (Plaid
-connections, access tokens encrypted). Settings include
+connections, access tokens encrypted), `portal_invites`, `portal_links`, `portal_sessions` (tenant portal;
+links and sessions stored hashed). Settings include
 `benchmarks` (savings and stock index fund rates, set by the super user) and `benchmarks.gic` (the Bank of
 Canada's 5-year GIC rate, read daily by the worker from www.bankofcanada.ca/valet, series V80691341). The outbox
 has an `attachment` column: an official form to attach (which form and its values; the PDF is made when the email is

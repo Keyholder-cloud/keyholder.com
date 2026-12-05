@@ -5,6 +5,7 @@ import { ApplyPage, applySlug } from './screens/Apply';
 import { TenantLinkPage, tenantToken } from './screens/TenantLink';
 import { CoApplyPage, coToken } from './screens/CoApply';
 import { WatchPage, isWatchPage } from './screens/Watch';
+import { JobPage, PortalPage, isPortalPage, jobToken } from './screens/Portal';
 import { trackPath } from './components/BackCrumb';
 import { HashRouter, MemoryRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { embedded } from './components/ui';
@@ -22,6 +23,7 @@ import { ExpensesPage } from './screens/Money';
 import { FindTenantPage, Rentals, TenantsPage } from './screens/Rentals';
 import { IncomePage, Paperwork } from './screens/Paperwork';
 import { Settings } from './screens/Settings';
+import { RepairsPage } from './screens/Repairs';
 import { Landing } from './screens/Landing';
 import { SignIn } from './screens/Account';
 import { AuthLinks } from './screens/AuthLinks';
@@ -44,6 +46,10 @@ export function App() {
   // A co-applicant's own link (keyholder.cloud/co/<token>): they send their ID, credit score and pay stubs.
   const co = coToken();
   if (co) return <CoApplyPage token={co} />;
+  // The tenant portal (keyholder.cloud/portal) and a contractor's job page (keyholder.cloud/job/<token>).
+  if (isPortalPage()) return <PortalPage />;
+  const job = jobToken();
+  if (job) return <JobPage token={job} />;
   // The product video on its own page, for sharing (keyholder.cloud/watch).
   if (isWatchPage()) return <WatchPage />;
   return (
@@ -189,6 +195,8 @@ function Shell() {
             <Route path="/paperwork/:tab" element={<Paperwork />} />
             <Route path="/todo" element={<Navigate to="/today" replace />} />
             <Route path="/tray" element={<Navigate to="/today" replace />} />
+            <Route path="/repairs" element={<RepairsPage />} />
+            <Route path="/repairs/:tab" element={<RepairsPage />} />
             <Route path="/help" element={<HelpPage />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/settings/:tab" element={<Settings />} />

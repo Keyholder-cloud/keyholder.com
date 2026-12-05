@@ -8,7 +8,7 @@ import { Drawer, Field } from './ui';
 import { Icon } from './Icon';
 
 /** Notify everyone in a unit of a visit (inspection, maintenance…); the landlord gets a copy. */
-export function VisitNoticeDrawer({ unitId, onClose }: { unitId?: string; onClose: () => void }) {
+export function VisitNoticeDrawer({ unitId, onClose, preset, onSent }: { unitId?: string; onClose: () => void; preset?: { date?: string; time?: string; kind?: string; notes?: string }; onSent?: (visitId: string) => void }) {
   const { state, act, today } = useStore();
   const units = state.units.filter((u) => state.properties.some((p) => p.id === u.propertyId && !p.archived) && activeLeases(state, u.id, today).length > 0);
   const [uid, setUidRaw] = useState(unitId && units.some((u) => u.id === unitId) ? unitId : units[0]?.id ?? '');
@@ -21,11 +21,11 @@ export function VisitNoticeDrawer({ unitId, onClose }: { unitId?: string; onClos
     if (unitId && units.some((u) => u.id === unitId)) setUidRaw(unitId);
     else if (!units.some((u) => u.id === uid) && units[0]) setUidRaw(units[0].id);
   }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [date, setDate] = useState('');
-  const [time, setTime] = useState('10:00');
-  const [kind, setKind] = useState<string>(VISIT_KINDS[0]);
+  const [date, setDate] = useState(preset?.date ?? '');
+  const [time, setTime] = useState(preset?.time || '10:00');
+  const [kind, setKind] = useState<string>(preset?.kind ?? VISIT_KINDS[0]);
   const [urgency, setUrgency] = useState('');
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useState(preset?.notes ?? '');
   const unit = state.units.find((u) => u.id === uid);
   const prop = state.properties.find((p) => p.id === unit?.propertyId);
   const people = unit ? activeLeases(state, unit.id, today).flatMap((l) => { const t = state.tenants.find((x) => x.id === l.tenantId); return t ? tenantPeople(t) : []; }) : [];
@@ -37,7 +37,7 @@ export function VisitNoticeDrawer({ unitId, onClose }: { unitId?: string; onClos
   const short = hours < 24;
   const past = hours < 0;
   const ok = !!unit && !!date && !!time && !past && (!short || !!urgency) && people.length > 0;
-  const send = () => { act.sendVisitNotice({ unitId: uid, date, time, kind, ...(short ? { urgency } : {}), ...(notes.trim() ? { notes: notes.trim() } : {}) }); onClose(); };
+  const send = () => { const id = act.sendVisitNotice({ unitId: uid, date, time, kind, ...(short ? { urgency } : {}), ...(notes.trim() ? { notes: notes.trim() } : {}) }); onSent?.(id); onClose(); };
   return (
     <Drawer title="Notify tenants of a visit" onClose={onClose}
       footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" id="vn-send" disabled={!ok} onClick={send}><Icon name="send" size={16} />Send notice</button></>}>

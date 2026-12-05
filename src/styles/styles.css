@@ -1113,3 +1113,56 @@ html body .score-ring[style*="--ring"] { background: conic-gradient(from 0deg, #
 .page:has(.settings-tabs) .pref .seg-icons > button { height: 36px; padding: 0 14px; font-size: 15px; gap: 8px; }
 .page:has(.settings-tabs) .pref .seg-icons > button > svg { width: 17px; height: 17px; }
 .page:has(.settings-tabs) .pref .chip { min-height: 40px; font-size: 15px; }
+
+/* ---------- Tenant portal (/portal) and contractor job page (/job) ---------- */
+.pt-tabs { display: flex; gap: 4px; margin: 14px 0 18px; padding: 4px; background: var(--paper-sunk); border-radius: 12px; overflow-x: auto; }
+.pt-tabs button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: transparent; color: var(--ink-soft); font: inherit; font-size: 14px; font-weight: 600; padding: 9px 12px; border-radius: 9px; cursor: pointer; white-space: nowrap; }
+.pt-tabs button.on { background: var(--paper-raised); color: var(--ink); box-shadow: var(--shadow-card); }
+.pt-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.pt-card { display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: 14px; border: 1px solid var(--rule); background: var(--paper-raised); }
+.pt-card small { color: var(--ink-soft); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.pt-card strong { font-size: 22px; display: inline-flex; align-items: center; gap: 6px; }
+.pt-card.ok strong { color: var(--pine); }
+.pt-card.owing strong { color: var(--rust); }
+.pt-card.warn strong { color: var(--brass); }
+.pt-rows, .pt-list, .pt-repairs { list-style: none; margin: 0; padding: 0; }
+.pt-rows li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.pt-rows li > svg { color: var(--primary); flex: none; }
+.pt-rows li > span { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.pt-rows small, .pt-home small { color: var(--ink-soft); font-size: 13px; }
+.pt-home { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 14px; margin-bottom: 8px; border: 1px solid var(--rule); border-radius: 12px; background: var(--paper-raised); color: var(--ink); font: inherit; cursor: pointer; }
+.pt-home span { flex: 1; display: flex; flex-direction: column; }
+.pt-repair { padding: 14px; margin-top: 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--paper-raised); }
+.pt-repair-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pt-timeline { list-style: none; margin: 10px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--rule); font-size: 13px; }
+.pt-timeline li { margin: 4px 0; }
+.pt-timeline li span { color: var(--ink-soft); margin-right: 8px; }
+.pt-emergency ul { margin: 6px 0 0; padding-left: 18px; font-size: 14px; }
+.pt-emergency { display: block; margin-bottom: 16px; }
+.pt-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.pt-choices .check { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid var(--rule); border-radius: 10px; cursor: pointer; font-size: 15px; }
+.pt-choices .check.on { border-color: var(--primary); background: var(--accent-tint); }
+#pt-repair-form fieldset { border: 0; padding: 0; margin: 0 0 14px; }
+#pt-repair-form legend { font-size: 14px; font-weight: 600; padding: 0; }
+.pt-insurance { margin-top: 8px; }
+.pt-ins-form { margin-top: 10px; }
+@media (max-width: 560px) { .pt-tabs button { padding: 9px 10px; font-size: 13px; } .pt-rows li { flex-wrap: wrap; } }
+
+/* ---------- Repairs (landlord) ---------- */
+.rp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rp-row { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 14px; background: var(--paper-raised); color: var(--ink); font: inherit; cursor: pointer; box-shadow: var(--shadow-line); }
+.rp-row:hover { box-shadow: var(--shadow-lift); }
+.rp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.rp-main small, .rp-side small { color: var(--ink-soft); font-size: 13px; }
+.rp-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+.rp-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 4px; }
+.rp-slide { flex: 1 1 100%; }
+.rp-form { margin-top: 16px; padding: 14px; border: 1px solid var(--rule); border-radius: 14px; background: var(--paper-sunk); }
+.rp-form .choices { display: grid; gap: 6px; margin-bottom: 10px; }
+.rp-form .choice { text-align: left; padding: 10px 12px; font: inherit; color: var(--ink); cursor: pointer; }
+.empty-card { display: flex; gap: 14px; align-items: flex-start; padding: 18px; border: 1px dashed var(--rule-strong); border-radius: 14px; color: var(--ink-soft); }
+.empty-card svg { color: var(--primary); flex: none; }
+.empty-card p { margin: 0; }
+.next-more { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; color: var(--accent); text-decoration: none; }
+.portal-status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-soft); }
+.row-portal { font-style: normal; color: var(--ink-faint); }

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import type { Applicant, Lease, Listing, Notice, Tenant, Unit } from '../data/types';
+import { portalStatus, usePortalPeople } from '../data/portal';
 import { currentLine, receiptToSend, unitTenant, useStore } from '../data/store';
 import { api, serverMode } from '../data/api';
 import { canAddProperty, canAddUnits, limitWhy, planNeeded, useUpgrade } from '../components/Billing';
@@ -221,7 +222,7 @@ function VacantRow({ unit, free, room }: { unit: Unit; free?: string[]; room?: b
 }
 
 /** A lease: the whole unit's (one or several people), or one room's (`room`: shown under the unit's row). */
-function LeaseRow({ unit, lease, tenant, room, place }: { unit: Unit; lease: Lease; tenant: Tenant; room?: boolean; place?: string }) {
+function LeaseRow({ unit, lease, tenant, room, place, portal }: { unit: Unit; lease: Lease; tenant: Tenant; room?: boolean; place?: string; portal?: string }) {
   const { state, act, today } = useStore();
   const nav = useNavigate();
   const [pay, setPay] = useState(false);
@@ -242,7 +243,7 @@ function LeaseRow({ unit, lease, tenant, room, place }: { unit: Unit; lease: Lea
   return (
     <li className={`unit-row${room ? ' room-row' : ''}${isLate ? ' late' : ''}`}>
       {room ? <RoomMark /> : <span className={`unit-label${unit.label.length > 2 ? ' long' : ''}`}>{unit.label}</span>}
-      <Link to={`/rent/tenant/${tenant.id}`} className="unit-who"><strong>{tenant.names.join(' & ')}</strong><span>{place ? `${place} · ` : ''}{lease.room ? `${lease.room} · ` : ''}{fmt(monthlyDue(lease))} a month{lease.charges?.length ? ` (incl. ${lease.charges.map((c) => c.label.toLowerCase()).join(', ')})` : ''}{tenant.names.length > 1 ? ' · shared lease' : ''}</span></Link>
+      <Link to={`/rent/tenant/${tenant.id}`} className="unit-who"><strong>{tenant.names.join(' & ')}</strong><span>{place ? `${place} · ` : ''}{lease.room ? `${lease.room} · ` : ''}{fmt(monthlyDue(lease))} a month{lease.charges?.length ? ` (incl. ${lease.charges.map((c) => c.label.toLowerCase()).join(', ')})` : ''}{tenant.names.length > 1 ? ' · shared lease' : ''}{portal !== undefined ? <em className="row-portal"> · {portal || 'Not invited to the portal'}</em> : null}</span></Link>
       <span className="unit-state">
         {toSend && <StatusPill tone="due" meaning="Rent is recorded. Send the receipt and this turns into Rent paid.">Receipt to send</StatusPill>}
         {line.state === 'paid' && !toSend && <StatusPill tone="paid" meaning={paid ? undefined : 'Rent for this month counts as paid.'}><Icon name="check" size={16} />{paid ? `Rent paid · ${fmtDay(paid)}` : 'Rent paid'}</StatusPill>}
@@ -257,6 +258,7 @@ function LeaseRow({ unit, lease, tenant, room, place }: { unit: Unit; lease: Lea
         <UnitMenu items={[
           ...notifyItems,
           { label: 'View lease', icon: 'paper', onClick: () => setViewLease(true) },
+          { label: 'Invite to portal', icon: 'mail', onClick: () => nav(`/rent/tenant/${tenant.id}?do=portal`) },
           { label: 'Raise rent', icon: 'trend', onClick: () => setRaise(true) },
           ...(lease.end ? [] : [{ label: 'End lease', icon: 'door', onClick: () => setEnding(true) }]),
           { label: 'Delete tenant', icon: 'trash', danger: true, onClick: () => setDeleting(true) },
@@ -332,6 +334,8 @@ export function TenantsList({ propertyId }: { propertyId?: string }) {
   const where = (u: Unit) => `${propertyId ? '' : `${propName(u)} · `}Unit ${u.label}${byRoom(u) ? ` (${openRooms(state, u, today).join(', ')})` : ''}`;
   const closeForm = () => { setAdding(false); if (asked) nav(propertyId ? `/rent/property/${propertyId}/tenants` : '/tenants', { replace: true }); };
   const findBtn = <><Icon name="search" size={16} />Find a tenant</>;
+  const portalPeople = usePortalPeople();
+  const portalText = (id: string) => { const st = portalStatus(portalPeople, id); return st.label === 'Signed in' ? 'Portal: signed in' : st.label === 'Invited' ? 'Portal: invited' : ''; };
   return (
     <section className="section tenants-layout" id="tenants">
       <div className="tenants-main">
@@ -343,7 +347,7 @@ export function TenantsList({ propertyId }: { propertyId?: string }) {
         )}
         {rows.length ? (
           <div className="sheet tight"><ul className="unit-list">{rows.map(({ u, l, t, p }) => (
-            <LeaseRow key={l.id} unit={u} lease={l} tenant={t} room={false} place={propertyId ? undefined : p.nickname} />
+            <LeaseRow key={l.id} unit={u} lease={l} tenant={t} room={false} place={propertyId ? undefined : p.nickname} portal={portalText(t.id)} />
           ))}</ul></div>
         ) : <div className="sheet"><Empty title="No tenants yet.">Add the tenant you already have, or find one for a vacant unit.</Empty></div>}
       </div>
@@ -367,6 +371,7 @@ const PICK: Record<string, { title: string; all?: boolean }> = {
   pay: { title: 'Confirm rent' }, lease: { title: 'Lease' }, raise: { title: 'Raise rent' }, inspect: { title: 'Inspection' },
   notify: { title: 'Notify tenant' }, balance: { title: 'Request payment' }, credit: { title: 'Apply credit to a bill' },
   forms: { title: 'Forms and notices' }, end: { title: 'End lease' }, ledger: { title: 'Ledger', all: true }, statement: { title: 'Statement', all: true },
+  portal: { title: 'Invite to the tenant portal' }, insurance: { title: 'Tenant insurance' },
 };
 
 export function TenantsPage() {

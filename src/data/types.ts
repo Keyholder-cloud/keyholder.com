@@ -152,7 +152,57 @@ export interface Tenant {
   aliases: string[];
   remindersPaused?: string; // reason
   movedOut?: ISODate;
+  /** Tenant insurance on file (uploaded by the tenant in their portal, or by the landlord). */
+  insurance?: TenantInsurance;
 }
+
+/** A copy of the tenant's insurance (photo or PDF in doc_files) and when it ends. */
+export interface TenantInsurance { fileId: string; fileName: string; expires: ISODate; insurer?: string; uploadedAt: string; by: string }
+
+// ---- Repair requests (sent by tenants from their portal) ----
+export type RepairUrgency = 'urgent' | 'soon' | 'whenever';
+export type RepairStatus = 'new' | 'scheduled' | 'done' | 'declined';
+/** One dated line in a repair's record: reported, responded, notice given, fixed, invoice… */
+export interface RepairEvent { at: string; what: 'reported' | 'responded' | 'scheduled' | 'job-sent' | 'notice' | 'fixed' | 'invoice' | 'declined' | 'tenant-told' | 'note'; text: string }
+export interface Repair {
+  id: ID;
+  tenantId: ID;
+  leaseId: ID;
+  unitId: ID;
+  /** What is wrong, in a few words, and the tenant's description. */
+  title: string;
+  details: string;
+  /** Room or area: "Kitchen", "Bathroom"… */
+  area: string;
+  /** Photos (doc_files ids). */
+  photos: string[];
+  urgency: RepairUrgency;
+  /** The tenant agrees someone can come in when they are not home. */
+  enterOk: boolean;
+  /** When the tenant is usually home, in their words. */
+  availability: string;
+  /** Who sent it (the person on the lease) and their email. */
+  by: string;
+  byEmail?: string;
+  createdAt: string;
+  status: RepairStatus;
+  contractorId?: ID;
+  scheduledOn?: ISODate;
+  scheduledTime?: string;
+  /** The notice of entry sent for this repair (visits). */
+  visitId?: ID;
+  doneOn?: ISODate;
+  cost?: Cents;
+  invoiceFileId?: string;
+  /** Repair (a current expense) or upgrade (a capital improvement, with its CCA class). */
+  work?: 'repair' | 'upgrade';
+  expenseId?: ID;
+  declinedReason?: string;
+  history: RepairEvent[];
+}
+
+/** Someone the landlord trusts to do the work. Contacted by email only. */
+export interface Contractor { id: ID; name: string; company?: string; trade: string; email: string; phone?: string; notes?: string }
 
 export type PayMethod = 'etransfer' | 'cheque' | 'cash' | 'direct-deposit' | 'other';
 
@@ -635,6 +685,9 @@ export interface AppState {
   statements?: StatementFile[];
   /** Money in that is not rent (bill shares, parking, laundry…). */
   income?: Income[];
+  /** Repair requests from tenants, and the contractors the landlord trusts. */
+  repairs?: Repair[];
+  contractors?: Contractor[];
   audit: AuditEntry[];
 }
 

@@ -914,6 +914,60 @@ function watch(pg, errors, label) {
         await until(async () => (await outbox('')).find((x) => x.kind === 'inspection-dispute' && /Rita Gomez/.test(x.subject)), 8000, 'the landlord email');
         await pg.reload(); await go(pg, `rent/tenant/${lease.tenantId}`); await pg.waitForSelector('#inspections .in-disputes >> text=The crack was there before');
       });
+      await step(tag, 'E39 Tenant portal and repairs: the landlord slides to invite; the tenant signs in from the email on a phone, sees rent and receipts, sends an urgent repair with a photo and uploads insurance; Home shows it first; the landlord adds a contractor, schedules, emails the job, gives notice of entry, marks it fixed with the cost (an expense) and tells the tenant', async () => {
+        const d = (await api(pg, '/api/state')).body.data;
+        const t = d.tenants.find((x) => x.names[0] === 'Rita Gomez');
+        await pg.reload(); await go(pg, `rent/tenant/${t.id}`); await pg.waitForSelector('#td-portal-status >> text=Not invited yet');
+        const slide = async (sel) => { await pg.locator(`${sel} .slide-confirm .knob`).focus(); await pg.keyboard.press('Enter'); await pg.waitForTimeout(350); };
+        await pg.click('#td-portal-invite'); await pg.waitForSelector('#td-portal-slide'); await slide('#td-portal-slide');
+        const inv = await until(async () => (await outbox(`rita.${tag}@tenant-e2e.ca`)).find((x) => x.kind === 'portal-invite'), 8000, 'the portal invite');
+        await pg.waitForSelector('#td-portal-status >> text=Invited');
+        await go(pg, 'tenants'); await pg.waitForSelector('.row-portal >> text=Portal: invited');
+        const token = inv.text_body.match(/\/portal\?k=([A-Za-z0-9_-]+)/)[1];
+        const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const p = await ctx.newPage(); watch(p, errors, 'tenant portal');
+        await p.goto(`${BASE}portal?k=${token}`); await p.click('#pt-open'); await p.waitForSelector('#pt-home');
+        await p.waitForSelector('#pt-balance'); await p.waitForSelector('#pt-ins-card >> text=Not on file');
+        // Receipts the landlord sent are there as PDFs (earlier checks may have undone Rita's rent: then none).
+        await p.click('#pt-tab-payments'); await p.waitForSelector('#pt-payments');
+        const rc = p.locator('#pt-payments a:has-text("Receipt #")').first();
+        if (await rc.count()) { const rpdf = await p.request.get(new URL(await rc.getAttribute('href'), BASE).toString()); if (rpdf.headers()['content-type'] !== 'application/pdf') throw new Error('receipt pdf'); }
+        await p.click('#pt-tab-home'); await p.click('#pt-new-repair'); await p.waitForSelector('#pt-emergency >> text=You smell gas');
+        await p.fill('#pt-r-title', 'Water under the kitchen sink'); await p.selectOption('#pt-r-area', 'Kitchen'); await p.fill('#pt-r-details', 'A puddle every morning');
+        const img = await p.screenshot({ clip: { x: 0, y: 0, width: 80, height: 60 } });
+        await p.locator('#pt-r-file').setInputFiles({ name: 'sink.png', mimeType: 'image/png', buffer: img }); await p.waitForSelector('#pt-repair-form .in-thumb img');
+        await p.locator('#pt-repair-form label:has-text("Urgent")').click(); await p.click('#pt-r-enter-yes'); await p.fill('#pt-r-avail', 'Weekdays after 5');
+        await p.click('#pt-r-send'); await p.waitForSelector('#pt-repairs >> text=Water under the kitchen sink');
+        await p.click('#pt-tab-home'); await p.click('#pt-ins-open');
+        const day = (n) => { const x = new Date(Date.now() + n * 86400_000); const z = (k) => String(k).padStart(2, '0'); return `${x.getFullYear()}-${z(x.getMonth() + 1)}-${z(x.getDate())}`; };
+        await p.locator('#pt-ins-file').setInputFiles({ name: 'policy.png', mimeType: 'image/png', buffer: img }); await p.fill('#pt-ins-exp', day(200)); await p.click('#pt-ins-save');
+        await p.waitForSelector('#pt-ins-card >> text=On file');
+        if ((await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1))) throw new Error('the portal scrolls sideways');
+        await until(async () => (await outbox('')).find((x) => x.kind === 'repair-urgent' && /Water under the kitchen sink/.test(x.subject)), 8000, 'the urgent email to the landlord');
+        // The landlord
+        await pg.reload(); await go(pg, 'today'); await pg.waitForSelector('#home-repair >> text=Water under the kitchen sink');
+        await pg.click('#home-repair-open'); await pg.waitForSelector('#rp-where'); await pg.waitForSelector('.drawer .in-thumb img');
+        await pg.click('#rp-schedule'); await pg.fill('#ct-name', 'Sam Rivera'); await pg.fill('#ct-email', `sam.${tag}@tenant-e2e.ca`); await pg.click('#ct-save');
+        await pg.fill('#rp-date', day(3)); await pg.fill('#rp-time', '10:00'); await pg.click('#rp-save-schedule');
+        await pg.waitForSelector('#rp-job'); await slide('#rp-job');
+        const job = await until(async () => (await outbox(`sam.${tag}@tenant-e2e.ca`)).find((x) => x.kind === 'repair-job'), 10000, 'the job email');
+        if (!/Tenant usually home: Weekdays after 5/.test(job.text_body)) throw new Error('job email ' + job.text_body.slice(0, 200));
+        const jt = job.text_body.match(/\/job\/([A-Za-z0-9_-]+)/)[1];
+        const jp = await ctx.newPage(); await jp.goto(`${BASE}job/${jt}`); await jp.waitForSelector('#job >> text=Water under the kitchen sink'); await jp.locator('#job .in-thumb img').waitFor(); await jp.close();
+        await pg.waitForSelector('#rp-tell'); await slide('#rp-tell');
+        await until(async () => (await outbox(`rita.${tag}@tenant-e2e.ca`)).find((x) => x.kind === 'repair-update' && /It is scheduled for/.test(x.text_body)), 10000, 'the scheduled email to the tenant');
+        await pg.click('#rp-notice'); await pg.waitForSelector('#vn-to'); await pg.click('#vn-send');
+        await pg.waitForSelector('#rp-history >> text=Notice of entry given');
+        await pg.click('#rp-done'); await pg.fill('#rp-cost', '180'); await pg.click('#rp-save-done');
+        await pg.waitForSelector('#rp-history >> text=Invoice $180.00');
+        await pg.waitForSelector('#rp-tell'); await slide('#rp-tell');
+        await until(async () => (await outbox(`rita.${tag}@tenant-e2e.ca`)).find((x) => x.kind === 'repair-update' && /It is fixed/.test(x.text_body)), 10000, 'the fixed email to the tenant');
+        const s2 = await until(async () => { const x = (await api(pg, '/api/state')).body.data; const r = x.repairs.find((y) => y.title === 'Water under the kitchen sink'); return r && r.expenseId && x.expenses.find((e) => e.id === r.expenseId) ? x : null; }, 10000, 'the expense saved');
+        const e = s2.expenses.find((x) => x.note === 'Repair request: Water under the kitchen sink');
+        if (e.amount !== 18000 || e.category !== 'repairs' || e.kind !== 'current' || e.vendor !== 'Sam Rivera') throw new Error('expense ' + JSON.stringify(e));
+        if (!s2.tenants.find((x) => x.id === t.id).insurance) throw new Error('insurance not saved');
+        await p.reload(); await p.click('#pt-tab-repairs'); await p.waitForSelector('.pt-repair.done >> text=Fixed');
+        await ctx.close();
+      });
       await step(tag, 'E18 No preview on the live site: admin / admin is refused', async () => {
         const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } }); const p = await ctx.newPage();
         await signIn(p, 'admin', 'admin'); await p.waitForSelector('.acct-error');

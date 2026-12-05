@@ -198,6 +198,12 @@ export async function writeState(db: Db, accountId: string, baseRevision: number
   });
 }
 
+/** The site's address, for links in emails made while saving (set when the server starts). */
+let siteUrl = '';
+export const setSiteUrl = (u: string) => { siteUrl = u; };
+/** For receipt emails: a line pointing invited tenants to their portal. */
+export const portalLine = (appUrl: string) => `See your receipts and documents any time in your tenant portal: ${appUrl}/portal`;
+
 /** Emails for receipts and reminders that turned "sent" since the last save (each one only once). */
 export async function queueNewlySent(q: Q, accountId: string, prev: AppState | null, next: AppState) {
   if (next.profile?.sample || !prev) return 0; // never email from sample data, nor replay history on first upload
@@ -212,7 +218,9 @@ export async function queueNewlySent(q: Q, accountId: string, prev: AppState | n
     // A tenant who gets paper, not email, is skipped, except for a visit notice: everyone in the unit is told by
     // email (the landlord is shown who also needs a paper copy).
     if (tenant && m.kind !== 'visit' && tenant.noticeMethod !== 'email' && !tenant.emailConsent) continue;
-    for (const mail of tenantMails(next, m, accountId)) { await queueMail(q, mail); n++; }
+    // A receipt to a tenant who has their portal: it says where to find all their receipts.
+    const portal = m.kind === 'receipt' && !!siteUrl && !!(await q.one(`select 1 from portal_invites where account_id = $1 and tenant_id = $2 limit 1`, [accountId, m.tenantId]));
+    for (const mail of tenantMails(next, m, accountId)) { await queueMail(q, portal ? { ...mail, text: `${mail.text}\n\n${portalLine(siteUrl)}` } : mail); n++; }
   }
   return n;
 }

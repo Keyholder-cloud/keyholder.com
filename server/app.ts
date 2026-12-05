@@ -22,7 +22,7 @@ import { backupHash, checkCode, looksLikeBackup, newBackupCodes, newSecret, otpa
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server';
 import type { AuthenticationResponseJSON, AuthenticatorTransport } from '@simplewebauthn/server';
 import {
-  accountFor, audit, createLinkToken, createSession, createUser, endAllSessions, endSession, isTeam, publicUser, readState, sessionUser,
+  accountFor, audit, createLinkToken, createSession, createUser, endAllSessions, endSession, isTeam, portalLine, publicUser, readState, sessionUser,
   SESSION_COOKIE, stateProblem, useLinkToken, userByEmail, userById, writeState, type User,
 } from './services';
 import { applyChange, benchmarksNow, customerState, deleteAccount, snapshot, startFresh, planPrices } from './support';
@@ -33,6 +33,7 @@ import { hasLeasePdf, hasOfficialForm, OFFICIAL } from '../src/lib/ltbForms';
 import { leasePdf } from './leasePdf';
 import { formById } from '../src/lib/forms';
 import { registerDocs } from './docs';
+import { registerPortal } from './portal';
 import { askCoApplicant, MAX_STUBS, registerCoApply } from './coapply';
 
 declare module 'fastify' {
@@ -840,7 +841,8 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
     const filename = formFilename(f.code, t!.names.join(' & '), n!.servedOn ?? new Date().toISOString().slice(0, 10));
     const l = s.data!.leases.find((x) => x.id === n!.leaseId); const un = s.data!.units.find((x) => x.id === l?.unitId); const pr = s.data!.properties.find((x) => x.id === un?.propertyId);
     const place = pr ? `${/^[A-Z0-9]{1,3}$/i.test(un?.label ?? '') ? `Unit ${un!.label}, ` : un ? `${un.label}, ` : ''}${pr.address}` : 'your rental';
-    // One email to everyone on the lease, with a copy to the landlord.
+    // One email to everyone on the lease, with a copy to the landlord. A tenant with a portal is told it is there too.
+    const invited = !!(await db.one(`select 1 from portal_invites where account_id = $1 and tenant_id = $2 limit 1`, [accountId, t!.id]));
     const [p, ...rest] = people;
     let queued = 0;
     {
@@ -855,6 +857,7 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
           `${landlord} has given you a notice: ${f.code}, ${f.title}. It is attached as the Landlord and Tenant Board's form (${OFFICIAL[n!.formId].version}).`,
           n!.terminationDate ? `The date in the notice: ${n!.terminationDate}.` : '', '',
           'Please read it carefully. For information about your rights, contact the Landlord and Tenant Board: tribunalsontario.ca/ltb, 1-888-332-3234.', '',
+          ...(invited ? [portalLine(cfg.appUrl), ''] : []),
           `Reply to this email to reach ${landlord}.`].filter((x, k, a) => x !== '' || a[k - 1] !== '').join('\n'),
         attachment: { formId: n!.formId, values: n!.official!.values, filename },
       });
@@ -1136,6 +1139,7 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
 
   // ---------------- Inspections and leases: photos, reports, tenants' secure links ----------------
   registerDocs(app, { db, cfg, fail, ownerAccount, ip });
+  registerPortal(app, { db, cfg, fail, ownerAccount, ip });
   // ---------------- Co-applicants send their own documents (/co/<token>) ----------------
   registerCoApply(app, { db, cfg, fail, ownerAccount, UploadFile, fileBytes });
 
@@ -1275,7 +1279,8 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
   };
   app.setNotFoundHandler(async (req, reply) => {
     if (req.url.startsWith('/api/') || req.method !== 'GET' || !page) return reply.code(404).send({ error: 'Not found.' });
-    if (/^\/(t|co)\/[A-Za-z0-9_-]+/.test(req.url)) return reply.header('Cache-Control', 'no-store').header('X-Robots-Tag', 'noindex').header('Referrer-Policy', 'no-referrer').type('text/html; charset=utf-8').send(page);
+    // A tenant's or a contractor's private page (their link, or the tenant portal): never cached, indexed or referred.
+    if (/^\/(t|co|job)\/[A-Za-z0-9_-]+/.test(req.url) || /^\/portal\/?(\?|$)/.test(req.url)) return reply.header('Cache-Control', 'no-store').header('X-Robots-Tag', 'noindex').header('Referrer-Policy', 'no-referrer').type('text/html; charset=utf-8').send(page);
     if (/^\/watch\/?(\?|$)/.test(req.url)) return reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(watchPage());
     const m = req.url.match(/^\/apply\/([^/?#]+)/);
     if (m) return reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(await applyPage(decodeURIComponent(m[1]).toLowerCase()));

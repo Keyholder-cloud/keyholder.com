@@ -28,6 +28,7 @@ import { Drawer, Empty, Field, Stamp, embedded } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { ResendReceipt, useMore } from '../components/More';
 import { Avatar } from '../components/Art';
+import { InsuranceCard, PortalCard, TenantRepairs } from '../components/PortalCards';
 
 export function TenantDetail() {
   const { id } = useParams();
@@ -194,6 +195,7 @@ export function TenantDetail() {
               </ul>
             </section>
           )}
+          <TenantRepairs t={t} />
           <section className="section">
             <h2 className="section-title">Messages sent</h2>
             <div className="sheet">
@@ -216,6 +218,8 @@ export function TenantDetail() {
             ))}</ul>
             <div className="btn-row" style={{ marginTop: 12 }}><button className="btn small" onClick={() => setEditContact(true)}>{people.length > 1 ? 'Edit people' : 'Edit contact'}</button></div>
           </div>
+          <PortalCard t={t} open={d === 'portal'} />
+          <InsuranceCard t={t} open={d === 'insurance'} />
           <div className="sheet">
             <div className="spread" style={{ marginBottom: 8 }}><h2>Lease</h2>{lease && <button className="btn small" id="td-edit-lease" onClick={() => setEditLease(true)}><Icon name="edit" size={14} />Edit lease details</button>}</div>
             {lease && (

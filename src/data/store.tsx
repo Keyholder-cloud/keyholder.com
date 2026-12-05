@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Bill, PayMethod,
+import type { Bill, PayMethod, CCAClass, Cents, Contractor, Repair, RepairEvent, TenantInsurance,
   AppState, Applicant, Inspection, Signature, BankConnection, BankName, BankTxn, ExpenseCategory, Income, Listing, Notice, TodoPref, Comparable, Expense, Lease, Mortgage, MortgageChange, Payment, Profile, Property, Tenant, Tone, Unit, Valuation,
 } from './types';
 import { emptyState, seedState, STATE_VERSION, defaultProfile } from './seed';
@@ -461,8 +461,9 @@ function makeActions(mut: Mut, toast: (s: ToastText) => void, get: () => AppStat
       toast(() => text);
     },
     /** A notice of a visit to everyone in a unit (each lease's tenants), the landlord copied once. */
-    sendVisitNotice(v: { unitId: string; date: string; time: string; kind: string; urgency?: string; notes?: string }) {
+    sendVisitNotice(v: { unitId: string; date: string; time: string; kind: string; urgency?: string; notes?: string }): string {
       let n = 0;
+      const vid = uid('visit');
       mut((d) => {
         const unit = d.units.find((u) => u.id === v.unitId); if (!unit) return;
         const leases = activeLeases(d, unit.id, today());
@@ -475,10 +476,11 @@ function makeActions(mut: Mut, toast: (s: ToastText) => void, get: () => AppStat
           d.messages.push({ id, kind: 'visit', tenantId: t.id, leaseId: l.id, subject, body, status: 'sent', edited: false, createdAt: now, sentAt: now, ...(i > 0 ? { ccLandlord: false } : {}) });
         });
         n = to.length;
-        d.visits = [{ id: uid('visit'), ...v, sentAt: now, to, messageIds: ids }, ...(d.visits ?? [])];
+        d.visits = [{ id: vid, ...v, sentAt: now, to, messageIds: ids }, ...(d.visits ?? [])];
         audit(d, 'Visit notice sent', `${v.kind} on ${v.date} at ${v.time} · ${to.join(', ')}`);
       });
       toast(n ? `Notice sent to ${n === 1 ? 'the tenant' : `${n} tenants`}. You are copied.` : 'No tenants in this unit to notify.');
+      return vid;
     },
     sendReminder(lease: Lease, period: string, tone: Tone, edit?: { subject: string; body: string }) {
       mut((d) => {
@@ -901,6 +903,88 @@ function makeActions(mut: Mut, toast: (s: ToastText) => void, get: () => AppStat
       return id;
     },
     /** The links to sign went to the tenants. */
+    // ---- Repair requests and trusted contractors ----
+    saveContractor(c: Contractor) {
+      mut((d) => {
+        const list = d.contractors ?? [];
+        const i = list.findIndex((x) => x.id === c.id);
+        d.contractors = i >= 0 ? list.map((x) => (x.id === c.id ? c : x)) : [...list, c];
+        audit(d, i >= 0 ? 'Contractor updated' : 'Contractor added', `${c.name}${c.company ? ` (${c.company})` : ''}`);
+      });
+      toast(`${c.name} saved.`);
+    },
+    removeContractor(id: string) {
+      mut((d) => { const c = d.contractors?.find((x) => x.id === id); d.contractors = (d.contractors ?? []).filter((x) => x.id !== id); if (c) audit(d, 'Contractor removed', c.name); });
+    },
+    /** Picks the contractor, the day and the time. The first answer to a request also counts as the landlord's response. */
+    scheduleRepair(id: string, s: { contractorId?: string; date: string; time: string }) {
+      mut((d) => {
+        const r = d.repairs?.find((x) => x.id === id); if (!r) return;
+        const at = new Date().toISOString();
+        const c = d.contractors?.find((x) => x.id === s.contractorId);
+        if (!r.history.some((h) => h.what === 'responded')) r.history.push({ at, what: 'responded', text: 'Your landlord replied' });
+        r.status = 'scheduled'; r.contractorId = s.contractorId; r.scheduledOn = s.date; r.scheduledTime = s.time || undefined;
+        r.history.push({ at, what: 'scheduled', text: `Scheduled for ${s.date}${s.time ? ` at ${s.time}` : ''}${c ? ` with ${c.company || c.name}` : ''}` });
+        audit(d, 'Repair scheduled', `${r.title} on ${s.date}`);
+      });
+      toast('Scheduled. Next: send the job and tell the tenant.');
+    },
+    /** Adds a dated line to a repair's record (job emailed, notice given, tenant told…). */
+    repairEvent(id: string, what: RepairEvent['what'], text: string, change?: Partial<Repair>) {
+      mut((d) => { const r = d.repairs?.find((x) => x.id === id); if (!r) return; Object.assign(r, change ?? {}); r.history.push({ at: new Date().toISOString(), what, text }); });
+    },
+    declineRepair(id: string, reason: string) {
+      mut((d) => {
+        const r = d.repairs?.find((x) => x.id === id); if (!r) return;
+        const at = new Date().toISOString();
+        r.status = 'declined'; r.declinedReason = reason;
+        r.history.push({ at, what: 'declined', text: `Declined: ${reason}` });
+        audit(d, 'Repair declined', r.title);
+      });
+      toast('Declined. Tell the tenant why with the slide.');
+    },
+    /** The work is done: its cost becomes an expense (a repair, or an upgrade with its CCA class), with the invoice. */
+    finishRepair(id: string, f: { doneOn: string; cost?: Cents; invoice?: { id: string; name: string }; work: 'repair' | 'upgrade'; ccaClass?: CCAClass }) {
+      mut((d) => {
+        const r = d.repairs?.find((x) => x.id === id); if (!r) return;
+        const at = new Date().toISOString();
+        const unit = d.units.find((u) => u.id === r.unitId);
+        const c = d.contractors?.find((x) => x.id === r.contractorId);
+        if (!r.history.some((h) => h.what === 'responded')) r.history.push({ at, what: 'responded', text: 'Your landlord replied' });
+        r.status = 'done'; r.doneOn = f.doneOn; r.work = f.work; r.cost = f.cost; r.invoiceFileId = f.invoice?.id;
+        r.history.push({ at, what: 'fixed', text: `Fixed on ${f.doneOn}` });
+        if (f.cost && unit) {
+          const eid = uid('exp');
+          d.expenses.unshift({
+            id: eid, propertyId: unit.propertyId, unitId: unit.id, date: f.doneOn, amount: f.cost, vendor: c ? c.company || c.name : 'Repair',
+            category: 'repairs', kind: f.work === 'upgrade' ? 'capital' : 'current', scope: 'direct', ...(f.work === 'upgrade' && f.ccaClass ? { ccaClass: f.ccaClass } : {}),
+            ...(f.invoice ? { receiptFile: f.invoice } : {}), note: `Repair request: ${r.title}`, createdAt: at,
+          });
+          d.expenses.sort((a, b) => b.date.localeCompare(a.date));
+          r.expenseId = eid;
+          r.history.push({ at, what: 'invoice', text: `Invoice ${fmt(f.cost)}${f.work === 'upgrade' ? ' (an upgrade)' : ''}` });
+        }
+        audit(d, 'Repair done', `${r.title}${f.cost ? ` · ${fmt(f.cost)}` : ''}`);
+      });
+      toast(f.cost ? `Marked fixed, and ${fmt(f.cost)} filed as ${f.work === 'upgrade' ? 'an improvement' : 'a repair'}. Tell the tenant with the slide.` : 'Marked fixed. Tell the tenant with the slide.');
+    },
+    /** The landlord adds a request themselves (the tenant phoned or texted). */
+    addRepair(r: Omit<Repair, 'id' | 'createdAt' | 'status' | 'history'>): string {
+      const id = uid('rep');
+      mut((d) => {
+        const at = new Date().toISOString();
+        d.repairs = [{ ...r, id, createdAt: at, status: 'new', history: [{ at, what: 'reported', text: `Reported by ${r.by}` }] }, ...(d.repairs ?? [])];
+        audit(d, 'Repair request added', r.title);
+      });
+      return id;
+    },
+    deleteRepair(id: string) {
+      mut((d) => { const r = d.repairs?.find((x) => x.id === id); d.repairs = (d.repairs ?? []).filter((x) => x.id !== id); if (r) audit(d, 'Repair request removed', r.title); });
+    },
+    /** Tenant insurance the landlord was given on paper. */
+    setInsurance(tenantId: string, ins: TenantInsurance | undefined) {
+      mut((d) => { const t = d.tenants.find((x) => x.id === tenantId); if (!t) return; t.insurance = ins; audit(d, ins ? 'Tenant insurance saved' : 'Tenant insurance removed', `${t.names.join(' & ')}${ins ? ` · ends ${ins.expires}` : ''}`); });
+    },
     markLeaseSent(id: string, to: string[]) {
       mut((d) => { const n = d.notices.find((x) => x.id === id); if (n?.signing) { n.signing.sentAt = new Date().toISOString(); n.emailedAt = n.signing.sentAt; audit(d, `${n.kind} sent to sign`, to.join(', ')); } });
     },
