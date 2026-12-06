@@ -301,14 +301,6 @@ function Overview({ start }: { start: () => void }) {
           </div>
         </div>
       </section>
-
-      <PortalFeature start={start} />
-
-      <section className="lp-sec lp-who">
-        <div className="lp-wrap">
-          <p className="lp-who-line"><strong>Who it’s for:</strong> every landlord in Canada who manages their own rentals, from a basement suite to many properties. You don’t need to be an accountant: Keyholder explains each step in plain words.</p>
-        </div>
-      </section>
     </>
   );
 }

@@ -619,14 +619,14 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
     pg.on('pageerror', (e) => errsG.push(`G ${e.message}`));
     const tour = async () => { await pg.goto(BASE + '#/welcome/features'); await pg.locator('#tour').scrollIntoViewIfNeeded(); await pg.waitForTimeout(500); };
     const active = () => pg.evaluate(() => { const on = document.querySelector('.mac-screen img.on'); const sel = document.querySelector('.lp-tour-tab[aria-selected="true"]'); return { alt: on?.getAttribute('alt') || '', loaded: !!on && on.complete && on.naturalWidth > 0, tab: sel?.textContent || '', count: document.querySelector('.lp-tour-count')?.textContent || '' }; });
-    await step(tag, 'G1 Features: the five jobs open their screen in Take a closer look (no separate tabbed section); Overview: How it works in 3 steps on the blue-purple panel and who it is for; About: the questions', async () => {
+    await step(tag, 'G1 Features: the five jobs open their screen in Take a closer look (no separate tabbed section); Overview: How it works in 3 steps on the blue-purple panel, nothing after it; About: the questions', async () => {
       await pg.goto(BASE + '#/welcome/features'); await pg.waitForSelector('#tour');
       if (await pg.locator('.kh-tab, #explore').count()) throw new Error('the tabbed section is still there');
       await pg.locator('.kh-job', { hasText: 'Write notices' }).click(); await pg.waitForSelector('.lp-tour-tab[aria-selected="true"] >> text=Late-rent notices');
       await pg.goto(BASE + '#/welcome'); await pg.waitForSelector('.lp-hero-h');
       const panel = await pg.locator('.lp-how-panel').evaluate((el) => getComputedStyle(el).backgroundImage); if (!/gradient/.test(panel)) throw new Error('How it works has no blue-purple background');
       if ((await pg.locator('.lp-how .lp-step').count()) !== 3) throw new Error('steps');
-      await pg.waitForSelector('.lp-who-line >> text=every landlord'); await pg.goto(BASE + '#/welcome/about'); await pg.waitForSelector('#faq .lp-faq');
+      if (await pg.locator('.lp-who-line, #tenant-portal').count()) throw new Error('Who it is for or the portal section is back on Overview'); await pg.goto(BASE + '#/welcome/about'); await pg.waitForSelector('#faq .lp-faq');
     });
     await step(tag, 'G2 Tour: each of the 8 features shows its own screen, counter follows', async () => {
       await tour(); if ((await pg.locator('.lp-tour-tab').count()) !== 8) throw new Error('not 8 features');
