@@ -34,6 +34,7 @@ import { leasePdf } from './leasePdf';
 import { formById } from '../src/lib/forms';
 import { registerDocs } from './docs';
 import { registerPortal } from './portal';
+import { indexable, robotsTxt, sitemapXml, withSeo } from './seo';
 import { askCoApplicant, MAX_STUBS, registerCoApply } from './coapply';
 
 declare module 'fastify' {
@@ -1232,8 +1233,23 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
       setHeaders: (res, path) => res.header('Cache-Control', /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache'),
     });
   }
-  const sendPage = (reply: FastifyReply) => reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(page);
-  if (page) { app.get('/', async (_req, reply) => sendPage(reply)); app.get('/index.html', async (_req, reply) => sendPage(reply)); }
+  // Search engines: one address (APP_URL) is indexed; the website pages carry their own title and text; the app,
+  // sign-in and unknown paths are noindex, and so is every other host name (such as the onrender.com address).
+  const site = cfg.appUrl.replace(/\/$/, '');
+  const siteHost = new URL(site).host;
+  const seoHeaders = (req: FastifyRequest, reply: FastifyReply, url = req.url) => {
+    if (req.headers.host !== siteHost || !indexable(url)) reply.header('X-Robots-Tag', 'noindex');
+    return reply;
+  };
+  const builtAt = new Date().toISOString().slice(0, 10);
+  app.get('/robots.txt', async (req, reply) => reply.header('Cache-Control', 'public, max-age=3600').type('text/plain; charset=utf-8')
+    .send(req.headers.host === siteHost ? robotsTxt(site) : 'User-agent: *\nDisallow: /\n'));
+  app.get('/sitemap.xml', async (_req, reply) => reply.header('Cache-Control', 'public, max-age=3600').type('application/xml; charset=utf-8').send(sitemapXml(site, builtAt)));
+  const sendPage = (reply: FastifyReply, req?: FastifyRequest) => {
+    if (req) seoHeaders(req, reply);
+    return reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(req ? withSeo(page!, site, req.url) : page);
+  };
+  if (page) { app.get('/', async (req, reply) => sendPage(reply, req)); app.get('/index.html', async (req, reply) => sendPage(reply, req)); }
   // An application link (/apply/<listing>) is shared with tenants: its preview (WhatsApp, texts, email) shows the
   // rental and a "Rental application" picture, never the landlord website's title or picture.
   const attr = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -1281,10 +1297,10 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
     if (req.url.startsWith('/api/') || req.method !== 'GET' || !page) return reply.code(404).send({ error: 'Not found.' });
     // A tenant's or a contractor's private page (their link, or the tenant portal): never cached, indexed or referred.
     if (/^\/(t|co|job)\/[A-Za-z0-9_-]+/.test(req.url) || /^\/portal\/?(\?|$)/.test(req.url)) return reply.header('Cache-Control', 'no-store').header('X-Robots-Tag', 'noindex').header('Referrer-Policy', 'no-referrer').type('text/html; charset=utf-8').send(page);
-    if (/^\/watch\/?(\?|$)/.test(req.url)) return reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(watchPage());
+    if (/^\/watch\/?(\?|$)/.test(req.url)) return seoHeaders(req, reply).header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(withSeo(watchPage(), site, req.url, '/watch'));
     const m = req.url.match(/^\/apply\/([^/?#]+)/);
-    if (m) return reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(await applyPage(decodeURIComponent(m[1]).toLowerCase()));
-    return sendPage(reply);
+    if (m) return seoHeaders(req, reply).header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(withSeo(await applyPage(decodeURIComponent(m[1]).toLowerCase()), site, req.url));
+    return sendPage(reply, req);
   });
 
   return app;

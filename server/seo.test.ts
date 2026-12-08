@@ -1,0 +1,56 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import { loadConfig } from './config';
+import { migrate, openDb, type Db } from './db';
+import { buildApp } from './app';
+
+const HTML = `<!doctype html><html><head><title>Keyholder</title><meta name="description" content="x" /><meta property="og:url" content="x" /><meta property="og:title" content="x" /><meta property="og:description" content="x" /></head><body><div id="root"></div></body></html>`;
+let app: FastifyInstance; let db: Db;
+const site = { host: 'keyholder.cloud' };
+const get = (url: string, host = site.host) => app.inject({ method: 'GET', url, headers: { host } });
+
+beforeAll(async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kh-seo-'));
+  writeFileSync(join(dir, 'index.html'), HTML);
+  const cfg = loadConfig({ NODE_ENV: 'test', PGLITE_DIR: 'memory://', LOG_LEVEL: 'silent', APP_URL: 'https://keyholder.cloud', WORKER: 'off', KEYS_SECRET: 'unit-test-keys-secret-0123456789' });
+  db = await openDb({ pgliteDir: 'memory://' });
+  await migrate(db);
+  app = await buildApp({ cfg, db, staticDir: dir });
+}, 60_000);
+afterAll(async () => { await app?.close(); await db?.close(); });
+
+describe('search engines', () => {
+  it('robots.txt allows the site, blocks private paths and names the sitemap', async () => {
+    const r = await get('/robots.txt');
+    expect(r.headers['content-type']).toContain('text/plain');
+    expect(r.body).toContain('Allow: /');
+    expect(r.body).toContain('Disallow: /portal');
+    expect(r.body).toContain('Sitemap: https://keyholder.cloud/sitemap.xml');
+    expect((await get('/robots.txt', 'keyholder-drg8.onrender.com')).body).toContain('Disallow: /\n');
+  });
+  it('sitemap lists the website pages', async () => {
+    const r = await get('/sitemap.xml');
+    expect(r.headers['content-type']).toContain('xml');
+    for (const p of ['https://keyholder.cloud/', '/welcome/features', '/welcome/pricing', '/watch']) expect(r.body).toContain(p);
+    expect(r.body).not.toContain('/today');
+  });
+  it('website pages are indexable with their own title, text and canonical link', async () => {
+    const r = await get('/welcome/pricing');
+    expect(r.headers['x-robots-tag']).toBeUndefined();
+    expect(r.body).toContain('<title>Pricing · Keyholder</title>');
+    expect(r.body).toContain('<link rel="canonical" href="https://keyholder.cloud/welcome/pricing" />');
+    expect(r.body).toContain('<h1>Simple pricing. Free to start.</h1>');
+    const home = await get('/');
+    expect(home.headers['x-robots-tag']).toBeUndefined();
+    expect(home.body).toContain('href="https://keyholder.cloud/"');
+    expect((await get('/welcome')).body).toContain('href="https://keyholder.cloud/"');
+  });
+  it('the app, private pages, unknown paths and other host names are noindex', async () => {
+    for (const u of ['/today', '/signin', '/portal', '/nothing-here']) expect((await get(u)).headers['x-robots-tag']).toBe('noindex');
+    expect((await get('/', 'keyholder-drg8.onrender.com')).headers['x-robots-tag']).toBe('noindex');
+    expect((await get('/today')).body).not.toContain('<h1>');
+  });
+});
