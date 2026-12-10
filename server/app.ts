@@ -34,7 +34,7 @@ import { leasePdf } from './leasePdf';
 import { formById } from '../src/lib/forms';
 import { registerDocs } from './docs';
 import { registerPortal } from './portal';
-import { indexable, robotsTxt, sitemapXml, withSeo } from './seo';
+import { indexable, indexNowKey, robotsTxt, sitemapXml, withSeo } from './seo';
 import { askCoApplicant, MAX_STUBS, registerCoApply } from './coapply';
 
 declare module 'fastify' {
@@ -1244,6 +1244,8 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
   const builtAt = new Date().toISOString().slice(0, 10);
   app.get('/robots.txt', async (req, reply) => reply.header('Cache-Control', 'public, max-age=3600').type('text/plain; charset=utf-8')
     .send(req.headers.host === siteHost ? robotsTxt(site) : 'User-agent: *\nDisallow: /\n'));
+  const nowKey = indexNowKey(site, cfg.keysSecret);
+  app.get(`/${nowKey}.txt`, async (_req, reply) => reply.header('Cache-Control', 'public, max-age=86400').type('text/plain; charset=utf-8').send(nowKey));
   app.get('/sitemap.xml', async (_req, reply) => reply.header('Cache-Control', 'public, max-age=3600').type('application/xml; charset=utf-8').send(sitemapXml(site, builtAt)));
   const sendPage = (reply: FastifyReply, req?: FastifyRequest) => {
     if (req) seoHeaders(req, reply);

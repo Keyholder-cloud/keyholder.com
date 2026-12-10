@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 // What search engines see: robots.txt, the sitemap, and for each public website page its own title,
 // description, canonical link and plain text in the HTML (React replaces that text when the page loads).
 // Everything else (the app, sign-in, private links, unknown paths, the onrender.com address) is noindex.
@@ -103,3 +105,22 @@ export const withSeo = (html: string, base: string, url: string, canonicalPath?:
     .replace(/<div id="root"><\/div>/, `<div id="root">${body}</div>`);
   return out;
 };
+
+// ---------------- IndexNow (Bing, Yandex and others; Google does not use it) ----------------
+// The key is public by design (served at /<key>.txt); it is derived from KEYS_SECRET so it stays the same
+// across deploys and nobody can guess it before it is published.
+export const indexNowKey = (appUrl: string, secret = '') =>
+  createHash('sha256').update(`keyholder-indexnow:${appUrl}:${secret}`).digest('hex').slice(0, 32);
+
+/** Tells IndexNow about every website page. Run once after each start of the production web server. */
+export async function pingIndexNow(base: string, key: string, fetchFn: typeof fetch = fetch) {
+  const host = new URL(base).host;
+  const urlList = [...SEO_PAGES.map((p) => `${base}${p.path}`), `${base}/watch`];
+  const r = await fetchFn('https://api.indexnow.org/indexnow', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    body: JSON.stringify({ host, key, keyLocation: `${base}/${key}.txt`, urlList }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  return { status: r.status, count: urlList.length };
+}

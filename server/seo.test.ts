@@ -6,16 +6,17 @@ import type { FastifyInstance } from 'fastify';
 import { loadConfig } from './config';
 import { migrate, openDb, type Db } from './db';
 import { buildApp } from './app';
+import { indexNowKey, pingIndexNow } from './seo';
 
 const HTML = `<!doctype html><html><head><title>Keyholder</title><meta name="description" content="x" /><meta property="og:url" content="x" /><meta property="og:title" content="x" /><meta property="og:description" content="x" /></head><body><div id="root"></div></body></html>`;
-let app: FastifyInstance; let db: Db;
+let app: FastifyInstance; let db: Db; let cfg: ReturnType<typeof loadConfig>;
 const site = { host: 'keyholder.cloud' };
 const get = (url: string, host = site.host) => app.inject({ method: 'GET', url, headers: { host } });
 
 beforeAll(async () => {
   const dir = mkdtempSync(join(tmpdir(), 'kh-seo-'));
   writeFileSync(join(dir, 'index.html'), HTML);
-  const cfg = loadConfig({ NODE_ENV: 'test', PGLITE_DIR: 'memory://', LOG_LEVEL: 'silent', APP_URL: 'https://keyholder.cloud', WORKER: 'off', KEYS_SECRET: 'unit-test-keys-secret-0123456789' });
+  cfg = loadConfig({ NODE_ENV: 'test', PGLITE_DIR: 'memory://', LOG_LEVEL: 'silent', APP_URL: 'https://keyholder.cloud', WORKER: 'off', KEYS_SECRET: 'unit-test-keys-secret-0123456789' });
   db = await openDb({ pgliteDir: 'memory://' });
   await migrate(db);
   app = await buildApp({ cfg, db, staticDir: dir });
@@ -52,5 +53,19 @@ describe('search engines', () => {
     for (const u of ['/today', '/signin', '/portal', '/nothing-here']) expect((await get(u)).headers['x-robots-tag']).toBe('noindex');
     expect((await get('/', 'keyholder-drg8.onrender.com')).headers['x-robots-tag']).toBe('noindex');
     expect((await get('/today')).body).not.toContain('<h1>');
+  });
+  it('IndexNow: the key file is served and every website page is sent', async () => {
+    const key = indexNowKey('https://keyholder.cloud', cfg.keysSecret);
+    expect(key).toMatch(/^[0-9a-f]{32}$/);
+    const r = await get(`/${key}.txt`);
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toBe(key);
+    let sent: { url: string; body: any } | null = null;
+    const fake = (async (url: string, init?: RequestInit) => { sent = { url, body: JSON.parse(String(init?.body)) }; return new Response('', { status: 202 }); }) as typeof fetch;
+    const out = await pingIndexNow('https://keyholder.cloud', key, fake);
+    expect(out.status).toBe(202);
+    expect(sent!.url).toBe('https://api.indexnow.org/indexnow');
+    expect(sent!.body).toMatchObject({ host: 'keyholder.cloud', key, keyLocation: `https://keyholder.cloud/${key}.txt` });
+    expect(sent!.body.urlList).toContain('https://keyholder.cloud/welcome/pricing');
   });
 });
