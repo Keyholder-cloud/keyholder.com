@@ -36,6 +36,8 @@ const Env = z.object({
   DEV_TOOLS: z.string().optional(),
   /** Locks the API keys saved on the dashboard's Connections page (encrypted). A long random value; never change it once keys are saved. */
   KEYS_SECRET: z.string().min(16).optional(),
+  /** Google Analytics 4 measurement ID (G-XXXXXXX). Set it to count website visits; empty keeps analytics off. */
+  GA_MEASUREMENT_ID: z.string().regex(/^G-[A-Z0-9]{4,15}$/).optional().or(z.literal('')),
   /** Tests only: a stand-in for Plaid's API. */
   PLAID_BASE_URL: z.string().url().optional(),
   BOC_BASE_URL: z.string().url().optional(),
@@ -74,6 +76,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     devTools: e.DEV_TOOLS ? e.DEV_TOOLS === 'on' : !production,
     google: e.GOOGLE_CLIENT_ID && e.GOOGLE_CLIENT_SECRET ? { clientId: e.GOOGLE_CLIENT_ID, clientSecret: e.GOOGLE_CLIENT_SECRET } : undefined,
     keysSecret: e.KEYS_SECRET,
+    gaId: e.GA_MEASUREMENT_ID || undefined,
     plaidBaseUrl: production ? undefined : e.PLAID_BASE_URL,
     bocBaseUrl: production ? undefined : e.BOC_BASE_URL,
     keysEnv: Object.fromEntries(KEY_ENV.map((k) => [k, env[k]])) as Record<string, string | undefined>,

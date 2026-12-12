@@ -82,17 +82,19 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
   });
 
   await app.register(cookie);
+  // Google Analytics (website pages only; see src/lib/analytics.ts) sends its hits to these hosts.
+  const GA_HOSTS = ['https://www.googletagmanager.com', 'https://*.google-analytics.com', 'https://*.analytics.google.com'];
   await app.register(helmet, {
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
         // 'wasm-unsafe-eval' lets the on-device receipt reader (WebAssembly) start; it does not allow eval of text.
-        scriptSrc: ["'self'", "'wasm-unsafe-eval'", 'https://cdn.plaid.com'],
+        scriptSrc: ["'self'", "'wasm-unsafe-eval'", 'https://cdn.plaid.com', ...(cfg.gaId ? ['https://www.googletagmanager.com'] : [])],
         frameSrc: ["'self'", 'blob:', 'https://cdn.plaid.com'],
         styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
         fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
-        imgSrc: ["'self'", 'data:', 'blob:'],
-        connectSrc: ["'self'", 'https://production.plaid.com', 'https://sandbox.plaid.com'],
+        imgSrc: ["'self'", 'data:', 'blob:', ...(cfg.gaId ? GA_HOSTS : [])],
+        connectSrc: ["'self'", 'https://production.plaid.com', 'https://sandbox.plaid.com', ...(cfg.gaId ? GA_HOSTS : [])],
         frameAncestors: ["'none'"],
         formAction: ["'self'"],
         objectSrc: ["'none'"],
@@ -1224,7 +1226,7 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
   const indexFile = dir ? join(dir, 'index.html') : '';
   const page = indexFile && existsSync(indexFile)
     // <base href="/">: pages at deeper addresses (/apply/<listing>, /plaid-oauth) load the app's files from the root.
-    ? readFileSync(indexFile, 'utf8').replace(/<head>/i, '<head>\n    <base href="/" />\n    <meta name="keyholder-server" content="1" />')
+    ? readFileSync(indexFile, 'utf8').replace(/<head>/i, `<head>\n    <base href="/" />\n    <meta name="keyholder-server" content="1" />${cfg.gaId ? `\n    <meta name="keyholder-ga" content="${cfg.gaId}" />` : ''}`)
     : null;
   if (page) build = createHash('sha256').update(page).digest('hex').slice(0, 12);
   if (dir && page) {

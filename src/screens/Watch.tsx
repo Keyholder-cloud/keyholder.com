@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { sitePageView } from '../lib/analytics';
 import { Brand } from '../components/Brand';
 import { Icon } from '../components/Icon';
 import { VideoShare } from '../components/VideoShare';
@@ -8,7 +9,7 @@ import { VideoShare } from '../components/VideoShare';
 export const isWatchPage = () => typeof window !== 'undefined' && /^\/watch\/?$/.test(window.location.pathname);
 
 export function WatchPage() {
-  useEffect(() => { document.title = 'Keyholder, in under two minutes'; }, []);
+  useEffect(() => { document.title = 'Keyholder, in under two minutes'; sitePageView('/watch'); }, []);
   return (
     <div className="watch-page">
       <header className="watch-top"><a href="/" aria-label="Keyholder home"><Brand size={28} /></a><a className="btn primary" href="/#/start">Start free</a></header>

@@ -128,6 +128,7 @@ const PARTS: Part[] = [
         <ul>
           <li><strong>Plaid</strong>: bank connections (see above).</li>
           <li><strong>Render</strong>: hosts the website, app and database. Information may be stored and processed in the United States.</li>
+          <li><strong>Google Analytics</strong>: counts visits to our public website (which pages are read and where visitors come from). It is not used in the app or the tenant portal, sends no names or emails, and is off if your browser sends Global Privacy Control.</li>
           <li><strong>Our email provider</strong>: delivers receipts, reminders and account emails.</li>
           <li><strong>Google</strong>: only if you choose "Sign in with Google", and for address suggestions when you type an address.</li>
         </ul>

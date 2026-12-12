@@ -68,4 +68,16 @@ describe('search engines', () => {
     expect(sent!.body).toMatchObject({ host: 'keyholder.cloud', key, keyLocation: `https://keyholder.cloud/${key}.txt` });
     expect(sent!.body.urlList).toContain('https://keyholder.cloud/welcome/pricing');
   });
+  it('Google Analytics: the ID and its hosts are added only when GA_MEASUREMENT_ID is set', async () => {
+    const off = await get('/');
+    expect(off.body).not.toContain('keyholder-ga');
+    expect(String(off.headers['content-security-policy'])).not.toContain('googletagmanager');
+    const dir = mkdtempSync(join(tmpdir(), 'kh-ga-'));
+    writeFileSync(join(dir, 'index.html'), HTML);
+    const ga = await buildApp({ cfg: { ...cfg, gaId: 'G-TEST1234' }, db, staticDir: dir });
+    const on = await ga.inject({ method: 'GET', url: '/', headers: { host: 'keyholder.cloud' } });
+    expect(on.body).toContain('<meta name="keyholder-ga" content="G-TEST1234" />');
+    expect(String(on.headers['content-security-policy'])).toContain('https://www.googletagmanager.com');
+    await ga.close();
+  });
 });

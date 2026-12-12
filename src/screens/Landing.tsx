@@ -1,4 +1,5 @@
 import { SecurityPage } from './Security';
+import { sitePageView } from '../lib/analytics';
 import { useEffect, useRef, useState } from 'react';
 import { fmtPrice, usePrices } from '../data/pricing';
 import { FREE_UNITS, PLAN_FEATURES, PLUS_UNITS } from '../data/plans';
@@ -106,7 +107,10 @@ export function Landing() {
 
   useEffect(() => { const on = () => setSolid(window.scrollY > 12); on(); window.addEventListener('scroll', on, { passive: true }); return () => window.removeEventListener('scroll', on); }, []);
   useEffect(() => { setMenu(false); window.scrollTo(0, 0); }, [page, trust]);
-  useEffect(() => { document.title = trust ? 'Security & privacy · Keyholder' : idx === 0 ? 'Keyholder · Rental automation for Canadian landlords' : `${PAGES[idx].label} · Keyholder`; }, [idx, trust]);
+  useEffect(() => {
+    document.title = trust ? 'Security & privacy · Keyholder' : idx === 0 ? 'Keyholder · Rental automation for Canadian landlords' : `${PAGES[idx].label} · Keyholder`;
+    sitePageView(loc.pathname === '/welcome' ? '/' : loc.pathname);
+  }, [idx, trust, loc.pathname]);
   useEffect(() => { document.body.style.overflow = menu ? 'hidden' : ''; return () => { document.body.style.overflow = ''; }; }, [menu]);
   useReveal(trust ? 'security' : page);
   const ctaShown = usePageCtaShown(trust ? 'security' : page);

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { siteSignUp } from '../lib/analytics';
 import { GoogleG } from '../components/GoogleG';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -116,6 +117,7 @@ export function EmailSignup({ onDone }: { onDone: (w: Who) => void }) {
     try {
       const r = await api<{ user: ServerUser }>('POST', '/api/auth/signup', { name, email: email.trim(), password: pass });
       setUser(r.user);
+      siteSignUp('email');
       onDone({ provider: 'email', email: r.user.email, name: r.user.name });
     } catch (x) {
       setErr({ text: (x as Error).message, signIn: x instanceof ApiError && x.status === 409 });
