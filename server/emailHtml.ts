@@ -22,7 +22,7 @@ const BUTTON: Record<string, string> = {
   'portal-invite': 'Open my tenant portal', 'portal-link': 'Sign in to my portal',
 };
 /** Emails Keyholder sends to its own users (everything else is from a landlord to a tenant). */
-const SYSTEM = new Set(['welcome', 'reset', 'invite', 'ticket-ack', 'ticket-reply', 'ticket-new', 'digest', 'two-step-code']);
+const SYSTEM = new Set(['welcome', 'reset', 'invite', 'ticket-ack', 'ticket-reply', 'ticket-new', 'digest', 'two-step-code', 'tool-report']);
 
 const button = (href: string, label: string) =>
   `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0"><tr><td style="border-radius:10px;background:${BRAND}">` +

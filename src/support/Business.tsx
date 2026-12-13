@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { api } from '../data/api';
 import { Link } from 'react-router-dom';
 import type { Province } from '../data/types';
 import { PageHead, Tile, weekly } from '../screens/Support';
@@ -128,6 +129,43 @@ export function Growth() {
           <div className="sp-scale" aria-hidden><span>Fewer</span>{STEPS.map((c) => <i key={c} style={{ background: c }} />)}<span>More</span></div>
         </section>
       </div>
+      <ToolLeads />
     </>
+  );
+}
+
+interface ToolLeadsData { totals: { all: number; days30: number; news: number; people: number }; byTool: { tool: string; n: number }[]; rows: { email: string; tool: string; news: boolean; at: string }[] }
+const TOOL_NAME: Record<string, string> = { rental: 'Rental property', fixed_variable: 'Fixed or variable', closing: 'Closing costs' };
+
+/** "Email me this analysis" on the website calculators: real numbers from the server (admin and super user only). */
+function ToolLeads() {
+  const [d, setD] = useState<ToolLeadsData | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => { api<ToolLeadsData>('GET', '/api/admin/tool-leads').then(setD).catch((e) => setErr((e as Error).message)); }, []);
+  const csv = () => {
+    if (!d) return;
+    const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const text = ['Email,Calculator,Tips by email,Asked at', ...d.rows.map((r) => [q(r.email), q(TOOL_NAME[r.tool] ?? r.tool), r.news ? 'yes' : 'no', r.at].join(','))].join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+    a.download = `calculator-leads-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click(); URL.revokeObjectURL(a.href);
+  };
+  return (
+    <section className="sp-card sp-sec" id="tool-leads">
+      <h2 className="sp-h3">Calculator emails</h2>
+      {err ? <p className="small soft">{err}</p> : !d ? <p className="small soft">Loading…</p> : (
+        <>
+          <div className="sp-tiles">
+            <Tile label="Emails sent · 30 days" value={String(d.totals.days30)} />
+            <Tile label="People" value={String(d.totals.people)} note={`${d.totals.all} emails in all`} />
+            <Tile label="Said yes to tips" value={String(d.totals.news)} note="Still subscribed" />
+          </div>
+          {d.byTool.length > 0 && <HBars rows={d.byTool.map((t) => ({ label: TOOL_NAME[t.tool] ?? t.tool, value: t.n }))} />}
+          <p className="small soft">Only people who said yes to tips may get marketing email. Each email must say who it is from, give a mailing address and have a working unsubscribe link.</p>
+          <button className="btn" disabled={!d.rows.length} onClick={csv}>Download the latest {Math.min(500, d.rows.length)} as CSV</button>
+        </>
+      )}
+    </section>
   );
 }

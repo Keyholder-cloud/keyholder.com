@@ -36,6 +36,7 @@ import { registerDocs } from './docs';
 import { registerPortal } from './portal';
 import { indexable, indexNowKey, robotsTxt, sitemapXml, withSeo } from './seo';
 import { ratesReader } from './rates';
+import { registerToolLeads } from './toolLeads';
 import { askCoApplicant, MAX_STUBS, registerCoApply } from './coapply';
 
 declare module 'fastify' {
@@ -1147,6 +1148,7 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
   // ---------------- Inspections and leases: photos, reports, tenants' secure links ----------------
   registerDocs(app, { db, cfg, fail, ownerAccount, ip });
   registerPortal(app, { db, cfg, fail, ownerAccount, ip });
+  registerToolLeads(app, { db, cfg, fail, ip, readRates, needStaff });
   // ---------------- Co-applicants send their own documents (/co/<token>) ----------------
   registerCoApply(app, { db, cfg, fail, ownerAccount, UploadFile, fileBytes });
 

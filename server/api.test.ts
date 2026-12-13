@@ -620,6 +620,61 @@ describe('support', () => {
   });
 });
 
+describe('Email me this analysis (website calculators)', () => {
+  it('writes the email on the server from the calculator inputs, records the lead, limits each address, and unsubscribes with a signed link', async () => {
+    const to = 'buyer@investor-mail.ca';
+    const q = '?price=600000&rent=3200&downPct=20&prov=ON&note=<script>';
+    const r = await call('POST', '/api/tools/email', { body: { email: to, tool: 'rental', query: q, news: false } });
+    expect(r.status).toBe(201);
+    const m = await latestMail(to, 'tool-report');
+    expect(m.subject).toBe('Your rental analysis: $600,000 property');
+    expect(m.text_body).toContain('Price: $600,000');
+    expect(m.text_body).toContain('Rent: $3,200 a month');
+    expect(m.text_body).toContain('Open your analysis: http://localhost:8080/tools/rental-property-calculator?');
+    expect(m.text_body).not.toContain('<script>');
+    expect((await db.query(`select news, news_wording from tool_leads where email = $1`, [to]))[0]).toEqual({ news: false, news_wording: null });
+
+    // The honeypot, a bad calculator, and a request from another site are refused; nothing is sent.
+    expect((await call('POST', '/api/tools/email', { body: { email: 'bot@spam-mail.ca', tool: 'rental', website: 'x' } })).status).toBe(400);
+    expect((await call('POST', '/api/tools/email', { body: { email: 'bot@spam-mail.ca', tool: 'anything' } })).status).toBe(400);
+    expect((await call('POST', '/api/tools/email', { body: { email: 'bot@spam-mail.ca', tool: 'closing' }, csrf: false })).status).toBe(403);
+    expect(await latestMail('bot@spam-mail.ca')).toBeUndefined();
+
+    // Ticking the box records the exact words; the email's link turns tips off (a wrong signature does not).
+    const fan = 'fan@investor-mail.ca';
+    expect((await call('POST', '/api/tools/email', { body: { email: fan, tool: 'fixed_variable', query: '?amount=500000', news: true } })).status).toBe(201);
+    const fm = await latestMail(fan, 'tool-report');
+    expect(fm.subject).toBe('Fixed or variable: your $500,000 mortgage');
+    expect((await db.query(`select news, news_wording from tool_leads where email = $1`, [fan]))[0]).toMatchObject({ news: true, news_wording: expect.stringContaining('Unsubscribe any time') });
+    const unsub = fm.text_body.match(/(http:\/\/localhost:8080\/api\/tools\/unsubscribe\?\S+)/)![1].replace('http://localhost:8080', '');
+    expect((await call('GET', unsub.replace(/t=[^&]+/, 't=wrong'))).status).toBe(400);
+    const u = await call('GET', unsub);
+    expect(u.status).toBe(200);
+    expect(String(u.body)).toContain('You are unsubscribed');
+    expect((await db.query(`select news from tool_leads where email = $1`, [fan]))[0]).toEqual({ news: false });
+
+    // At most 5 every 10 minutes from one network address, and 5 a day to one email address.
+    const codes: number[] = [];
+    for (let i = 0; i < 6; i++) codes.push((await call('POST', '/api/tools/email', { body: { email: `next${i}@investor-mail.ca`, tool: 'closing' } })).status);
+    expect(codes).toContain(429);
+    const from = (n: number) => app.inject({ method: 'POST', url: '/api/tools/email', remoteAddress: `10.0.0.${n}`, headers: { 'x-keyholder': '1' }, payload: { email: 'many@investor-mail.ca', tool: 'closing', query: `?price=${500000 + n}` } });
+    for (let n = 1; n <= 5; n++) expect((await from(n)).statusCode).toBe(201);
+    const capped = await from(6);
+    expect(capped.statusCode).toBe(429);
+    expect(capped.json().error).toMatch(/try again tomorrow/);
+  });
+
+  it('the leads list is for the Keyholder team only', async () => {
+    expect((await call('GET', '/api/admin/tool-leads')).status).toBe(401);
+    const sup = await teamIn(ADMIN.email, ADMIN.password);
+    const r = await call('GET', '/api/admin/tool-leads', { cookie: sup });
+    expect(r.status).toBe(200);
+    expect(r.body.totals).toMatchObject({ news: 0 });
+    expect(r.body.totals.people).toBeGreaterThanOrEqual(3);
+    expect(r.body.rows[0]).toMatchObject({ email: 'many@investor-mail.ca', tool: 'closing', news: false });
+  });
+});
+
 describe('the super user', () => {
   const login = teamIn;
   const snap = async (cookie: string) => (await call('GET', '/api/admin/support', { cookie })).body;
@@ -1130,3 +1185,4 @@ describe('two-step sign-in (authenticator app)', () => {
     expect((await call('POST', '/api/auth/passkey/login', { body: { email: 'sam@ortiz.ca', passkey: { id: 'x', response: {} } } })).status).toBe(401);
   });
 });
+

@@ -59,6 +59,7 @@ const PARTS: Part[] = [
         <li><strong>Bank data:</strong> as described above, only for the banks you connect.</li>
         <li><strong>Security records:</strong> sign-ins, important changes and the network address they came from, to protect your account and investigate problems.</li>
         <li><strong>Messages to us:</strong> what you write to support, to answer you.</li>
+        <li><strong>Calculator emails:</strong> if you ask a calculator on our website to email you its results, we keep your email address, which calculator it was and whether you ticked the box for tips. We send that one email, and tips only if you ticked the box. The numbers you enter are kept only in the link and in the copy of that email in our email records.</li>
       </ul>
     ),
   },
@@ -80,6 +81,7 @@ const PARTS: Part[] = [
         <li>Disconnect any bank in Settings, at any time.</li>
         <li><strong>Download my data</strong> (Settings) gives you a copy of everything in your account.</li>
         <li><strong>Delete my account</strong> (Settings) removes your bank connections at Plaid and deletes your account and its data.</li>
+        <li>Tips by email from our calculators are sent only if you tick the box. Every one has a link to stop them, and you can ask us to delete your email address at any time.</li>
         <li>You can withdraw consent at any time; some features (like spotting rent automatically) stop working without it.</li>
       </ul>
     ),

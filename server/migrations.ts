@@ -421,4 +421,20 @@ create table if not exists portal_sessions (
 );
 create index if not exists portal_sessions_email on portal_sessions (email);`,
   },
+  {
+    // "Email me this analysis" on the website calculators: who asked, for which calculator, and whether they ticked
+    // the box for tips by email (with the exact words they agreed to). No existing table or row is changed.
+    id: '023_tool_leads',
+    sql: `create table if not exists tool_leads (
+  id uuid primary key,
+  email text not null,
+  tool text not null,
+  news boolean not null default false,
+  news_wording text,
+  created_at timestamptz not null default now(),
+  unsubscribed_at timestamptz
+);
+create index if not exists tool_leads_email on tool_leads (email);
+create index if not exists tool_leads_created on tool_leads (created_at);`,
+  },
 ];

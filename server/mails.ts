@@ -52,6 +52,15 @@ export const digestMail = (to: string, name: string, lines: string[], url: strin
   text: `Hi ${first(name)},\n\nHere is what needs you in Keyholder today:\n\n${lines.map((l) => `• ${l}`).join('\n')}\n\nOpen Keyholder: ${url}\n\nYou get this email because "Email me updates" is on. Turn it off in Settings.${sign}`,
 });
 
+/** "Email me this analysis" from a website calculator. The numbers are worked out on the server from the inputs. */
+export const toolReportMail = (to: string, r: { subject: string; intro: string; inputs: [string, string][]; results: [string, string][] }, openUrl: string, startUrl: string, unsubUrl: string): Mail => ({
+  kind: 'tool-report', to, subject: r.subject,
+  text: `Hello,\n\n${r.intro}\n\nWhat you entered\n\n${r.inputs.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\nThe results\n\n${r.results.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n` +
+    `Open your analysis: ${openUrl}\n\nThese are estimates to help you plan, not financial, tax or legal advice. Check the numbers with your lender, lawyer or accountant before you buy.\n\n` +
+    `Bought it? Keyholder keeps the rent, expenses and tenant paperwork for your rentals in one place. It is free to start: ${startUrl}\n\n` +
+    `You got this email because someone asked for it on keyholder.com. We will not email you again unless you asked for tips. To stop tips, use this link: ${unsubUrl}${sign}`,
+});
+
 const first = (name: string) => name.trim().split(/\s+/)[0] || 'there';
 
 /** The tenant's email for a receipt or reminder the landlord sent from the app (one per person on the lease). */

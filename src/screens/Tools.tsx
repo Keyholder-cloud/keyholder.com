@@ -4,10 +4,8 @@ import { Brand } from '../components/Brand';
 import { Icon } from '../components/Icon';
 import { saveToolDraft, type ToolDraft } from '../lib/toolDraft';
 import type { Province } from '../data/types';
-import {
-  analyzeRental, closingCosts, compareFixedVariable, FALLBACK_RATES, LTT_CITY, LTT_COVERED, LTT_SOURCES, PROVINCE_NAMES, transferTax,
-  type MarketRates,
-} from '../lib/tools';
+import { FALLBACK_RATES, LTT_CITY, LTT_COVERED, LTT_SOURCES, PROVINCE_NAMES, type MarketRates } from '../lib/tools';
+import { CLOSING_DEFAULTS, FV_DEFAULTS, readValues, RENTAL_DEFAULTS, runClosing, runFixedVariable, runRental, writeValues, type ToolId } from '../lib/toolReport';
 
 // Free calculators on the public website, each at its own address so search engines can list it:
 //   keyholder.cloud/tools                                  the list
@@ -51,24 +49,11 @@ type Values = Record<string, number | string | boolean>;
  * Only values that differ from the example are written.
  */
 function useParams<T extends Values>(defaults: T, tool: string): [T, (patch: Partial<T>) => void] {
-  const [v, setV] = useState<T>(() => {
-    const q = new URLSearchParams(window.location.search);
-    const out = { ...defaults } as Values;
-    for (const [k, d] of Object.entries(defaults)) {
-      const raw = q.get(k);
-      if (raw === null) continue;
-      if (typeof d === 'number') { const n = Number(raw); if (Number.isFinite(n)) out[k] = n; }
-      else if (typeof d === 'boolean') out[k] = raw === '1' || raw === 'true';
-      else out[k] = raw.slice(0, 40);
-    }
-    return out as T;
-  });
+  const [v, setV] = useState<T>(() => readValues(defaults, window.location.search));
   const used = useRef(false);
   useEffect(() => {
     const t = setTimeout(() => {
-      const q = new URLSearchParams();
-      for (const [k, d] of Object.entries(defaults)) if (v[k] !== d) q.set(k, typeof v[k] === 'boolean' ? (v[k] ? '1' : '0') : String(v[k]));
-      const s = q.toString();
+      const s = writeValues(defaults, v);
       window.history.replaceState(null, '', `${window.location.pathname}${s ? `?${s}` : ''}`);
     }, 300);
     return () => clearTimeout(t);
@@ -166,6 +151,46 @@ function SaveCard({ tool, draft, text }: { tool: string; draft: Omit<ToolDraft, 
   );
 }
 
+/**
+ * Not ready to sign up: the analysis by email. The server writes the email from the inputs in this page's
+ * address; tips by email only with the box ticked (it starts unticked).
+ */
+function EmailCard({ tool }: { tool: ToolId }) {
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState('');
+  const [news, setNews] = useState(false);
+  const [trap, setTrap] = useState('');
+  const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const [err, setErr] = useState('');
+  const ok = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!ok || state === 'sending') return;
+    setState('sending'); setErr('');
+    try {
+      const r = await fetch('/api/tools/email', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Keyholder': '1' }, body: JSON.stringify({ email: email.trim(), tool, query: window.location.search, news, website: trap }) });
+      if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error || 'Could not send. Please try again.');
+      track('generate_lead', { method: 'tool_email', tool });
+      if (news) track('tool_news_optin', { tool });
+      setState('sent');
+    } catch (x) { setErr((x as Error).message); setState('idle'); }
+  };
+  if (state === 'sent') return <div className="tl-mail sent" role="status"><Icon name="check" size={18} /><span>Sent to <strong>{email.trim()}</strong>. It has a link back to these exact numbers.</span></div>;
+  if (!open) return <button type="button" className="tl-mail-open" onClick={() => { setOpen(true); track('tool_email_open', { tool }); }}><Icon name="mail" size={16} />Not ready? Email me this analysis</button>;
+  return (
+    <form className="tl-mail" onSubmit={(e) => void send(e)}>
+      <label htmlFor="tl-mail-to"><strong>Email me this analysis</strong></label>
+      <div className="tl-mail-row">
+        <input id="tl-mail-to" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
+        <button className="btn primary" disabled={!ok || state === 'sending'}>{state === 'sending' ? 'Sending…' : 'Send'}</button>
+      </div>
+      <input className="tl-trap" tabIndex={-1} autoComplete="off" aria-hidden name="website" value={trap} onChange={(e) => setTrap(e.target.value)} />
+      <label className="tl-check tl-mail-news"><input type="checkbox" checked={news} onChange={(e) => setNews(e.target.checked)} />Also send me occasional tips for landlords and buyers from Keyholder. Unsubscribe any time.</label>
+      {err && <p className="tl-mail-err" role="alert">{err}</p>}
+      <p className="tl-hint">One email with your numbers and a link back to them. See <a href="/#/welcome/security#collect">how we handle your information</a>.</p>
+    </form>
+  );
+}
+
 /** On a phone, while the results are out of view: the main number, pinned to the bottom of the screen. */
 function Peek({ label, value, tone }: { label: string; value: string; tone?: 'good' | 'bad' }) {
   const [show, setShow] = useState(false);
@@ -214,7 +239,7 @@ function Frame({ path, children }: { path: string; children: ReactNode }) {
       <footer className="tl-foot">
         <div className="lp-wrap">
           <p><strong>Estimates only, not financial, legal or tax advice.</strong> Rates and tax rules change: check with your lender, lawyer or notary, and your province before you decide. Tax tables were checked in December 2026.</p>
-          <p><a href="/tools">All calculators</a> · <a href="/">Keyholder</a>, property management for Canadian landlords · <a href="/welcome/security#rights">Privacy</a></p>
+          <p><a href="/tools">All calculators</a> · <a href="/">Keyholder</a>, property management for Canadian landlords · <a href="/#/welcome/security#rights">Privacy</a></p>
         </div>
       </footer>
     </div>
@@ -253,25 +278,11 @@ function Hub() {
 }
 
 // ---------------- Should I buy this rental? ----------------
-const RENTAL = {
-  price: 600000, prov: 'ON', city: false, closing: -1, downPct: 20, rate: -1, amort: 25,
-  rent: 2800, other: 0, vacancy: 3, tax: 4200, ins: 1500, condo: 0, util: 0, maint: 5, mgmt: 0, reserve: 5,
-  grow: 3, rentGrow: 2.5, costGrow: 2.5, sell: 5,
-};
 
 function Rental() {
   const rates = useRates();
-  const [v, set] = useParams(RENTAL, 'rental');
-  const rate = v.rate >= 0 ? v.rate : rates.fixed5;
-  const ltt = transferTax(v.prov, v.price, { city: v.city && !!LTT_CITY[v.prov] });
-  const autoClosing = Math.round(ltt.total + 2500);
-  const closing = v.closing >= 0 ? v.closing : autoClosing;
-  const r = useMemo(() => analyzeRental({
-    price: v.price, downPct: v.downPct, ratePct: rate, amortYears: v.amort, closingCosts: closing,
-    rent: v.rent, otherIncome: v.other, vacancyPct: v.vacancy, propertyTax: v.tax, insurance: v.ins, condoFees: v.condo, utilities: v.util,
-    maintenancePct: v.maint, managementPct: v.mgmt, reservePct: v.reserve,
-    appreciationPct: v.grow, rentGrowthPct: v.rentGrow, costGrowthPct: v.costGrow, sellingPct: v.sell, years: 10,
-  }), [v, rate, closing]);
+  const [v, set] = useParams(RENTAL_DEFAULTS, 'rental');
+  const { r, rate, ltt, autoClosing, closing } = useMemo(() => runRental(v, rates), [v, rates]);
   const cf = r.monthly.cashFlow;
   const show = [1, 2, 3, 5, 10].map((y) => r.years[y - 1]).filter(Boolean);
 
@@ -324,6 +335,7 @@ function Rental() {
           </div>
           <SaveCard tool="rental" text="Your numbers carry over to a free account: price, rent, mortgage, property tax and insurance. Then track rent, costs and taxes as the real ones come in."
             draft={{ from: 'rental', province: v.prov as Province, city: v.city && !!LTT_CITY[v.prov], price: v.price, down: r.down, ratePct: rate, amortYears: v.amort, rent: v.rent, propertyTax: v.tax, insurance: v.ins, closingCosts: closing, landTransferTax: ltt.covered ? ltt.total : undefined }} />
+          <EmailCard tool="rental" />
           <div className="tl-stats">
             <Stat label="Cap rate" value={pct(r.capRatePct)} note="Yearly income after costs, before the mortgage, over the price." />
             <Stat label="Cash-on-cash" value={pct(r.cashOnCashPct)} note="Yearly cash flow over the cash you put in." tone={r.cashOnCashPct >= 0 ? 'good' : 'bad'} />
@@ -359,16 +371,10 @@ function Rental() {
 }
 
 // ---------------- Fixed or variable? ----------------
-const FV = { amount: 500000, amort: 25, term: 5, fixed: -1, variable: -1, guess: 0.5 };
-
 function FixedVariable() {
   const rates = useRates();
-  const [v, set] = useParams(FV, 'fixed_variable');
-  const posted = v.term === 3 ? rates.fixed3 : v.term === 1 ? rates.fixed1 : rates.fixed5;
-  const fixedPct = v.fixed >= 0 ? v.fixed : posted;
-  const variablePct = v.variable >= 0 ? v.variable : rates.prime;
-  const r = useMemo(() => compareFixedVariable({ balance: v.amount, amortYears: v.amort, termYears: v.term, fixedPct, variablePct }, v.guess), [v, fixedPct, variablePct]);
-  const flat = r.scenarios.find((s) => s.id === 'flat')!;
+  const [v, set] = useParams(FV_DEFAULTS, 'fixed_variable');
+  const { r, fixedPct, variablePct, flat } = useMemo(() => runFixedVariable(v, rates), [v, rates]);
   const be = r.breakEven;
   const line = (s: number) => (Math.abs(s) < 1 ? 'about the same' : s > 0 ? `saves ${money(s)}` : `costs ${money(-s)} more`);
 
@@ -418,6 +424,7 @@ function FixedVariable() {
                   : <>Fixed costs less unless the variable rate falls more than <strong>{Math.abs(be).toFixed(2)} points</strong>.</>}
             </p>
           </div>
+          <EmailCard tool="fixed_variable" />
           <h2 className="tl-h3">If rates move</h2>
           <div className="tl-table-wrap">
             <table className="tl-table">
@@ -451,14 +458,9 @@ function FixedVariable() {
 }
 
 // ---------------- Closing costs ----------------
-const CLOSING = { price: 700000, prov: 'ON', city: false, down: 140000, first: false, amort: 25, manual: 0, legal: 2000, inspect: 500, title: 300, appraise: 0, adjust: 1000, moving: 0 };
-
 function Closing() {
-  const [v, set] = useParams(CLOSING, 'closing');
-  const r = useMemo(() => closingCosts({
-    prov: v.prov, city: v.city, firstTime: v.first, price: v.price, down: v.down, amortYears: v.amort,
-    manualTax: v.manual, legal: v.legal, inspection: v.inspect, titleInsurance: v.title, appraisal: v.appraise, adjustments: v.adjust, moving: v.moving,
-  }), [v]);
+  const [v, set] = useParams(CLOSING_DEFAULTS, 'closing');
+  const r = useMemo(() => runClosing(v), [v]);
   const downPct = v.price > 0 ? (v.down / v.price) * 100 : 0;
   const covered = (LTT_COVERED as readonly string[]).includes(v.prov);
 
@@ -496,6 +498,7 @@ function Closing() {
           </div>
           <SaveCard tool="closing" text="Keep the price, down payment, transfer tax and closing costs in a free account. They count toward your taxes when you sell, so they’re worth keeping."
             draft={{ from: 'closing', province: v.prov as Province, city: v.city && !!LTT_CITY[v.prov], price: v.price, down: Math.min(v.down, v.price), amortYears: v.amort, closingCosts: r.closingCosts, landTransferTax: r.transferTax }} />
+          <EmailCard tool="closing" />
           {!r.insurance.allowed && <p className="tl-warn"><Icon name="alert" size={16} />{r.insurance.reason}</p>}
           <h2 className="tl-h3">Land transfer tax</h2>
           {r.tax.covered
