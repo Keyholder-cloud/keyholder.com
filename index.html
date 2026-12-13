@@ -24,11 +24,14 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
     <style>#root>main{max-width:720px;margin:48px auto;padding:0 16px;font:16px/1.5 system-ui,sans-serif;color:#1f2433}#root>main a{color:#4f46e5;margin-right:4px}</style>
+    <style>#kh-boot{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#F6F7FB;transition:opacity .35s ease,visibility .35s;animation:kh-boot-fail .3s 12s forwards}#kh-boot.done{opacity:0;visibility:hidden}#kh-boot img{width:64px;height:64px;border-radius:18px;box-shadow:0 10px 30px rgba(79,70,229,.25);animation:kh-boot-pulse 1.6s ease-in-out infinite}#kh-boot i{display:block;width:120px;height:4px;border-radius:4px;background:#E4E7F2;overflow:hidden;position:relative}#kh-boot i::after{content:'';position:absolute;inset:0;width:40%;border-radius:4px;background:linear-gradient(90deg,#4F46E5,#7C3AED);animation:kh-boot-bar 1.1s ease-in-out infinite}@keyframes kh-boot-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}@keyframes kh-boot-bar{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}@keyframes kh-boot-fail{to{opacity:0;visibility:hidden}}@media (prefers-reduced-motion:reduce){#kh-boot img,#kh-boot i::after{animation:none}}</style>
+    <noscript><style>#kh-boot{display:none}</style></noscript>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,700;1,6..72,400;1,6..72,500;1,6..72,700&family=Hanken+Grotesk:wght@400;500;600;700&family=Raleway:wght@700;800&family=Caveat:wght@600&display=swap" rel="stylesheet" />
   </head>
   <body>
+    <div id="kh-boot" role="status" aria-label="Loading Keyholder"><img src="/favicon.svg" alt="" width="64" height="64" /><i></i></div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

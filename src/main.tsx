@@ -24,4 +24,11 @@ void detectServer().finally(() => {
       <App />
     </StrictMode>,
   );
+  // The loading screen (index.html) fades out once the first screen is drawn.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const boot = document.getElementById('kh-boot');
+    if (!boot) return;
+    boot.classList.add('done');
+    setTimeout(() => boot.remove(), 400);
+  }));
 });
