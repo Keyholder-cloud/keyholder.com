@@ -14,19 +14,19 @@ const links: [string, string][] = [
 export const SEO_PAGES: SeoPage[] = [
   {
     path: '/',
-    title: 'Keyholder · Rental property management for Canadian landlords',
-    desc: 'Free for your first 2 units: Canadian landlords track rent and expenses, send PDF rent receipts, screen tenants, write notices and get their taxes ready.',
+    title: 'Keyholder · Property management software for Canadian landlords',
+    desc: 'Simple property management software, free for your first 2 units. Canadian landlords and self-managing owners track rent and expenses, send PDF rent receipts, screen tenants, write notices and get their taxes ready.',
     h1: 'Manage your rental property with ease',
     text: [
-      'Track every expense and income, send rent receipts, screen tenants, write notices and get your taxes ready.',
+      'Property management for landlords who manage their own rentals: track every expense and income, send rent receipts, screen tenants, write notices and get your taxes ready.',
       'Free for your first 2 units. No credit card required.',
       'Made for Canadian landlords: leases, inspections, official forms such as the Ontario N4 and N12, a free tenant portal for rent receipts and repair requests, and a tax summary for your T776.',
     ],
   },
   {
     path: '/welcome/features',
-    title: 'Features · Keyholder',
-    desc: 'Rent tracking, PDF rent receipts, tenant screening, leases with e-signing, inspections, official notices, repairs, a free tenant portal and tax reports for Canadian landlords.',
+    title: 'Property management features · Keyholder',
+    desc: 'Property management tools for landlords: rent tracking, PDF rent receipts, tenant screening, leases with e-signing, inspections, official notices, repairs, a free tenant portal and tax reports for Canadian landlords.',
     h1: 'Everything a landlord does, in one place',
     text: [
       'Track expenses, send receipts, screen tenants, write notices and get your taxes ready.',
@@ -92,12 +92,12 @@ const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').repl
 /** Adds the canonical link to any page, and for a website page its title, description and readable text. */
 /** Structured data (schema.org JSON-LD): who Keyholder is, the site, and the app with its free plan. */
 export const structuredData = (base: string, p: SeoPage) => {
-  const org = { '@type': 'Organization', '@id': `${base}/#org`, name: 'Keyholder', url: `${base}/`, logo: `${base}/icon-512.png`, email: 'admin@keyholder.cloud', areaServed: 'CA', description: 'Rental property management software for Canadian landlords.' };
+  const org = { '@type': 'Organization', '@id': `${base}/#org`, name: 'Keyholder', url: `${base}/`, logo: `${base}/icon-512.png`, email: 'admin@keyholder.cloud', areaServed: 'CA', description: 'Property management software for Canadian landlords and self-managing owners.' };
   const site = { '@type': 'WebSite', '@id': `${base}/#website`, name: 'Keyholder', alternateName: 'keyholder.cloud', url: `${base}/`, publisher: { '@id': `${base}/#org` }, inLanguage: 'en-CA' };
   const page = { '@type': 'WebPage', '@id': `${base}${p.path}#page`, url: `${base}${p.path}`, name: p.title, description: p.desc, isPartOf: { '@id': `${base}/#website` }, about: { '@id': `${base}/#app` }, inLanguage: 'en-CA' };
   const app = {
     '@type': 'SoftwareApplication', '@id': `${base}/#app`, name: 'Keyholder', url: `${base}/`, applicationCategory: 'BusinessApplication', applicationSubCategory: 'Property management', operatingSystem: 'Web browser',
-    description: 'Track rent and expenses, send PDF rent receipts, screen tenants, sign leases online, generate notices for your province, give tenants a free portal and get your taxes ready.',
+    alternateName: 'Keyholder property management software', description: 'Property management software for landlords. Track rent and expenses, send PDF rent receipts, screen tenants, sign leases online, generate notices for your province, give tenants a free portal and get your taxes ready.',
     publisher: { '@id': `${base}/#org` }, image: `${base}/og.jpg`, areaServed: 'CA',
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'CAD', description: 'Free for 1 property and 2 units', url: `${base}/welcome/pricing` },
   };

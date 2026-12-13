@@ -108,7 +108,7 @@ export function Landing() {
   useEffect(() => { const on = () => setSolid(window.scrollY > 12); on(); window.addEventListener('scroll', on, { passive: true }); return () => window.removeEventListener('scroll', on); }, []);
   useEffect(() => { setMenu(false); window.scrollTo(0, 0); }, [page, trust]);
   useEffect(() => {
-    document.title = trust ? 'Security & privacy · Keyholder' : idx === 0 ? 'Keyholder · Rental automation for Canadian landlords' : `${PAGES[idx].label} · Keyholder`;
+    document.title = trust ? 'Security & privacy · Keyholder' : idx === 0 ? 'Keyholder · Property management software for Canadian landlords' : PAGES[idx].id === 'features' ? 'Property management features · Keyholder' : `${PAGES[idx].label} · Keyholder`;
     sitePageView(loc.pathname === '/welcome' ? '/' : loc.pathname);
   }, [idx, trust, loc.pathname]);
   useEffect(() => { document.body.style.overflow = menu ? 'hidden' : ''; return () => { document.body.style.overflow = ''; }; }, [menu]);
@@ -261,7 +261,7 @@ function Overview({ start }: { start: () => void }) {
           <div className="lp-hero-copy">
             <p className="lp-pill"><Icon name="home" size={16} />For Canadian landlords</p>
             <h1 className="lp-hero-h">Manage your rental property <em>with ease</em></h1>
-            <p className="lp-lede lp-hero-lede">Track every expense and income, send rent receipts, screen tenants, write notices and get your taxes ready.</p>
+            <p className="lp-lede lp-hero-lede">Property management for landlords who manage their own rentals. Track every expense and income, send rent receipts, screen tenants, write notices and get your taxes ready.</p>
             <div className="btn-row lp-hero-ctas" data-cta>
               <GetStarted start={start} big />
               <a className="lp-how-link" href="#video" onClick={(e) => { e.preventDefault(); document.getElementById('video')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}><Icon name="play" size={16} />Watch how it works</a>
