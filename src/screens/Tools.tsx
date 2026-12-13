@@ -246,13 +246,12 @@ function Frame({ path, children }: { path: string; children: ReactNode }) {
   );
 }
 
-function Head({ kicker, title, lede, tool }: { kicker: string; title: string; lede: string; tool?: string }) {
+function Head({ kicker, title, lede }: { kicker: string; title: string; lede: string }) {
   return (
     <div className="tl-head">
       <p className="lp-kicker">{kicker}</p>
       <h1 className="lp-h1">{title}</h1>
       <p className="lp-lede">{lede}</p>
-      {tool && <div className="tl-head-actions"><ShareLink tool={tool} /></div>}
     </div>
   );
 }
@@ -288,7 +287,7 @@ function Rental() {
 
   return (
     <>
-      <Head kicker="Rental property calculator" title="Should you buy this rental?" lede="The cash flow each month, the return on your money, and where you could be in 10 years. The example numbers are a starting point: change them to the property you’re looking at." tool="rental" />
+      <Head kicker="Rental property calculator" title="Should you buy this rental?" lede="The cash flow each month, the return on your money, and where you could be in 10 years. The example numbers are a starting point: change them to the property you’re looking at." />
       <div className="tl-layout">
         <form className="tl-form" onSubmit={(e) => e.preventDefault()}>
           <Group title="The property">
@@ -364,6 +363,7 @@ function Rental() {
           <p className="tl-hint">Assumes the mortgage renews at the same rate, and before income tax. Rental income is taxable; interest, property tax, insurance, repairs and the building’s depreciation (CCA) can be deducted.</p>
           <Peek label="Cash flow each month" value={money(cf)} tone={cf >= 0 ? 'good' : 'bad'} />
           <StartCard tool="rental" title="Bought it? Keep it running in Keyholder." text="Rent tracking, receipts, reminders, leases, notices for your province and a tax summary for your T776. Free for your first 2 units." />
+          <div className="tl-share"><ShareLink tool="rental" /><span>A link to these exact numbers, for a partner, realtor or lender.</span></div>
         </section>
       </div>
     </>
@@ -380,7 +380,7 @@ function FixedVariable() {
 
   return (
     <>
-      <Head kicker="Fixed vs variable mortgage" title="Fixed or variable?" lede="The same mortgage over the same term: what each costs in interest if rates fall, stay the same or rise. Prime and posted rates are today’s figures from the Bank of Canada." tool="fixed_variable" />
+      <Head kicker="Fixed vs variable mortgage" title="Fixed or variable?" lede="The same mortgage over the same term: what each costs in interest if rates fall, stay the same or rise. Prime and posted rates are today’s figures from the Bank of Canada." />
       <div className="tl-layout">
         <form className="tl-form" onSubmit={(e) => e.preventDefault()}>
           <Group title="Your mortgage">
@@ -451,6 +451,7 @@ function FixedVariable() {
           </ul>
           <Peek label="If rates stay the same" value={Math.abs(flat.savings) < 1 ? 'Same cost' : `${flat.savings > 0 ? 'Variable' : 'Fixed'} saves ${money(Math.abs(flat.savings))}`} tone={flat.savings >= 0 ? 'good' : 'bad'} />
           <StartCard tool="fixed_variable" title="Own a rental? Keep the mortgage in view." text="Keyholder splits each payment into interest and principal for your taxes, and shows what you owe and your equity. Free for your first 2 units." />
+          <div className="tl-share"><ShareLink tool="fixed_variable" /><span>A link to these exact numbers, for a partner, realtor or lender.</span></div>
         </section>
       </div>
     </>
@@ -466,7 +467,7 @@ function Closing() {
 
   return (
     <>
-      <Head kicker="Closing costs calculator" title="How much cash do you need to close?" lede="Land transfer tax for your province and city, first-time buyer refunds, mortgage insurance when you put down less than 20%, and the other costs of closing day." tool="closing" />
+      <Head kicker="Closing costs calculator" title="How much cash do you need to close?" lede="Land transfer tax for your province and city, first-time buyer refunds, mortgage insurance when you put down less than 20%, and the other costs of closing day." />
       <div className="tl-layout">
         <form className="tl-form" onSubmit={(e) => e.preventDefault()}>
           <Group title="The home">
@@ -519,6 +520,7 @@ function Closing() {
           <Peek label="Cash needed to close" value={money(r.cashToClose)} />
           <StartCard tool="closing" title="Buying to rent it out?" text="Keyholder finds tenants, collects rent, sends receipts and gets your taxes ready. Free for your first 2 units." />
           <p className="tl-sum"><a href="/tools/rental-property-calculator">Next: will the rent cover it? Try the rental property calculator.</a></p>
+          <div className="tl-share"><ShareLink tool="closing" /><span>A link to these exact numbers, for a partner, realtor or lender.</span></div>
         </section>
       </div>
     </>

@@ -18,7 +18,7 @@
 .tl-main { padding-top: 40px; padding-bottom: 64px; }
 .tl-head { margin-bottom: 32px; }
 .tl-head .lp-h1 { max-width: 22ch; }
-.tl-head-actions { margin-top: 20px; display: flex; gap: 12px; flex-wrap: wrap; }
+.tl-share { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 4px; color: var(--lp-soft); font-size: var(--fs-label); }
 
 /* The list */
 .tl-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 32px; }
@@ -33,7 +33,7 @@
 .tl-results { position: sticky; top: 88px; }
 @media (max-width: 960px) {
   .tl-layout { grid-template-columns: minmax(0, 1fr); }
-  .tl-results { position: static; order: -1; }
+  .tl-results { position: static; }
 }
 
 .tl-form { display: flex; flex-direction: column; gap: 12px; }
