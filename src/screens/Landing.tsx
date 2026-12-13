@@ -129,6 +129,7 @@ export function Landing() {
           <Link to="/welcome" className="lp-brand" aria-label="Keyholder home" onClick={() => same('')}><Brand size={28} /></Link>
           <nav aria-label="Site" className="lp-links">
             {PAGES.map((p) => <Link key={p.id} to={href(p.id)} onClick={() => same(p.id)} className={isOn(p.id) ? 'on' : ''} aria-current={isOn(p.id) ? 'page' : undefined}>{p.label}</Link>)}
+            <a href="/tools">Calculators</a>
           </nav>
           <div className="btn-row lp-nav-cta">{ctas}</div>
           {!signedIn && <Link className="btn ghost lp-signin-xs" to="/signin">Sign in</Link>}
@@ -139,6 +140,7 @@ export function Landing() {
       {menu && (
         <div className="lp-menu" id="lp-menu">
           {PAGES.map((p) => <Link key={p.id} to={href(p.id)} className={isOn(p.id) ? 'on' : ''} onClick={() => same(p.id)}><span className="lp-menu-ic"><Icon name={p.icon} size={20} /></span>{p.label}<Icon name="next" size={18} /></Link>)}
+          <a href="/tools"><span className="lp-menu-ic"><Icon name="chart" size={20} /></span>Calculators<Icon name="next" size={18} /></a>
           <div className="btn-row">{ctas}</div>
         </div>
       )}
@@ -174,6 +176,9 @@ export function Landing() {
           </nav>
           <nav aria-label="Get started">
             <p>Start</p><Link to="/start">Create a free account</Link><Link to="/signin">Sign in</Link>
+          </nav>
+          <nav aria-label="Calculators">
+            <p>Free calculators</p><a href="/tools/rental-property-calculator">Rental property</a><a href="/tools/fixed-vs-variable-mortgage">Fixed vs variable</a><a href="/tools/closing-costs-calculator">Closing costs</a>
           </nav>
           <nav aria-label="Help">
             <p>Help</p><Link to="/welcome/contact">Contact us</Link><Link to="/welcome/questions">Questions</Link>

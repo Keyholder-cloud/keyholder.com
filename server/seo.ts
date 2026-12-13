@@ -4,11 +4,12 @@ import { createHash } from 'node:crypto';
 // description, canonical link and plain text in the HTML (React replaces that text when the page loads).
 // Everything else (the app, sign-in, private links, unknown paths, the onrender.com address) is noindex.
 
-export type SeoPage = { path: string; title: string; desc: string; h1: string; text: string[] };
+export type SeoPage = { path: string; title: string; desc: string; h1: string; text: string[]; tool?: string };
 
 const links: [string, string][] = [
   ['/', 'Overview'], ['/welcome/features', 'Features'], ['/welcome/about', 'About'],
-  ['/welcome/pricing', 'Pricing'], ['/welcome/contact', 'Contact'], ['/welcome/security', 'Security & privacy'], ['/watch', 'Video'],
+  ['/welcome/pricing', 'Pricing'], ['/welcome/contact', 'Contact'], ['/tools', 'Free calculators'],
+  ['/tools/rental-property-calculator', 'Rental property calculator'], ['/tools/fixed-vs-variable-mortgage', 'Fixed vs variable mortgage'], ['/tools/closing-costs-calculator', 'Closing costs calculator'], ['/welcome/security', 'Security & privacy'], ['/watch', 'Video'],
 ];
 
 export const SEO_PAGES: SeoPage[] = [
@@ -67,6 +68,58 @@ export const SEO_PAGES: SeoPage[] = [
     h1: 'Security & privacy',
     text: ['How Keyholder keeps your information and your tenants’ information safe.'],
   },
+  // ---- Free calculators (keyholder.cloud/tools) ----
+  {
+    path: '/tools',
+    title: 'Free real estate calculators for Canadian buyers and investors · Keyholder',
+    desc: 'Free Canadian calculators: should you buy that rental property, fixed or variable mortgage with today’s Bank of Canada rates, and closing costs with land transfer tax and CMHC insurance.',
+    h1: 'Free calculators for buying a home or a rental in Canada',
+    text: [
+      'Rental property calculator: cash flow, cap rate, cash-on-cash return, break-even rent and a 10-year projection.',
+      'Fixed vs variable mortgage: total interest over the term if rates fall, stay the same or rise, with today’s prime and posted rates from the Bank of Canada.',
+      'Closing costs calculator: land transfer tax for Ontario, Toronto, British Columbia, Quebec and Montréal, first-time buyer refunds, CMHC insurance and the cash you need on closing day.',
+      'Free, no account needed. Estimates only, not financial advice.',
+    ],
+  },
+  {
+    path: '/tools/rental-property-calculator',
+    tool: 'Rental property calculator',
+    title: 'Rental property calculator (Canada): cash flow, cap rate & ROI · Keyholder',
+    desc: 'Should you buy this rental? Free Canadian rental property calculator: monthly cash flow, cap rate, cash-on-cash return, break-even rent and a 10-year projection with equity and yearly return.',
+    h1: 'Rental property calculator: should you buy this rental?',
+    text: [
+      'Enter the price, down payment, mortgage rate, rent and costs to see the monthly cash flow, cap rate, cash-on-cash return and the rent you need to break even.',
+      'The 10-year projection shows the home’s value, what is still owed, your equity, the cash flow each year and the yearly return if you sell.',
+      'Mortgage payments use Canadian half-yearly compounding. Closing costs include land transfer tax for your province.',
+      'Free, no account needed. Estimates only, not financial advice.',
+    ],
+  },
+  {
+    path: '/tools/fixed-vs-variable-mortgage',
+    tool: 'Fixed vs variable mortgage calculator',
+    title: 'Fixed vs variable mortgage calculator (Canada, today’s rates) · Keyholder',
+    desc: 'Fixed or variable? Compare total interest over your term if rates fall, stay the same or rise, see the break-even rate change and the trigger rate, with today’s Bank of Canada prime and posted rates.',
+    h1: 'Fixed or variable mortgage?',
+    text: [
+      'Compare a fixed and a variable mortgage over the same term: payments and total interest if rates fall 1 point, stay the same, rise 1 point, or follow your own guess.',
+      'See how much the variable rate would have to rise for the fixed rate to cost less, and the trigger rate for a variable mortgage with a fixed payment.',
+      'Today’s prime rate and the big banks’ posted mortgage rates come from the Bank of Canada.',
+      'Free, no account needed. Estimates only, not financial advice.',
+    ],
+  },
+  {
+    path: '/tools/closing-costs-calculator',
+    tool: 'Closing costs calculator',
+    title: 'Closing costs & land transfer tax calculator (Ontario, Toronto, BC, Quebec) · Keyholder',
+    desc: 'How much cash do you need to close? Land transfer tax for Ontario, Toronto, BC, Quebec and Montréal with first-time buyer refunds, CMHC insurance and its sales tax, minimum down payment and other closing costs.',
+    h1: 'Closing costs and land transfer tax calculator',
+    text: [
+      'Land transfer tax for Ontario and Toronto (with the April 2026 Toronto rates), British Columbia, Quebec and Montréal (2026 brackets), less first-time buyer refunds and exemptions.',
+      'CMHC mortgage insurance when you put down less than 20%, the sales tax on it in Ontario, Quebec and Saskatchewan, and the minimum down payment for your price.',
+      'Add the lawyer, inspection, title insurance and adjustments to see the cash you need on closing day.',
+      'Free, no account needed. Estimates only, not financial advice.',
+    ],
+  },
 ];
 
 const PRIVATE = ['/api/', '/t/', '/co/', '/job/', '/portal', '/support', '/signin', '/reset', '/verify', '/auth'];
@@ -101,7 +154,8 @@ export const structuredData = (base: string, p: SeoPage) => {
     publisher: { '@id': `${base}/#org` }, image: `${base}/og.jpg`, areaServed: 'CA',
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'CAD', description: 'Free for 1 property and 2 units', url: `${base}/welcome/pricing` },
   };
-  const graph = p.path === '/' ? [org, site, app, page] : [org, site, page];
+  const tool = p.tool ? { '@type': 'WebApplication', '@id': `${base}${p.path}#tool`, name: p.tool, url: `${base}${p.path}`, applicationCategory: 'FinanceApplication', operatingSystem: 'Web browser', isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'CAD' }, publisher: { '@id': `${base}/#org` }, areaServed: 'CA', inLanguage: 'en-CA' } : null;
+  const graph = p.path === '/' ? [org, site, app, page] : tool ? [org, site, { ...page, about: { '@id': tool['@id'] } }, tool] : [org, site, page];
   return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c');
 };
 

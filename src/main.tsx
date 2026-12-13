@@ -7,6 +7,13 @@ import './styles/app.css';
 import './styles/styles.css';
 import './styles/landing.css';
 import './styles/support.css';
+import './styles/tools.css';
+
+// A website page opened at its real address (keyholder.cloud/welcome/pricing, as search engines list it) is
+// shown by the app's hash route (#/welcome/pricing); without this the home page would show instead.
+if (/^\/welcome(\/|$)/.test(window.location.pathname) && !window.location.hash) {
+  window.history.replaceState(null, '', `/#${window.location.pathname.replace(/\/+$/, '')}${window.location.search}`);
+}
 
 
 // Find out first whether a Keyholder server is behind this page (accounts on the server) or not

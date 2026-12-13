@@ -5,6 +5,7 @@ import { ApplyPage, applySlug } from './screens/Apply';
 import { TenantLinkPage, tenantToken } from './screens/TenantLink';
 import { CoApplyPage, coToken } from './screens/CoApply';
 import { WatchPage, isWatchPage } from './screens/Watch';
+import { ToolsPage, isToolsPage } from './screens/Tools';
 import { JobPage, PortalPage, isPortalPage, jobToken } from './screens/Portal';
 import { trackPath } from './components/BackCrumb';
 import { HashRouter, MemoryRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -52,6 +53,8 @@ export function App() {
   if (job) return <JobPage token={job} />;
   // The product video on its own page, for sharing (keyholder.cloud/watch).
   if (isWatchPage()) return <WatchPage />;
+  // Free calculators for buyers and investors (keyholder.cloud/tools/…).
+  if (isToolsPage()) return <ToolsPage />;
   return (
     <StoreProvider>
       {embedded ? <MemoryRouter><Root /></MemoryRouter> : <HashRouter><Root /></HashRouter>}

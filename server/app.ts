@@ -35,6 +35,7 @@ import { formById } from '../src/lib/forms';
 import { registerDocs } from './docs';
 import { registerPortal } from './portal';
 import { indexable, indexNowKey, robotsTxt, sitemapXml, withSeo } from './seo';
+import { ratesReader } from './rates';
 import { askCoApplicant, MAX_STUBS, registerCoApply } from './coapply';
 
 declare module 'fastify' {
@@ -251,6 +252,9 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
   app.get('/api/session', async (req) => ({ user: req.user ? publicUser(req.user) : null, config: await publicConfig() }));
   // The Plus and Pro prices a month, for the website's Pricing page (set by the super user).
   app.get('/api/pricing', async (_req, reply) => { reply.header('Cache-Control', 'public, max-age=60'); return planPrices(db); });
+  // Today's prime and posted mortgage rates, for the website's calculators (Bank of Canada, read every 6 hours).
+  const readRates = ratesReader(cfg.bocBaseUrl ?? 'https://www.bankofcanada.ca', fetcher, (m) => app.log.warn(m));
+  app.get('/api/rates', async (_req, reply) => { reply.header('Cache-Control', 'public, max-age=3600'); return readRates(); });
   app.get('/api/announcements', async (_req, reply) => {
     reply.header('Cache-Control', 'public, max-age=60');
     const rows = await db.query<{ id: string; text: string; where_shown: string; tone: string; created_at: Date }>(`select id, text, where_shown, tone, created_at from announcements where active order by created_at desc limit 5`);

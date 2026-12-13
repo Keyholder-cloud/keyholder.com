@@ -49,6 +49,15 @@ describe('search engines', () => {
     expect(home.body).toContain('href="https://keyholder.cloud/"');
     expect((await get('/welcome')).body).toContain('href="https://keyholder.cloud/"');
   });
+  it('the free calculators are indexable pages with their own title, text and structured data', async () => {
+    expect((await get('/sitemap.xml')).body).toContain('/tools/rental-property-calculator');
+    const r = await get('/tools/fixed-vs-variable-mortgage?amount=400000');
+    expect(r.headers['x-robots-tag']).toBeUndefined();
+    expect(r.body).toContain('<link rel="canonical" href="https://keyholder.cloud/tools/fixed-vs-variable-mortgage" />');
+    expect(r.body).toContain('<h1>Fixed or variable mortgage?</h1>');
+    expect(r.body).toContain('"@type":"WebApplication"');
+    expect((await get('/tools')).body).toContain('/tools/closing-costs-calculator');
+  });
   it('the app, private pages, unknown paths and other host names are noindex', async () => {
     for (const u of ['/today', '/signin', '/portal', '/nothing-here']) expect((await get(u)).headers['x-robots-tag']).toBe('noindex');
     expect((await get('/', 'keyholder-drg8.onrender.com')).headers['x-robots-tag']).toBe('noindex');
