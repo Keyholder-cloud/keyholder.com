@@ -11,6 +11,7 @@ import { portalAccess, STATUS_LABEL, URGENCY_SHORT } from '../lib/repairs';
 import { afterSave } from '../screens/Repairs';
 import { Field, SlideToConfirm } from './ui';
 import { Icon } from './Icon';
+import { track } from '../lib/analytics';
 
 // On a tenant's page: their tenant portal (invite, and whether they signed in), their insurance, and their repairs.
 
@@ -25,7 +26,7 @@ export function PortalCard({ t, open }: { t: Tenant; open?: boolean }) {
   const invite = async () => {
     setBusy(true);
     try {
-      if (serverMode()) { const r = await afterSave(() => invitePortal(t.id)); act.say(`Portal invite sent to ${r.to.join(', ')}.`); await loadPortalPeople(true); }
+      if (serverMode()) { const r = await afterSave(() => invitePortal(t.id)); track('portal_invite_sent'); act.say(`Portal invite sent to ${r.to.join(', ')}.`); await loadPortalPeople(true); }
       else act.say(`On your live account, ${emails.map((p) => p.name.split(' ')[0]).join(' and ')} get${emails.length > 1 ? '' : 's'} an email with a link to their portal.`);
       // The move-in step on Home is done.
       for (const l of state.leases.filter((x) => x.tenantId === t.id && !x.portalInvited)) act.saveLease({ ...l, portalInvited: today });

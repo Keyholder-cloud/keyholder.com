@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, useConn } from '../data/api';
 import { Icon } from './Icon';
+import { track } from '../lib/analytics';
 
 // "Contact us": one form for the website and the app's Help page. A signed-in landlord writes from their account
 // (their name and email are known); anyone else gives a name and email. Every message reaches the support inbox
@@ -26,6 +27,7 @@ export function ContactForm({ title = 'Contact us', id = 'contact-form' }: { tit
     try {
       if (owner) await api('POST', '/api/support/tickets', { subject: `${label}: ${message.trim().replace(/\s+/g, ' ').slice(0, 80)}`.slice(0, 140), message: message.trim(), category: topic === 'billing' || topic === 'bug' ? topic : 'question' });
       else await api('POST', '/api/contact', { name: name.trim(), email: email.trim(), topic, message: message.trim(), website: trap });
+      track(owner ? 'support_message_sent' : 'generate_lead', { topic });
       setState('sent');
     } catch (x) { setErr((x as Error).message || 'Could not send. Please try again.'); setState('idle'); }
   };

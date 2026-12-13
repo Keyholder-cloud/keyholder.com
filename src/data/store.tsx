@@ -1,4 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { PLAN_NAME, planFor, usage } from './plans';
+import { setAnalyticsContext, unitsBand, withTracking } from '../lib/analytics';
 import type { Bill, PayMethod, CCAClass, Cents, Contractor, Repair, RepairEvent, TenantInsurance,
   AppState, Applicant, Inspection, Signature, BankConnection, BankName, BankTxn, ExpenseCategory, Income, Listing, Notice, TodoPref, Comparable, Expense, Lease, Mortgage, MortgageChange, Payment, Profile, Property, Tenant, Tone, Unit, Valuation,
 } from './types';
@@ -1110,8 +1112,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (wasOwner && account) sync.forget(account);
       })();
     };
-    return { ...base, signOut };
+    // Analytics: each feature used sends its event name (never names, amounts or addresses).
+    const tracked = withTracking(base as unknown as Record<string, unknown>, (name, args) => {
+      const a = args[0] as Record<string, unknown> | undefined;
+      if (name === 'logPayment') return { source: String(a?.source ?? '') };
+      if (name === 'serveNotice') return { form_id: String(a?.formId ?? '') };
+      return {};
+    }) as unknown as typeof base;
+    return { ...tracked, signOut };
   }, [mut, toast]);
+  useEffect(() => {
+    const acct = state.profile.account;
+    const units = usage(state).units;
+    setAnalyticsContext({
+      excluded: !!state.profile.sample || acct?.provider === 'admin',
+      plan: PLAN_NAME[planFor(units)], unitsBand: unitsBand(units), province: state.properties.find((x) => !x.archived)?.province,
+    });
+  }, [state]);
   // Stage 2: keep the signed-in landlord's data saved on the server.
   // Connected while rendering, before any screen's effects run: a screen that opens straight onto a server
   // step (e.g. coming back from Google) may load the landlord's data in its very first effect.

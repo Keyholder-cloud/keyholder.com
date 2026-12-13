@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom';
+import { track } from '../lib/analytics';
 import { PLAID_PRIVACY_URL } from './Security';
 import { MoreActions } from '../components/MoreActions';
 import { UploadStatementButton } from '../components/StatementUpload';
@@ -680,8 +681,8 @@ export function TaxPackPage() {
         </div>
         <div className="btn-row tax-tools">
           <label className="tax-from" htmlFor="tax-from" title="The day you start keeping this property's money in Keyholder. January 1 unless you started later.">From<input id="tax-from" type="date" className="input" value={from} min={yearStart} max={yearEnd} onChange={(e) => { setFromPick(e.target.value); act.setRecordsFrom(p.id, !e.target.value || e.target.value <= yearStart ? undefined : e.target.value); }} /></label>
-          <button className="btn" onClick={exportCsv} disabled={embedded} title={embedded ? 'Downloads work on the Keyholder website' : undefined}><Icon name="download" size={16} />Spreadsheet</button>
-          {!embedded && <button className="btn primary" onClick={() => window.print()}><Icon name="print" size={16} />Print for accountant</button>}
+          <button className="btn" onClick={() => { track('tax_spreadsheet_downloaded'); exportCsv(); }} disabled={embedded} title={embedded ? 'Downloads work on the Keyholder website' : undefined}><Icon name="download" size={16} />Spreadsheet</button>
+          {!embedded && <button className="btn primary" onClick={() => { track('tax_summary_printed'); window.print(); }}><Icon name="print" size={16} />Print for accountant</button>}
         </div>
       </div>
       {partYear && (

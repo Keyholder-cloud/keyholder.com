@@ -1,5 +1,5 @@
 import { SecurityPage } from './Security';
-import { sitePageView } from '../lib/analytics';
+import { sitePageView, spot, track, watchVideo } from '../lib/analytics';
 import { useEffect, useRef, useState } from 'react';
 import { fmtPrice, usePrices } from '../data/pricing';
 import { FREE_UNITS, PLAN_FEATURES, PLUS_UNITS } from '../data/plans';
@@ -65,7 +65,7 @@ function usePageCtaShown(key: string) {
 /** The one main button on the website's pages: Get started (Sign in and Sign up stay at the top right). */
 function GetStarted({ start, big, note }: { start: () => void; big?: boolean; note?: boolean }) {
   const button = (
-    <button className={`btn primary lp-go${big ? ' lp-big' : ''}`} onClick={start}>
+    <button className={`btn primary lp-go${big ? ' lp-big' : ''}`} onClick={(e) => { track('cta_click', { location: spot(e.currentTarget, location.hash.replace(/^#/, '') || '/') }); start(); }}>
       Get started<span className="lp-go-arrow" aria-hidden><Icon name="next" size={big ? 20 : 18} /></span>
     </button>
   );
@@ -119,7 +119,7 @@ export function Landing() {
   // Top right, always: Sign in and Sign up (or the dashboard for someone signed in).
   const ctas = signedIn
     ? <Link className="btn primary" to={home}>Open my dashboard</Link>
-    : <><Link className="btn ghost" to="/signin">Sign in</Link><Link className="btn primary" to="/start">Sign up</Link></>;
+    : <><Link className="btn ghost" to="/signin" onClick={() => track('sign_in_click', { location: 'header' })}>Sign in</Link><Link className="btn primary" to="/start" onClick={() => track('sign_up_click', { location: 'header' })}>Sign up</Link></>;
 
   return (
     <div className="lp">
@@ -270,7 +270,7 @@ function Overview({ start }: { start: () => void }) {
           </div>
           <div className="lp-hero-visual"><HeroSlider /></div>
         </div>
-        <div className="lp-wrap"><JobsStrip onPick={(id) => nav(`/welcome/features?tab=${id}`)} /></div>
+        <div className="lp-wrap"><JobsStrip onPick={(id) => { track('feature_tab', { tab: id, location: 'home' }); nav(`/welcome/features?tab=${id}`); }} /></div>
       </section>
 
       <section className="lp-sec lp-video" id="video" aria-label="Keyholder in under two minutes">
@@ -278,7 +278,7 @@ function Overview({ start }: { start: () => void }) {
           <SecHead kicker="See it in action" title="Keyholder, in under two minutes.">A real walk through the app: finding a tenant, the lease, rent and receipts, expenses and your bank, official forms and taxes.</SecHead>
           <div className="lp-video-frame reveal">
             {/* The browser shows its own controls; nothing plays until the visitor presses play. */}
-            <video controls preload="none" playsInline poster="/video/why-keyholder.jpg" width={1920} height={1080} aria-label="Keyholder, in under two minutes (1:55)">
+            <video ref={(v) => watchVideo(v, 'why-keyholder')} controls preload="none" playsInline poster="/video/why-keyholder.jpg" width={1920} height={1080} aria-label="Keyholder, in under two minutes (1:55)">
               <source src="/video/why-keyholder.mp4" type="video/mp4" />
               <track kind="captions" src="/video/why-keyholder.vtt" srcLang="en" label="English" />
             </video>
@@ -348,7 +348,7 @@ function Features({ start }: { start: () => void }) {
   // The five jobs (Overview, and the strip here) open the matching screen of "Take a closer look".
   const first = JOB_STOP[new URLSearchParams(loc.search).get('tab') ?? ''];
   const [pick, setPick] = useState<{ id: Stop['id']; n: number } | undefined>(first ? { id: first, n: 0 } : undefined);
-  const choose = (job: string) => { const id = JOB_STOP[job]; if (id) setPick((p) => ({ id, n: (p?.n ?? 0) + 1 })); };
+  const choose = (job: string) => { track('feature_tab', { tab: job, location: 'features' }); const id = JOB_STOP[job]; if (id) setPick((p) => ({ id, n: (p?.n ?? 0) + 1 })); };
   return (
     <>
       <PageHead kicker="Features" icon="sparkle" title={<>Everything a landlord does, <em>in one place.</em></>}>Track expenses, send receipts, screen tenants, write notices and get your taxes ready.</PageHead>
@@ -524,7 +524,7 @@ function About({ section }: { section: string }) {
         <div className="lp-wrap lp-narrow">
           <SecHead kicker="Questions" title="Straight answers." />
           <div className="lp-faqs reveal">
-            {FAQ.map(([ic, q, a], i) => <details key={q} className="lp-faq"><summary><span className={`lp-tile-ic ${TONES[i % TONES.length]}`}><Icon name={ic} size={18} /></span>{q}</summary><p>{a.replace('{plus}', fmtPrice(prices.plusCents)).replace('{pro}', fmtPrice(prices.proCents))}</p></details>)}
+            {FAQ.map(([ic, q, a], i) => <details key={q} className="lp-faq" onToggle={(e) => { if (e.currentTarget.open) track('faq_open', { question: q.slice(0, 90) }); }}><summary><span className={`lp-tile-ic ${TONES[i % TONES.length]}`}><Icon name={ic} size={18} /></span>{q}</summary><p>{a.replace('{plus}', fmtPrice(prices.plusCents)).replace('{pro}', fmtPrice(prices.proCents))}</p></details>)}
           </div>
         </div>
       </section>

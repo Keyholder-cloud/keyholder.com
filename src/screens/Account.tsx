@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { siteSignUp } from '../lib/analytics';
+import { siteSignUp, track } from '../lib/analytics';
 import { GoogleG } from '../components/GoogleG';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -24,7 +24,7 @@ const validEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
 /** Google sign-in: the stand-in picker without a server; with a server, only when Google is set up there. */
 export const googleOn = () => !serverMode() || !!getConn().config?.google;
 /** Real Google sign-in: leaves for Google and comes back to #/auth/google. */
-export function startGoogle(intent: 'signin' | 'signup') { window.location.assign(`/api/auth/google/start?intent=${intent}`); }
+export function startGoogle(intent: 'signin' | 'signup') { track(intent === 'signup' ? 'sign_up_google_start' : 'sign_in_google_start'); window.location.assign(`/api/auth/google/start?intent=${intent}`); }
 
 /** After a real sign-in: the team goes to the support dashboard; a landlord gets their data from the server. */
 export async function afterSignIn(user: ServerUser, act: ReturnType<typeof useStore>['act'], nav: (to: string) => void) {

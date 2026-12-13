@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { sitePageView } from '../lib/analytics';
+import { sitePageView, watchVideo } from '../lib/analytics';
 import { Brand } from '../components/Brand';
 import { Icon } from '../components/Icon';
 import { VideoShare } from '../components/VideoShare';
@@ -18,7 +18,7 @@ export function WatchPage() {
         <h1>Keyholder, in under two minutes.</h1>
         <p className="watch-lede">A real walk through the app: finding a tenant, the lease, rent and receipts, expenses and your bank, official forms and taxes.</p>
         <div className="lp-video-frame">
-          <video controls preload="metadata" playsInline poster="/video/why-keyholder.jpg" width={1920} height={1080} aria-label="Keyholder, in under two minutes (1:55)">
+          <video ref={(v) => watchVideo(v, 'why-keyholder')} controls preload="metadata" playsInline poster="/video/why-keyholder.jpg" width={1920} height={1080} aria-label="Keyholder, in under two minutes (1:55)">
             <source src="/video/why-keyholder.mp4" type="video/mp4" />
             <track kind="captions" src="/video/why-keyholder.vtt" srcLang="en" label="English" />
           </video>

@@ -7,6 +7,7 @@ import { Icon } from '../components/Icon';
 import { Brand } from '../components/Brand';
 import { EmailSignup, GoogleButton, GooglePicker, googleOn, startGoogle, type Who } from './Account';
 import { banksOn, serverMode } from '../data/api';
+import { track } from '../lib/analytics';
 import { QGoal, QHard, QPay, QTax, QWhat, QWhere, SceneWelcome } from '../components/Art';
 
 // Signup: first the account (Google, or name, email and password), then six short questions in plain words
@@ -50,7 +51,7 @@ export function Onboarding() {
   const [leaving, setLeaving] = useState(false);
   const exit = () => { setLeaving(true); nav('/welcome'); if (hasAccount) act.signOut(); };
   // Each question starts at the top, including when arriving from a scrolled page.
-  useEffect(() => { window.scrollTo(0, 0); }, [step]);
+  useEffect(() => { window.scrollTo(0, 0); track(step === 0 ? 'sign_up_start' : 'onboarding_step', { step }); }, [step]);
   const [a, setA] = useState<Partial<Profile>>({ province: 'ON', city: 'Toronto', dreads: [], taxWorries: [] });
   const set = (p: Partial<Profile>) => setA((x) => ({ ...x, ...p }));
   // Province: the four biggest are buttons; the others appear in a list only after tapping "Others".
