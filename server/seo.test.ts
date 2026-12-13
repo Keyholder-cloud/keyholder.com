@@ -80,4 +80,16 @@ describe('search engines', () => {
     expect(String(on.headers['content-security-policy'])).toContain('https://www.googletagmanager.com');
     await ga.close();
   });
+  it('structured data: the home page describes the company, site and app; other pages the company and page', async () => {
+    const ld = (html: string) => JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)![1]);
+    const home = ld((await get('/')).body);
+    const types = home['@graph'].map((x: { '@type': string }) => x['@type']);
+    expect(types).toEqual(expect.arrayContaining(['Organization', 'WebSite', 'SoftwareApplication', 'WebPage']));
+    const app = home['@graph'].find((x: { '@type': string }) => x['@type'] === 'SoftwareApplication');
+    expect(app.offers).toMatchObject({ price: '0', priceCurrency: 'CAD' });
+    expect(app.url).toBe('https://keyholder.cloud/');
+    const pricing = ld((await get('/welcome/pricing')).body);
+    expect(pricing['@graph'].map((x: { '@type': string }) => x['@type'])).not.toContain('SoftwareApplication');
+    expect((await get('/today')).body).not.toContain('application/ld+json');
+  });
 });

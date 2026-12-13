@@ -90,6 +90,21 @@ export const sitemapXml = (base: string, lastmod: string) =>
 const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** Adds the canonical link to any page, and for a website page its title, description and readable text. */
+/** Structured data (schema.org JSON-LD): who Keyholder is, the site, and the app with its free plan. */
+export const structuredData = (base: string, p: SeoPage) => {
+  const org = { '@type': 'Organization', '@id': `${base}/#org`, name: 'Keyholder', url: `${base}/`, logo: `${base}/icon-512.png`, email: 'admin@keyholder.cloud', areaServed: 'CA', description: 'Rental property management software for Canadian landlords.' };
+  const site = { '@type': 'WebSite', '@id': `${base}/#website`, name: 'Keyholder', alternateName: 'keyholder.cloud', url: `${base}/`, publisher: { '@id': `${base}/#org` }, inLanguage: 'en-CA' };
+  const page = { '@type': 'WebPage', '@id': `${base}${p.path}#page`, url: `${base}${p.path}`, name: p.title, description: p.desc, isPartOf: { '@id': `${base}/#website` }, about: { '@id': `${base}/#app` }, inLanguage: 'en-CA' };
+  const app = {
+    '@type': 'SoftwareApplication', '@id': `${base}/#app`, name: 'Keyholder', url: `${base}/`, applicationCategory: 'BusinessApplication', applicationSubCategory: 'Property management', operatingSystem: 'Web browser',
+    description: 'Track rent and expenses, send PDF rent receipts, screen tenants, sign leases online, generate notices for your province, give tenants a free portal and get your taxes ready.',
+    publisher: { '@id': `${base}/#org` }, image: `${base}/og.jpg`, areaServed: 'CA',
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'CAD', description: 'Free for 1 property and 2 units', url: `${base}/welcome/pricing` },
+  };
+  const graph = p.path === '/' ? [org, site, app, page] : [org, site, page];
+  return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c');
+};
+
 export const withSeo = (html: string, base: string, url: string, canonicalPath?: string) => {
   const p = seoPage(url);
   const canon = `${base}${canonicalPath ?? p?.path ?? norm(url)}`;
@@ -102,7 +117,8 @@ export const withSeo = (html: string, base: string, url: string, canonicalPath?:
     .replace(/(<meta property="og:url" content=")[^"]*/, `$1${esc(canon)}`)
     .replace(/(<meta property="og:title" content=")[^"]*/, `$1${esc(p.title)}`)
     .replace(/(<meta property="og:description" content=")[^"]*/, `$1${esc(p.desc)}`)
-    .replace(/<div id="root"><\/div>/, `<div id="root">${body}</div>`);
+    .replace(/<div id="root"><\/div>/, `<div id="root">${body}</div>`)
+    .replace(/<\/head>/i, () => `    <script type="application/ld+json">${structuredData(base, p)}</script>\n  </head>`);
   return out;
 };
 
