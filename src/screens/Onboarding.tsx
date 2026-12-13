@@ -8,6 +8,7 @@ import { Brand } from '../components/Brand';
 import { EmailSignup, GoogleButton, GooglePicker, googleOn, startGoogle, type Who } from './Account';
 import { banksOn, serverMode } from '../data/api';
 import { track } from '../lib/analytics';
+import { draftLine, loadToolDraft } from '../lib/toolDraft';
 import { QGoal, QHard, QPay, QTax, QWhat, QWhere, SceneWelcome } from '../components/Art';
 
 // Signup: first the account (Google, or name, email and password), then six short questions in plain words
@@ -185,6 +186,7 @@ export function Onboarding() {
 /** Step 0: the account. Google (finished before any question) or first and last name, email and password. */
 function AccountStep({ total, onExit, onAccount }: { total: number; onExit: () => void; onAccount: (w: Who) => void }) {
   const [picker, setPicker] = useState(false);
+  const [draft] = useState(loadToolDraft);
   return (
     <div className="q-wrap">
       <div className="q-top">
@@ -197,6 +199,7 @@ function AccountStep({ total, onExit, onAccount }: { total: number; onExit: () =
           <p className="q-count">Let's get started</p>
           <h1 className="q-question">Create your free account</h1>
           <p className="q-aside"><Icon name="info" size={16} />Then {total} quick questions about your rental, and Keyholder sets itself up for you. Free for your first 2 units. No card needed.</p>
+          {draft && <p className="q-aside" id="signup-tool-draft"><Icon name="check" size={16} />Your property from the calculator ({draftLine(draft)}) will be ready to add once you’re in.</p>}
         </div>
         <div className="q-pic"><SceneWelcome /></div>
       </div>

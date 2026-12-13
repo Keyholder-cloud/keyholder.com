@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { sitePageView, track } from '../lib/analytics';
 import { Brand } from '../components/Brand';
 import { Icon } from '../components/Icon';
+import { saveToolDraft, type ToolDraft } from '../lib/toolDraft';
+import type { Province } from '../data/types';
 import {
   analyzeRental, closingCosts, compareFixedVariable, FALLBACK_RATES, LTT_CITY, LTT_COVERED, LTT_SOURCES, PROVINCE_NAMES, transferTax,
   type MarketRates,
@@ -14,7 +16,7 @@ import {
 //   keyholder.cloud/tools/closing-costs-calculator         closing costs and land transfer tax
 // No account and nothing saved: the numbers live in the page's address, so a link shares them.
 
-const TOOLS = [
+export const TOOLS = [
   { path: '/tools/rental-property-calculator', id: 'rental', icon: 'home', tone: 'lilac', title: 'Should I buy this rental?', short: 'Rental property', d: 'Monthly cash flow, cap rate, cash-on-cash return, break-even rent and 10 years ahead.' },
   { path: '/tools/fixed-vs-variable-mortgage', id: 'fixed-variable', icon: 'trend', tone: 'sky', title: 'Fixed or variable?', short: 'Fixed vs variable', d: 'Total interest if rates fall, stay or rise, with today’s Bank of Canada rates.' },
   { path: '/tools/closing-costs-calculator', id: 'closing', icon: 'key', tone: 'mint', title: 'Closing costs', short: 'Closing costs', d: 'Land transfer tax, first-time buyer refunds, CMHC insurance and the cash you need to close.' },
@@ -145,6 +147,23 @@ function ShareLink({ tool }: { tool: string }) {
     } catch { /* closed */ }
   };
   return <button type="button" className="btn" onClick={() => void share()}><Icon name={done ? 'check' : 'share'} size={16} />{done ? 'Link copied' : 'Share these numbers'}</button>;
+}
+
+/** Right under the result: keep these numbers as a property in Keyholder (they carry over after signup). */
+function SaveCard({ tool, draft, text }: { tool: string; draft: Omit<ToolDraft, 'savedAt'>; text: string }) {
+  const save = () => {
+    saveToolDraft(draft);
+    track('tool_save_property', { tool });
+    track('cta_click', { location: `tool_${tool}_save` });
+    window.location.href = '/#/start';
+  };
+  return (
+    <div className="tl-save">
+      <span className="lp-tile-ic lilac" aria-hidden><Icon name="home" size={20} /></span>
+      <div><strong>Save this property in Keyholder</strong><p>{text}</p></div>
+      <button type="button" className="btn primary" onClick={save}>Save it free<Icon name="next" size={16} /></button>
+    </div>
+  );
 }
 
 /** On a phone, while the results are out of view: the main number, pinned to the bottom of the screen. */
@@ -303,6 +322,8 @@ function Rental() {
             <p className="tl-big-v">{money(cf)}</p>
             <p className="tl-big-n">{cf >= 0 ? 'Left over after the mortgage and every cost.' : 'Paid from your pocket each month, after rent.'} Break-even rent: {money(r.breakEvenRent)}.</p>
           </div>
+          <SaveCard tool="rental" text="Your numbers carry over to a free account: price, rent, mortgage, property tax and insurance. Then track rent, costs and taxes as the real ones come in."
+            draft={{ from: 'rental', province: v.prov as Province, city: v.city && !!LTT_CITY[v.prov], price: v.price, down: r.down, ratePct: rate, amortYears: v.amort, rent: v.rent, propertyTax: v.tax, insurance: v.ins, closingCosts: closing, landTransferTax: ltt.covered ? ltt.total : undefined }} />
           <div className="tl-stats">
             <Stat label="Cap rate" value={pct(r.capRatePct)} note="Yearly income after costs, before the mortgage, over the price." />
             <Stat label="Cash-on-cash" value={pct(r.cashOnCashPct)} note="Yearly cash flow over the cash you put in." tone={r.cashOnCashPct >= 0 ? 'good' : 'bad'} />
@@ -473,6 +494,8 @@ function Closing() {
             <p className="tl-big-v">{money(r.cashToClose)}</p>
             <p className="tl-big-n">{money(Math.min(v.down, v.price))} down payment and {money(r.closingCosts)} in closing costs.</p>
           </div>
+          <SaveCard tool="closing" text="Keep the price, down payment, transfer tax and closing costs in a free account. They count toward your taxes when you sell, so they’re worth keeping."
+            draft={{ from: 'closing', province: v.prov as Province, city: v.city && !!LTT_CITY[v.prov], price: v.price, down: Math.min(v.down, v.price), amortYears: v.amort, closingCosts: r.closingCosts, landTransferTax: r.transferTax }} />
           {!r.insurance.allowed && <p className="tl-warn"><Icon name="alert" size={16} />{r.insurance.reason}</p>}
           <h2 className="tl-h3">Land transfer tax</h2>
           {r.tax.covered

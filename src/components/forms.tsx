@@ -17,6 +17,8 @@ import { ResendReceipt } from './More';
 import { INCOME_KINDS } from '../lib/receiptData';
 import { canReadReceipts, readReceiptPhoto } from '../lib/ocr';
 import { Drawer, Field, MoneyInput, Seg, Term } from './ui';
+import { clearToolDraft, type ToolDraft } from '../lib/toolDraft';
+import { track } from '../lib/analytics';
 
 // =====================================================================================
 // Log a payment by hand (RL-2)
@@ -515,12 +517,40 @@ export function ExpenseForm({ onClose, expense, prefill, fromTxn }: { onClose: (
 // =====================================================================================
 // Property (PS-1, PS-3, PS-5) — extra detail is optional and raises the property's level
 // =====================================================================================
-export function PropertyForm({ onClose, property }: { onClose: () => void; property?: Property }) {
+const listWords = (w: string[]) => { const x = w.filter(Boolean); return x.length < 2 ? x.join('') : `${x.slice(0, -1).join(', ')} and ${x[x.length - 1]}`; };
+
+/** A calculator's numbers as property fields (cents). The mortgage is the simple one: balance and monthly payment. */
+function fromDraft(d: ToolDraft, profileCity: string): Partial<Property> {
+  const c = (n?: number) => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.round(n * 100) : undefined);
+  const loan = Math.max(0, d.price - d.down);
+  const city = d.city ? (d.province === 'ON' ? 'Toronto' : d.province === 'QC' ? 'Montréal' : profileCity) : province(d.province).cities.includes(profileCity) ? profileCity : province(d.province).cities[0];
+  return {
+    province: d.province, city,
+    purchasePrice: c(d.price), closingCosts: c(d.closingCosts), landTransferTax: c(d.landTransferTax),
+    annualPropertyTax: c(d.propertyTax), annualInsurance: c(d.insurance),
+    approxMortgageBalance: c(loan), approxMortgagePayment: loan > 0 && d.ratePct !== undefined ? mortgagePayment(c(loan)!, d.ratePct, d.amortYears, 'monthly') : undefined,
+    mortgageFree: loan === 0 ? true : undefined,
+  };
+}
+
+export function PropertyForm({ onClose, property, draft }: { onClose: () => void; property?: Property; draft?: ToolDraft }) {
   const { state, act } = useStore();
   const [p, setP] = useState<Property>(() => property ?? {
     id: uid('p'), nickname: '', address: '', city: state.profile.city, province: state.profile.province, type: 'house',
     rentalSharePct: state.profile.setup === 'part-home' ? 40 : 100, ownerOccupied: state.profile.setup === 'part-home', ownershipPct: 100, claimCCA: false,
+    // From a website calculator: the numbers the landlord worked out there (dollars become cents).
+    ...(draft ? fromDraft(draft, state.profile.city) : {}),
   });
+  const save = () => {
+    act.saveProperty(p);
+    if (draft && !property) {
+      // Its rent becomes the first unit's rent; the landlord adds the tenant next.
+      if (draft.rent && draft.rent > 0) act.saveUnit({ id: uid('u'), propertyId: p.id, label: 'Unit 1', rent: Math.round(draft.rent * 100), bedrooms: 1, utilitiesIncluded: [], status: 'vacant' });
+      clearToolDraft();
+      track('tool_property_added', { tool: draft.from });
+    }
+    onClose();
+  };
   const [sqRented, setSqRented] = useState<number | ''>('');
   const [sqTotal, setSqTotal] = useState<number | ''>('');
   const set = (x: Partial<Property>) => setP((o) => ({ ...o, ...x }));
@@ -533,7 +563,8 @@ export function PropertyForm({ onClose, property }: { onClose: () => void; prope
   };
   return (
     <Drawer title={property ? 'Edit property' : 'Add a property'} onClose={onClose}
-      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!valid} onClick={() => { act.saveProperty(p); onClose(); }}>Save property</button></>}>
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!valid} onClick={save}>Save property</button></>}>
+      {draft && !property && <p className="small soft" id="pp-from-tool"><Icon name="check" size={14} /> Filled in from your calculator: {listWords(['the price', draft.rent ? 'rent' : '', draft.down < draft.price ? 'mortgage' : '', draft.propertyTax ? 'property tax' : '', draft.insurance ? 'insurance' : '', draft.closingCosts ? 'closing costs' : ''])}. Add a name and the address.</p>}
       <Field label="What do you call it?" htmlFor="pp-nick" hint='For example "Maple duplex" or "Home"'><input id="pp-nick" className="input" value={p.nickname} onChange={(e) => set({ nickname: e.target.value })} /></Field>
       <Field label="Street address" htmlFor="pp-addr" hint={addressLookupOn() ? 'Pick your address from the list: the city, province and postal code fill in.' : undefined}>
         <AddressField id="pp-addr" value={p.address} onChange={(address) => set({ address, geo: undefined })} onPick={picked} />

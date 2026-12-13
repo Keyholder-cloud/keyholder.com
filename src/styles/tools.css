@@ -130,3 +130,13 @@
   .tl-peek.bad strong { color: #FDA29B; }
   .tl-main { padding-bottom: 96px; }
 }
+
+/* Save this property: right under the main result */
+.tl-save { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 16px 20px; border-radius: 16px; border: 1px solid #C7D2FE; background: #F5F6FF; }
+.tl-save strong { display: block; font-size: var(--fs-body); }
+.tl-save p { margin: 2px 0 0; color: var(--lp-soft); font-size: var(--fs-label); line-height: 1.5; }
+@media (max-width: 560px) { .tl-save { grid-template-columns: auto minmax(0, 1fr); } .tl-save .btn { grid-column: 1 / -1; justify-content: center; } }
+
+/* The calculators on the website's home page */
+.lp-tools { margin-top: 24px; margin-bottom: 0; }
+.lp-tools .tl-card h3 { font-family: var(--font-display); font-size: var(--fs-card); }

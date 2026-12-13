@@ -5,6 +5,7 @@ import { fmtPrice, usePrices } from '../data/pricing';
 import { FREE_UNITS, PLAN_FEATURES, PLUS_UNITS } from '../data/plans';
 import { HeroSlider, HOW, JobsStrip } from './LandingParts';
 import { ContactForm } from '../components/ContactForm';
+import { TOOLS } from './Tools';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { Province } from '../data/types';
@@ -307,6 +308,22 @@ function Overview({ start }: { start: () => void }) {
               ))}
             </ol>
             <p className="lp-see-all reveal"><Link className="lp-arrow" to="/welcome/features">See every feature</Link></p>
+          </div>
+        </div>
+      </section>
+
+      <section className="lp-sec" id="calculators" aria-label="Free calculators">
+        <div className="lp-wrap">
+          <SecHead kicker="Free calculators" title="Thinking of buying another rental? Run the numbers.">Cash flow, fixed or variable with today’s Bank of Canada rates, and closing costs with land transfer tax. Free, no account needed.</SecHead>
+          <div className="tl-cards lp-tools reveal">
+            {TOOLS.map((t) => (
+              <a key={t.path} href={t.path} className="tl-card" onClick={() => track('tool_open', { tool: t.id, location: 'home' })}>
+                <span className={`lp-tile-ic big ${t.tone}`}><Icon name={t.icon} size={22} /></span>
+                <h3>{t.title}</h3>
+                <p>{t.d}</p>
+                <span className="tl-card-go">Open the calculator<Icon name="next" size={16} /></span>
+              </a>
+            ))}
           </div>
         </div>
       </section>

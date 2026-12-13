@@ -16,6 +16,7 @@ import type { Lease, Tenant, Unit } from '../data/types';
 import type { LedgerLine } from '../lib/finance';
 import { billLeft } from '../lib/bills';
 import { fmt } from '../lib/money';
+import { ToolDraftCard } from '../components/ToolDraftCard';
 
 // Home answers one question first: "Am I okay this month?" Then: what to do next, and what's coming.
 
@@ -47,6 +48,7 @@ export function Today() {
             <p className="page-sub">{next === 0 ? "Let's add your first property. Three steps, and Keyholder starts tracking your rent for you." : next === 1 ? 'Your property is in. Next, add your tenant.' : 'Almost done: choose how rent is tracked.'}</p>
           </div>
         </div>
+        <ToolDraftCard />
         <div className="sheet start-here" data-tour="start-here">
           <div className="start-head"><h2>Start here</h2><span className="small soft">{n} of {steps.length} done</span></div>
           <div className="start-bar" role="progressbar" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={n}><i style={{ width: `${(n / steps.length) * 100}%` }} /></div>
@@ -96,6 +98,7 @@ export function Today() {
       <div className="home-top"><Greeting /></div>
       <div className="home-grid">
         <div className="home-main">
+          <ToolDraftCard />
           <StandingCheck />
           <RentCard headline={headline} />
           {/* All rent in: nothing to check, so the bank line steps aside. */}
