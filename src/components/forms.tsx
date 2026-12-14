@@ -749,7 +749,7 @@ export function TenancyForm({ unitId, onClose, propertyId, inline }: { unitId?: 
 
   if (!state.units.length) return <Drawer title="Add a tenant" onClose={onClose}><p>Add a property and a unit first.</p></Drawer>;
 
-  const footer = <><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" id="tf-save" disabled={!valid} onClick={save}>Save tenant and lease</button></>;
+  const footer = <><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn primary" id="tf-save" disabled={!valid} onClick={save}>Save tenant</button></>;
   // A plain function (not a component), so the inputs keep their focus while typing.
   const wrap = (children: React.ReactNode) => (inline
     ? <div className="sheet tenancy-inline">{children}<div className="btn-row tenancy-foot">{footer}</div></div>
@@ -764,8 +764,8 @@ export function TenancyForm({ unitId, onClose, propertyId, inline }: { unitId?: 
       {unit && byRoom(unit) && (rooms.length
         ? <Field label="Which room?"><Seg label="Which room?" value={room} onChange={setRoom} options={rooms.map((r) => ({ id: r, label: r }))} /></Field>
         : <div className="callout warn">Every room in Unit {unit.label} is rented. Add a room in the unit's settings first.</div>)}
-      <h3 style={{ margin: '8px 0 4px' }}>Who is on the lease</h3>
-      <p className="small soft" style={{ margin: '0 0 12px' }}>{unit && byRoom(unit) ? 'Usually one person per room.' : 'Add everyone who signs: a couple or roommates share one lease and one rent.'} Receipts and reminders go to everyone's email.</p>
+      <h3 style={{ margin: '8px 0 4px' }}>Who is renting</h3>
+      <p className="small soft" style={{ margin: '0 0 12px' }}>{unit && byRoom(unit) ? 'Usually one person per room.' : 'Add everyone renting: a couple or roommates share one rent.'} Receipts and reminders go to everyone's email.</p>
       {people.map((p, i) => (
         <fieldset key={i} className="person-fields">
           <legend>{people.length > 1 ? `Person ${i + 1}` : 'Tenant'}{i > 0 && <button type="button" className="btn small ghost" onClick={() => setPeople(people.filter((_, j) => j !== i))} aria-label={`Remove person ${i + 1}`}><Icon name="close" size={14} />Remove</button>}</legend>
@@ -778,9 +778,9 @@ export function TenancyForm({ unitId, onClose, propertyId, inline }: { unitId?: 
       ))}
       <button className="btn small ghost" onClick={() => setPeople([...people, { name: '', email: '', phone: '' }])} style={{ marginBottom: 16 }}><Icon name="plus" size={14} />Add another person</button>
       <label className="check"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-        <span>{people.length > 1 ? 'Everyone on the lease agreed' : 'The tenant agreed'} in the lease to receive notices by email<span className="tiny soft" style={{ display: 'block' }}>Stored with the lease as evidence. Without consent, legal notices fall back to print and hand delivery.</span></span>
+        <span>{people.length > 1 ? 'Everyone agreed' : 'The tenant agreed'} in writing to receive notices by email<span className="tiny soft" style={{ display: 'block' }}>Kept as evidence. Without consent, legal notices fall back to print and hand delivery.</span></span>
       </label>
-      <h3 style={{ margin: '20px 0 12px' }}>Lease</h3>
+      <h3 style={{ margin: '20px 0 12px' }}>Rent</h3>
       <div className="grid2">
         <Field label="Start date" htmlFor="tf-s"><input id="tf-s" type="date" className="input" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
         <Field label="Monthly rent" htmlFor="tf-r"><MoneyInput id="tf-r" value={rent} onChange={setRent} /></Field>
