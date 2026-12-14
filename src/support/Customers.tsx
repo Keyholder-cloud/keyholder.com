@@ -38,14 +38,14 @@ export function Customers() {
       <p className="sp-count-line">{rows.length} shown</p>
       <div className="sp-card tight table-scroll">
         <table className="ledger sp-table">
-          <thead><tr><th>Landlord</th><th>Plan</th><th className="num">Units</th><th>Where</th><th>Signed up</th><th>Last active</th><th>Health</th></tr></thead>
+          <thead><tr><th>Landlord</th><th className="sp-wide">Plan</th><th className="num sp-wide">Units</th><th className="sp-wide">Where</th><th className="sp-wide">Signed up</th><th>Last active</th><th>Health</th></tr></thead>
           <tbody>{rows.slice(0, shown).map((c) => (
             <tr key={c.id} className="click">
-              <td><Link to={`/support/customers/${c.id}`} className="sp-cust"><strong>{c.name}</strong><span>{c.email}</span></Link></td>
-              <td>{PLAN_NAME[c.plan]}</td>
-              <td className="num">{c.units}</td>
-              <td>{c.city}, {c.province}</td>
-              <td className="date">{fmtDate(c.signedUp)}</td>
+              <td><Link to={`/support/customers/${c.id}`} className="sp-cust"><strong>{c.name}</strong><span>{c.email}</span><span className="sp-narrow">{[PLAN_NAME[c.plan], `${c.units} unit${c.units === 1 ? '' : 's'}`, [c.city, c.province].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</span></Link></td>
+              <td className="sp-wide">{PLAN_NAME[c.plan]}</td>
+              <td className="num sp-wide">{c.units}</td>
+              <td className="sp-wide">{c.city}, {c.province}</td>
+              <td className="date sp-wide">{fmtDate(c.signedUp)}</td>
               <td className="date">{ago(c.lastActive, s.today)}</td>
               <td><Status tone={tone(health(s, c))}>{HEALTH_LABEL[health(s, c)]}</Status></td>
             </tr>
