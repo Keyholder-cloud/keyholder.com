@@ -3,6 +3,7 @@ import { useStore } from '../data/store';
 import type { Bill, Lease, Message } from '../data/types';
 import { toLine, tenantEmails } from '../lib/people';
 import { balanceDraft, owedLines } from '../lib/templates';
+import { NOTICE_TEMPLATES, blanksLeft, noticeDraft } from '../lib/noticeTemplates';
 import { billData, billTotal } from '../lib/billData';
 import { billPdf } from '../lib/billPdf';
 import { addDays, fmtDate, fmtPeriod } from '../lib/dates';
@@ -20,7 +21,7 @@ export type NotifyKind = 'visit' | 'bill' | 'balance' | 'other';
 const CHOICES: { id: NotifyKind; label: string; sub: string; icon: string }[] = [
   { id: 'visit', label: 'A visit', sub: 'Written notice before you enter (repairs, showings, inspections)', icon: 'calendar' },
   { id: 'balance', label: 'Request payment', sub: 'A bill they can pay from: rent still owing (filled in), a utility share, parking, an NSF charge…', icon: 'cash' },
-  { id: 'other', label: 'Other message', sub: 'Anything else: water shut-off, garbage day, a reminder…', icon: 'mail' },
+  { id: 'other', label: 'Other message', sub: 'A noise complaint, water shut-off, garbage day… or your own words', icon: 'mail' },
 ];
 
 /** The amount still owing on a lease (rent already due, not paid in full). */
@@ -77,8 +78,17 @@ function MessageDrawer({ lease, kind: k, onClose }: { lease: Lease; kind: 'balan
   const emails = tenant ? tenantEmails(tenant) : [];
   const paper = !!tenant && !tenant.emailConsent && tenant.noticeMethod !== 'email';
   const bill = useBillEditor(lease, kind === 'balance');
-  const [subject, setSubject] = useState(kind === 'balance' ? '' : '');
-  const [body, setBody] = useState(kind === 'balance' ? '' : (tenant ? `Hi ${tenant.names.map((n) => n.split(' ')[0]).join(' and ')},\n\n\n\n${state.profile.name || ''}` : ''));
+  const [tpl, setTpl] = useState('blank');
+  const [subject, setSubject] = useState('');
+  const [body, setBody] = useState(kind === 'balance' ? '' : (tenant ? noticeDraft(state, lease, 'blank').body : ''));
+  // Picking a template replaces the words (after asking, if the landlord has already written something).
+  const pick = (id: string) => {
+    const cur = noticeDraft(state, lease, tpl);
+    const dirty = subject !== cur.subject || body !== cur.body;
+    if (dirty && !window.confirm('Replace what you have written with this template?')) return;
+    const d = noticeDraft(state, lease, id);
+    setTpl(id); setSubject(d.subject); setBody(d.body);
+  };
   // The bill's words follow the bill until the landlord edits them.
   const [touched, setTouched] = useState(false);
   const auto = kind === 'balance' ? billMessage(state, lease, bill.value) : null;
@@ -86,7 +96,8 @@ function MessageDrawer({ lease, kind: k, onClose }: { lease: Lease; kind: 'balan
   const text = kind === 'balance' && !touched ? auto!.body : body;
   const edit = (k: 'subject' | 'body', v: string) => { if (kind === 'balance' && !touched) { setSubject(auto!.subject); setBody(auto!.body); setTouched(true); } if (k === 'subject') setSubject(v); else setBody(v); };
   const nothing = kind === 'balance' && billTotal(bill.value) <= 0;
-  const ok = !!emails.length && !paper && subj.trim().length > 1 && text.trim().length > 5 && !nothing && (kind !== 'balance' || bill.valid);
+  const blanks = kind === 'other' ? blanksLeft(subj, text) : [];
+  const ok = !!emails.length && !paper && subj.trim().length > 1 && text.trim().length > 5 && !nothing && !blanks.length && (kind !== 'balance' || bill.valid);
   const send = () => { act.sendTenantMessage(lease, kind === 'balance' ? 'balance' : 'note', subj.trim(), text.trim(), kind === 'balance' ? bill.value : undefined); onClose(); };
   const preview = async () => {
     const w = window.open('', '_blank');
@@ -103,6 +114,14 @@ function MessageDrawer({ lease, kind: k, onClose }: { lease: Lease; kind: 'balan
       {!emails.length && <p className="callout warn">No email on file for this tenant. Add it on their page, or give them a paper copy.</p>}
       {paper && <p className="callout warn" id="notify-paper">{tenant!.names[0].split(' ')[0]} has not agreed to receive notices by email, so Keyholder won't email it. Print the bill (Preview bill) and hand it to them.</p>}
       {kind === 'balance' && <BillEditor ed={bill} />}
+      {kind === 'other' && (
+        <Field label="Start from" htmlFor="notify-template">
+          <select id="notify-template" className="input" value={tpl} onChange={(e) => pick(e.target.value)}>
+            {NOTICE_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+          </select>
+        </Field>
+      )}
+      {blanks.length > 0 && <p className="callout warn small" id="notify-blanks">Fill in the parts in [square brackets] before sending: {blanks.slice(0, 4).join(', ')}{blanks.length > 4 ? '…' : ''}</p>}
       <Field label="Subject" htmlFor="notify-subject"><input id="notify-subject" className="input" value={subj} onChange={(e) => edit('subject', e.target.value)} maxLength={140} placeholder="e.g. Water shut-off on Friday" /></Field>
       <Field label="Message" htmlFor="notify-body"><textarea id="notify-body" className="input" rows={kind === 'balance' ? 9 : 12} value={text} onChange={(e) => edit('body', e.target.value)} maxLength={5000} /></Field>
       <p className="tiny soft">{kind === 'balance' ? `The bill goes with the email as a PDF${bill.value.file ? ', with your copy of the original' : ''}. ` : ''}You can change any of the words before sending. It is saved under the tenant's messages.</p>

@@ -960,6 +960,20 @@ const step = async (tag, name, fn) => { if (!want(name[0])) return; try { const 
       const m = (await state(pg)).mortgages[0];
       if ((m.changes || []).length !== 2 || !m.changes.some((c) => c.taxWithPayment === 45000) || !m.changes.some((c) => c.payment === 245000 && c.ratePct === 4.25)) throw new Error(JSON.stringify(m.changes));
     });
+    await step(tag, 'H32b Other message: pick Noise complaint, the words fill in, Send waits until the [brackets] are filled, then it is sent and saved', async () => {
+      await go(pg, 'today'); await pg.waitForSelector('.rent-row');
+      await pg.locator('.rent-row').first().locator('button.dots').click(); await pg.locator('[role=menuitem]:has-text("Notify tenant")').first().click();
+      await pg.locator('#notify-choices .choice:has-text("Other message")').click();
+      await pg.waitForSelector('#notify-template'); await pg.selectOption('#notify-template', 'noise');
+      if ((await pg.inputValue('#notify-subject')) !== 'Please keep the noise down') throw new Error('no subject');
+      await pg.waitForSelector('#notify-blanks'); if (!(await pg.locator('#notify-send').isDisabled())) throw new Error('sent with blanks');
+      const body = (await pg.inputValue('#notify-body')).replace(/\[[^\]]+\]/g, 'Saturday');
+      await pg.fill('#notify-body', body); if (await pg.locator('#notify-blanks').count()) throw new Error('blanks still shown');
+      const before = (await state(pg)).messages.length; await pg.click('#notify-send');
+      let st = await state(pg); for (let i = 0; i < 40 && st.messages.length === before; i++) { await pg.waitForTimeout(250); st = await state(pg); }
+      const m = st.messages[st.messages.length - 1];
+      if (!m || m.subject !== 'Please keep the noise down' || !/loud noise/.test(m.body)) throw new Error('not saved: ' + JSON.stringify(m && m.subject));
+    });
     await step(tag, 'H32 Visit notice: Home unit ⋯ → Notify tenant → A visit opens it for that unit; short notice asks why; sent to everyone in the unit, the landlord copied once', async () => {
       await go(pg, 'today'); await pg.waitForSelector('.rent-row');
       const row = pg.locator('.rent-row').first();
