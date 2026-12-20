@@ -1261,6 +1261,7 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
     return reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(req ? withSeo(page!, site, req.url) : page);
   };
   // The founder page: plain HTML, not in the menus, found by searching his name.
+  app.get(FOUNDER.oldPath, async (_req, reply) => reply.redirect(FOUNDER.path, 301));
   app.get(FOUNDER.path, async (req, reply) => seoHeaders(req, reply).header('Cache-Control', 'public, max-age=600').type('text/html; charset=utf-8').send(founderPage(site)));
   if (page) { app.get('/', async (req, reply) => sendPage(reply, req)); app.get('/index.html', async (req, reply) => sendPage(reply, req)); }
   // An application link (/apply/<listing>) is shared with tenants: its preview (WhatsApp, texts, email) shows the
