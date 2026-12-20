@@ -91,8 +91,8 @@ export const founderPage = (base: string) => {
     header { display:flex; align-items:center; gap:10px; margin-bottom:40px; }
     header a { display:flex; align-items:center; gap:10px; color:var(--ink); text-decoration:none; font-weight:700; font-size:22px; letter-spacing:-0.02em; }
     header img { width:34px; height:34px; border-radius:9px; }
-    .hero { display:block; position:relative; left:50%; transform:translateX(-50%); width:min(1100px, calc(100vw - 32px)); height:auto; aspect-ratio:3.6/1; object-fit:cover; object-position:50% 12%; border-radius:22px; margin:0 0 32px; box-shadow:0 18px 40px rgba(15,23,42,.16); background:var(--line); }
-    @media (max-width:600px) { .hero { border-radius:16px; aspect-ratio:3/1; } }
+    .hero { display:block; width:100%; max-width:100%; height:auto; aspect-ratio:2.6/1; object-fit:cover; object-position:50% 12%; border-radius:20px; margin:0 0 32px; box-shadow:0 14px 32px rgba(15,23,42,.14); background:var(--line); }
+    @media (max-width:600px) { .hero { border-radius:16px; aspect-ratio:2.2/1; } }
     .kick { display:inline-block; color:var(--indigo); background:var(--tint); font-weight:600; font-size:14px; letter-spacing:.02em; padding:4px 12px; border-radius:999px; margin:0 0 12px; }
     h1 { font:700 clamp(40px, 8vw, 64px)/1.04 'Newsreader', Georgia, serif; letter-spacing:-0.02em; margin:0 0 14px; }
     .lead { font-size:21px; color:var(--soft); margin:0 0 22px; }
