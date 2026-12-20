@@ -6,6 +6,7 @@ export const FOUNDER = {
   name: 'Michael Olukoya',
   path: '/michael-olukoya',
   title: 'Michael Olukoya · Founder of Keyholder',
+  image: '/michael-olukoya.jpg',
   desc: 'Michael Olukoya is the founder of Keyholder, property management software for Canadian landlords. An innovator with a passion for startups and practical technology.',
 };
 
@@ -16,7 +17,7 @@ export const founderData = (base: string) => {
   const url = `${base}${FOUNDER.path}`;
   const person = {
     '@type': 'Person', '@id': `${url}#person`, name: FOUNDER.name, givenName: 'Michael', familyName: 'Olukoya', url,
-    jobTitle: 'Founder', description: FOUNDER.desc,
+    jobTitle: 'Founder', description: FOUNDER.desc, image: `${base}${FOUNDER.image}`,
     worksFor: { '@id': `${base}/#org` }, founderOf: { '@id': `${base}/#org` },
     knowsAbout: ['Startups', 'Innovation', 'Property management', 'Real estate technology', 'Software products'],
   };
@@ -42,7 +43,11 @@ export const founderPage = (base: string) => {
   <meta property="og:url" content="${esc(url)}" />
   <meta property="og:title" content="${esc(FOUNDER.title)}" />
   <meta property="og:description" content="${esc(FOUNDER.desc)}" />
-  <meta property="og:image" content="${esc(base + '/og.jpg')}" />
+  <meta property="og:image" content="${esc(base + FOUNDER.image)}" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="${esc(FOUNDER.name)}, founder of Keyholder" />
+  <meta name="twitter:image" content="${esc(base + FOUNDER.image)}" />
   <meta property="profile:first_name" content="Michael" />
   <meta property="profile:last_name" content="Olukoya" />
   <meta name="twitter:card" content="summary_large_image" />
@@ -61,6 +66,7 @@ export const founderPage = (base: string) => {
     header { display:flex; align-items:center; gap:10px; margin-bottom:48px; }
     header a { display:flex; align-items:center; gap:10px; color:var(--ink); text-decoration:none; font-weight:700; font-size:22px; letter-spacing:-0.02em; }
     header img { width:34px; height:34px; border-radius:9px; }
+    .hero { display:block; width:100%; height:auto; aspect-ratio:1200/630; object-fit:cover; border-radius:22px; margin:0 0 32px; box-shadow:0 18px 40px rgba(15,23,42,.16); background:var(--line); }
     .kick { color:var(--indigo); font-weight:600; font-size:16px; margin:0 0 8px; }
     h1 { font:700 clamp(40px, 8vw, 64px)/1.04 'Newsreader', Georgia, serif; letter-spacing:-0.02em; margin:0 0 16px; }
     .lead { font-size:21px; color:var(--soft); margin:0 0 36px; }
@@ -80,6 +86,7 @@ export const founderPage = (base: string) => {
     <header><a href="/"><img src="/favicon.svg" alt="" width="34" height="34" />keyholder</a></header>
     <main>
       <article>
+        <img class="hero" src="${FOUNDER.image}" width="1200" height="630" alt="${esc(FOUNDER.name)}, founder of Keyholder" fetchpriority="high" />
         <p class="kick">Founder of Keyholder</p>
         <h1>Michael Olukoya</h1>
         <p class="lead">Founder of <a href="/">Keyholder</a>, property management made simple for Canadian landlords. Innovator, builder and startup enthusiast.</p>

@@ -57,6 +57,8 @@ describe('search engines', () => {
     expect(r.body).toContain('<h1>Michael Olukoya</h1>');
     expect(r.body).toContain('<link rel="canonical" href="https://keyholder.cloud/michael-olukoya" />');
     expect(r.body).toContain('"@type":"Person"');
+    expect(r.body).toContain('src="/michael-olukoya.jpg"');
+    expect(r.body).toContain('<meta property="og:image" content="https://keyholder.cloud/michael-olukoya.jpg" />');
     expect(r.body).toContain('"founder":{"@id":"https://keyholder.cloud/michael-olukoya#person"}');
     expect((await get('/sitemap.xml')).body).toContain('https://keyholder.cloud/michael-olukoya');
     const home = await get('/');
