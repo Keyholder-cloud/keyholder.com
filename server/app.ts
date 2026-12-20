@@ -35,6 +35,7 @@ import { formById } from '../src/lib/forms';
 import { registerDocs } from './docs';
 import { registerPortal } from './portal';
 import { indexable, indexNowKey, robotsTxt, sitemapXml, withSeo } from './seo';
+import { FOUNDER, founderPage } from './founder';
 import { ratesReader } from './rates';
 import { registerToolLeads } from './toolLeads';
 import { askCoApplicant, MAX_STUBS, registerCoApply } from './coapply';
@@ -1259,6 +1260,8 @@ export async function buildApp({ cfg, db, fetch: fetcher = fetch, staticDir, key
     if (req) seoHeaders(req, reply);
     return reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8').send(req ? withSeo(page!, site, req.url) : page);
   };
+  // The founder page: plain HTML, not in the menus, found by searching his name.
+  app.get(FOUNDER.path, async (req, reply) => seoHeaders(req, reply).header('Cache-Control', 'public, max-age=600').type('text/html; charset=utf-8').send(founderPage(site)));
   if (page) { app.get('/', async (req, reply) => sendPage(reply, req)); app.get('/index.html', async (req, reply) => sendPage(reply, req)); }
   // An application link (/apply/<listing>) is shared with tenants: its preview (WhatsApp, texts, email) shows the
   // rental and a "Rental application" picture, never the landlord website's title or picture.

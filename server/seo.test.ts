@@ -49,6 +49,21 @@ describe('search engines', () => {
     expect(home.body).toContain('href="https://keyholder.cloud/"');
     expect((await get('/welcome')).body).toContain('href="https://keyholder.cloud/"');
   });
+  it('the founder page is indexable, in the sitemap, not in the menus, and names Michael as Keyholder\'s founder', async () => {
+    const r = await get('/michael-olukoya');
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['x-robots-tag']).toBeUndefined();
+    expect(r.body).toContain('<title>Michael Olukoya · Founder of Keyholder</title>');
+    expect(r.body).toContain('<h1>Michael Olukoya</h1>');
+    expect(r.body).toContain('<link rel="canonical" href="https://keyholder.cloud/michael-olukoya" />');
+    expect(r.body).toContain('"@type":"Person"');
+    expect(r.body).toContain('"founder":{"@id":"https://keyholder.cloud/michael-olukoya#person"}');
+    expect((await get('/sitemap.xml')).body).toContain('https://keyholder.cloud/michael-olukoya');
+    const home = await get('/');
+    expect(home.body).toContain('"founder":{"@type":"Person"');
+    expect(home.body).not.toContain('href="/michael-olukoya"');
+    expect((await get('/michael-olukoya', 'keyholder-drg8.onrender.com')).headers['x-robots-tag']).toBe('noindex');
+  });
   it('the free calculators are indexable pages with their own title, text and structured data', async () => {
     expect((await get('/sitemap.xml')).body).toContain('/tools/rental-property-calculator');
     const r = await get('/tools/fixed-vs-variable-mortgage?amount=400000');

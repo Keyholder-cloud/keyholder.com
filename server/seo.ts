@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { FOUNDER } from './founder';
 
 // What search engines see: robots.txt, the sitemap, and for each public website page its own title,
 // description, canonical link and plain text in the HTML (React replaces that text when the page loads).
@@ -131,13 +132,13 @@ const norm = (url: string) => {
 
 export const seoPage = (url: string) => SEO_PAGES.find((x) => x.path === norm(url));
 /** Paths that may be indexed: the website pages, the video and shared application links. */
-export const indexable = (url: string) => !!seoPage(url) || /^\/watch\/?$/.test(norm(url)) || /^\/apply\/[^/]+$/.test(norm(url));
+export const indexable = (url: string) => !!seoPage(url) || norm(url) === FOUNDER.path || /^\/watch\/?$/.test(norm(url)) || /^\/apply\/[^/]+$/.test(norm(url));
 
 export const robotsTxt = (base: string) =>
   ['User-agent: *', 'Allow: /', ...PRIVATE.map((p) => `Disallow: ${p}`), '', `Sitemap: ${base}/sitemap.xml`, ''].join('\n');
 
 export const sitemapXml = (base: string, lastmod: string) =>
-  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...SEO_PAGES.map((p) => p.path), '/watch']
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...SEO_PAGES.map((p) => p.path), '/watch', FOUNDER.path]
     .map((p) => `  <url><loc>${base}${p === '/' ? '/' : p}</loc><lastmod>${lastmod}</lastmod></url>`).join('\n')}\n</urlset>\n`;
 
 const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -145,7 +146,8 @@ const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').repl
 /** Adds the canonical link to any page, and for a website page its title, description and readable text. */
 /** Structured data (schema.org JSON-LD): who Keyholder is, the site, and the app with its free plan. */
 export const structuredData = (base: string, p: SeoPage) => {
-  const org = { '@type': 'Organization', '@id': `${base}/#org`, name: 'Keyholder', url: `${base}/`, logo: `${base}/icon-512.png`, email: 'admin@keyholder.cloud', areaServed: 'CA', description: 'Property management software for Canadian landlords and self-managing owners.' };
+  const org = { '@type': 'Organization', '@id': `${base}/#org`, name: 'Keyholder', url: `${base}/`, logo: `${base}/icon-512.png`, email: 'admin@keyholder.cloud', areaServed: 'CA', description: 'Property management software for Canadian landlords and self-managing owners.',
+    founder: { '@type': 'Person', '@id': `${base}${FOUNDER.path}#person`, name: FOUNDER.name, url: `${base}${FOUNDER.path}` } };
   const site = { '@type': 'WebSite', '@id': `${base}/#website`, name: 'Keyholder', alternateName: 'keyholder.cloud', url: `${base}/`, publisher: { '@id': `${base}/#org` }, inLanguage: 'en-CA' };
   const page = { '@type': 'WebPage', '@id': `${base}${p.path}#page`, url: `${base}${p.path}`, name: p.title, description: p.desc, isPartOf: { '@id': `${base}/#website` }, about: { '@id': `${base}/#app` }, inLanguage: 'en-CA' };
   const app = {
@@ -185,7 +187,7 @@ export const indexNowKey = (appUrl: string, secret = '') =>
 /** Tells IndexNow about every website page. Run once after each start of the production web server. */
 export async function pingIndexNow(base: string, key: string, fetchFn: typeof fetch = fetch) {
   const host = new URL(base).host;
-  const urlList = [...SEO_PAGES.map((p) => `${base}${p.path}`), `${base}/watch`];
+  const urlList = [...SEO_PAGES.map((p) => `${base}${p.path}`), `${base}/watch`, `${base}${FOUNDER.path}`];
   const r = await fetchFn('https://api.indexnow.org/indexnow', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json; charset=utf-8' },
