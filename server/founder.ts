@@ -111,14 +111,6 @@ export const founderPage = (base: string) => {
     h2 { font:700 30px/1.2 'Newsreader', Georgia, serif; margin:52px 0 18px; }
     h2::before { content:''; display:block; width:40px; height:4px; border-radius:4px; background:linear-gradient(90deg,var(--indigo),var(--violet)); margin-bottom:14px; }
     p { margin:0 0 16px; }
-    .timeline { list-style:none; margin:0; padding:0; position:relative; }
-    .timeline::before { content:''; position:absolute; left:9px; top:8px; bottom:8px; width:2px; background:linear-gradient(var(--indigo),var(--violet)); opacity:.35; }
-    .timeline li { position:relative; padding:0 0 26px 40px; }
-    .timeline li:last-child { padding-bottom:0; }
-    .timeline li::before { content:''; position:absolute; left:2px; top:6px; width:12px; height:12px; border-radius:50%; background:var(--card); border:3px solid var(--indigo); }
-    .timeline .where { display:block; font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--indigo); }
-    .timeline h3 { font:700 21px/1.3 'Newsreader', Georgia, serif; margin:2px 0 6px; }
-    .timeline p { margin:0; color:var(--soft); }
     .story { background:var(--card); border:1px solid var(--line); border-left:4px solid var(--indigo); border-radius:16px; padding:22px 24px; }
     .story p:last-child { margin-bottom:0; }
     .features { display:grid; grid-template-columns:repeat(2, 1fr); gap:12px; margin:0 0 16px; }
@@ -157,12 +149,7 @@ export const founderPage = (base: string) => {
         </div>
 
         <h2>About Michael</h2>
-        <ol class="timeline">
-          <li><span class="where">Nigeria</span><h3>University of Benin</h3><p>Michael Olukoya, BEng, MSc, PMP, is an engineer, entrepreneur and technology enthusiast whose journey spans Africa, Europe and North America. Born in Nigeria, he studied Production Engineering at the University of Benin.</p></li>
-          <li><span class="where">Germany</span><h3>University of Bremen and robotics</h3><p>He pursued advanced studies in Control, Microsystems and Microelectronics Engineering at the University of Bremen, and worked on autonomous robotics and product development.</p></li>
-          <li><span class="where">Canada and the United States</span><h3>Engineering leadership</h3><p>In North America he has led complex engineering projects. His work spans manufacturing and process engineering, automation, robotics, digital transformation, finance and business development.</p></li>
-          <li><span class="where">Today</span><h3>Keyholder</h3><p>Working across cultures, education systems and industries taught him persistence and adaptability. It also taught him to question how things are usually done. Today he brings that engineering background and international experience together to build businesses and technology that solve real problems.</p></li>
-        </ol>
+        <p class="about">Michael Olukoya, BEng, MSc, PMP, is an engineer, entrepreneur and technology enthusiast, and today the founder of Keyholder, where he brings his engineering background and international experience together to build technology that solves real problems. Before Keyholder, he led complex engineering projects in Canada and the United States, in work spanning manufacturing and process engineering, automation, robotics, digital transformation, finance and business development. Earlier, in Germany, he worked on autonomous robotics and product development after advanced studies in Control, Microsystems and Microelectronics Engineering at the University of Bremen. His journey began in Nigeria, where he was born and studied Production Engineering at the University of Benin. Working across Africa, Europe and North America, and across cultures, education systems and industries, taught him persistence and adaptability, and to question how things are usually done.</p>
 
         <h2>Why Michael started Keyholder</h2>
         <div class="story">
