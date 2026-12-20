@@ -67,8 +67,8 @@ export const founderPage = (base: string) => {
     header { display:flex; align-items:center; gap:10px; margin-bottom:48px; }
     header a { display:flex; align-items:center; gap:10px; color:var(--ink); text-decoration:none; font-weight:700; font-size:22px; letter-spacing:-0.02em; }
     header img { width:34px; height:34px; border-radius:9px; }
-    .hero { display:block; position:relative; left:50%; transform:translateX(-50%); width:min(1100px, calc(100vw - 32px)); height:auto; aspect-ratio:2400/907; object-fit:cover; border-radius:22px; margin:0 0 32px; box-shadow:0 18px 40px rgba(15,23,42,.16); background:var(--line); }
-    @media (max-width:600px) { .hero { border-radius:16px; } }
+    .hero { display:block; position:relative; left:50%; transform:translateX(-50%); width:min(1100px, calc(100vw - 32px)); height:auto; aspect-ratio:3.6/1; object-fit:cover; object-position:50% 12%; border-radius:22px; margin:0 0 32px; box-shadow:0 18px 40px rgba(15,23,42,.16); background:var(--line); }
+    @media (max-width:600px) { .hero { border-radius:16px; aspect-ratio:3/1; } }
     .kick { color:var(--indigo); font-weight:600; font-size:16px; margin:0 0 8px; }
     h1 { font:700 clamp(40px, 8vw, 64px)/1.04 'Newsreader', Georgia, serif; letter-spacing:-0.02em; margin:0 0 16px; }
     .lead { font-size:21px; color:var(--soft); margin:0 0 36px; }
@@ -88,7 +88,7 @@ export const founderPage = (base: string) => {
     <header><a href="/"><img src="/favicon.svg" alt="" width="34" height="34" />keyholder</a></header>
     <main>
       <article>
-        <img class="hero" src="${FOUNDER.banner}" width="2400" height="907" alt="${esc(FOUNDER.name)}, founder of Keyholder" fetchpriority="high" />
+        <img class="hero" src="${FOUNDER.banner}" width="2400" height="1061" alt="${esc(FOUNDER.name)}, founder of Keyholder" fetchpriority="high" />
         <p class="kick">Founder of Keyholder</p>
         <h1>Michael Olukoya</h1>
         <p class="lead">Founder of <a href="/">Keyholder</a>, property management made simple for Canadian landlords. Innovator, builder and startup enthusiast.</p>
