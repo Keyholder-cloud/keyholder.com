@@ -50,21 +50,27 @@ describe('search engines', () => {
     expect((await get('/welcome')).body).toContain('href="https://keyholder.cloud/"');
   });
   it('the founder page is indexable, in the sitemap, not in the menus, and names Michael as Keyholder\'s founder', async () => {
-    const r = await get('/michael-olukoya');
+    const r = await get('/founder');
     expect(r.statusCode).toBe(200);
     expect(r.headers['x-robots-tag']).toBeUndefined();
     expect(r.body).toContain('<title>Michael Olukoya · Founder of Keyholder</title>');
     expect(r.body).toContain('<h1>Michael Olukoya</h1>');
-    expect(r.body).toContain('<link rel="canonical" href="https://keyholder.cloud/michael-olukoya" />');
+    expect(r.body).toContain('<link rel="canonical" href="https://keyholder.cloud/founder" />');
     expect(r.body).toContain('"@type":"Person"');
     expect(r.body).toContain('src="/michael-olukoya-banner.jpg"');
     expect(r.body).toContain('<meta property="og:image" content="https://keyholder.cloud/michael-olukoya.jpg" />');
-    expect(r.body).toContain('"founder":{"@id":"https://keyholder.cloud/michael-olukoya#person"}');
-    expect((await get('/sitemap.xml')).body).toContain('https://keyholder.cloud/michael-olukoya');
+    expect(r.body).toContain('"founder":{"@id":"https://keyholder.cloud/founder#person"}');
+    expect(r.body).toContain('href="https://www.linkedin.com/in/michael-olukoya-a738a091/"');
+    expect(r.body).toContain('href="https://github.com/molukoya"');
+    expect(r.body).toContain('"sameAs":["https://www.linkedin.com/in/michael-olukoya-a738a091/","https://github.com/molukoya"]');
+    expect((await get('/sitemap.xml')).body).toContain('https://keyholder.cloud/founder</loc>');
     const home = await get('/');
     expect(home.body).toContain('"founder":{"@type":"Person"');
-    expect(home.body).not.toContain('href="/michael-olukoya"');
-    expect((await get('/michael-olukoya', 'keyholder-drg8.onrender.com')).headers['x-robots-tag']).toBe('noindex');
+    expect(home.body).not.toContain('href="/founder"');
+    const old = await get('/michael-olukoya');
+    expect(old.statusCode).toBe(301);
+    expect(old.headers.location).toBe('/founder');
+    expect((await get('/founder', 'keyholder-drg8.onrender.com')).headers['x-robots-tag']).toBe('noindex');
   });
   it('the free calculators are indexable pages with their own title, text and structured data', async () => {
     expect((await get('/sitemap.xml')).body).toContain('/tools/rental-property-calculator');

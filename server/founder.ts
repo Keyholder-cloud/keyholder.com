@@ -1,14 +1,17 @@
-// The founder page (keyholder.cloud/michael-olukoya). Not linked from the menus: it is for people who search the
+// The founder page (keyholder.cloud/founder; the old /michael-olukoya address redirects here). Not linked from the menus: it is for people who search the
 // founder's name. Search engines find it through the sitemap, IndexNow and the "founder" in Keyholder's
 // structured data. The whole page is plain HTML so search engines read exactly what people see.
 
 export const FOUNDER = {
   name: 'Michael Olukoya',
-  path: '/michael-olukoya',
+  path: '/founder',
+  oldPath: '/michael-olukoya',
   title: 'Michael Olukoya · Founder of Keyholder',
   image: '/michael-olukoya.jpg',
   banner: '/michael-olukoya-banner.jpg',
-  desc: 'Michael Olukoya is the founder of Keyholder, property management software for Canadian landlords. An innovator with a passion for startups and practical technology.',
+  desc: 'Michael Olukoya, BEng, MSc, PMP, is an engineer, project leader and the founder of Keyholder, property management software for Canadian landlords.',
+  linkedin: 'https://www.linkedin.com/in/michael-olukoya-a738a091/',
+  github: 'https://github.com/molukoya',
 };
 
 const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -20,7 +23,14 @@ export const founderData = (base: string) => {
     '@type': 'Person', '@id': `${url}#person`, name: FOUNDER.name, givenName: 'Michael', familyName: 'Olukoya', url,
     jobTitle: 'Founder', description: FOUNDER.desc, image: `${base}${FOUNDER.image}`,
     worksFor: { '@id': `${base}/#org` }, founderOf: { '@id': `${base}/#org` },
-    knowsAbout: ['Startups', 'Innovation', 'Property management', 'Real estate technology', 'Software products'],
+    honorificSuffix: 'BEng, MSc, PMP', birthPlace: { '@type': 'Country', name: 'Nigeria' },
+    alumniOf: [
+      { '@type': 'CollegeOrUniversity', name: 'University of Benin' },
+      { '@type': 'CollegeOrUniversity', name: 'University of Bremen' },
+    ],
+    hasCredential: { '@type': 'EducationalOccupationalCredential', name: 'Project Management Professional (PMP)' },
+    sameAs: [FOUNDER.linkedin, FOUNDER.github],
+    knowsAbout: ['Production engineering', 'Manufacturing and process engineering', 'Automation', 'Robotics', 'Control and microsystems engineering', 'Project management', 'Digital transformation', 'Property management', 'Real estate technology', 'Startups'],
   };
   const org = { '@type': 'Organization', '@id': `${base}/#org`, name: 'Keyholder', url: `${base}/`, logo: `${base}/icon-512.png`, founder: { '@id': `${url}#person` } };
   const page = { '@type': 'ProfilePage', '@id': `${url}#page`, url, name: FOUNDER.title, description: FOUNDER.desc, mainEntity: { '@id': `${url}#person` }, about: { '@id': `${url}#person` }, isPartOf: { '@id': `${base}/#website` }, inLanguage: 'en-CA' };
@@ -79,6 +89,7 @@ export const founderPage = (base: string) => {
     .card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:22px 24px; margin-top:36px; }
     .card p:last-child { margin-bottom:0; }
     a { color:var(--indigo); }
+    .links { margin-top:16px; font-weight:600; }
     .btn { display:inline-block; margin-top:8px; padding:12px 22px; border-radius:999px; color:#fff; text-decoration:none; font-weight:600; background:linear-gradient(135deg,var(--indigo),var(--violet)); }
     footer { margin-top:56px; padding-top:20px; border-top:1px solid var(--line); color:var(--soft); font-size:15px; }
   </style>
@@ -91,14 +102,15 @@ export const founderPage = (base: string) => {
         <img class="hero" src="${FOUNDER.banner}" width="2400" height="1061" alt="${esc(FOUNDER.name)}, founder of Keyholder" fetchpriority="high" />
         <p class="kick">Founder of Keyholder</p>
         <h1>Michael Olukoya</h1>
-        <p class="lead">Founder of <a href="/">Keyholder</a>, property management made simple for Canadian landlords. Innovator, builder and startup enthusiast.</p>
+        <p class="lead">Engineer, project leader and founder of <a href="/">Keyholder</a>, property management made simple for Canadian landlords.</p>
 
         <h2>About Michael</h2>
-        <p>Michael Olukoya is the founder of Keyholder, a property management platform built for Canadian landlords. An innovator at heart, Michael looks for everyday problems that technology can make simpler, and builds products people actually use.</p>
-        <p>Michael is especially interested in startups, real estate technology, and tools that help independent landlords and small business owners do more with less.</p>
+        <p>Michael Olukoya, BEng, MSc, PMP, is an engineer, entrepreneur and technology enthusiast whose journey spans Africa, Europe and North America. Born in Nigeria, he studied Production Engineering at the University of Benin, then pursued advanced studies in Control, Microsystems and Microelectronics Engineering at the University of Bremen in Germany.</p>
+        <p>His career has taken him across Nigeria, Germany, Canada and the United States. He has worked on autonomous robotics and product development in Germany and led complex engineering projects in North America. His work spans manufacturing and process engineering, automation, robotics, digital transformation, finance and business development.</p>
+        <p>Working across cultures, education systems and industries taught him persistence and adaptability. It also taught him to question how things are usually done. Today he brings that engineering background and international experience together to build businesses and technology that solve real problems.</p>
 
         <h2>Why Michael started Keyholder</h2>
-        <p>Running a few rentals shouldn't mean spreadsheets, shoeboxes of receipts and late-night math. Michael saw how much time independent landlords lose to scattered records, paper receipts and confusing forms, and set out to build one simple place to manage it all.</p>
+        <p>Michael has spent his career making messy processes run smoothly, on factory floors, in automated systems and on large engineering projects. When he looked at how independent landlords run their rentals, he saw the same kind of problem. Rent was tracked in spreadsheets, receipts sat in shoeboxes, and notices and tax forms were pieced together by hand. Keyholder is his answer: one simple system that records every payment and expense, sends receipts, and gets everything ready for tax time.</p>
 
         <h2>What Keyholder does</h2>
         <ul>
@@ -111,10 +123,14 @@ export const founderPage = (base: string) => {
         </ul>
         <p>Keyholder is free for a landlord's first two units.</p>
 
+        <h2>Beyond Keyholder</h2>
+        <p>Michael is also writing a non-fiction book for teenagers about balancing survival and passion, drawn from his own journey.</p>
+
         <div class="card">
           <p><strong>Get in touch with Michael</strong></p>
           <p>Founders, landlords, investors and builders are welcome to reach out.</p>
           <a class="btn" href="/welcome/contact">Contact Keyholder</a>
+          <p class="links"><a href="${esc(FOUNDER.linkedin)}" rel="me noopener" target="_blank">LinkedIn</a> · <a href="${esc(FOUNDER.github)}" rel="me noopener" target="_blank">GitHub</a></p>
         </div>
       </article>
     </main>
